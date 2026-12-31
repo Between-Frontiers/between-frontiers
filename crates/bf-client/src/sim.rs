@@ -2140,6 +2140,7 @@ fn names(op: &bf_sim::borders::op::Operation, tag: &str) -> bool {
         Op::Secede { from, overlord, .. } => from == tag || overlord.as_deref() == Some(tag),
         Op::Annex { from, into, .. } => from == tag || into == tag,
         Op::Status { tag: t, overlord } => t == tag || overlord.as_deref() == Some(tag),
+        Op::Grade { tag: t, .. } => t == tag,
         Op::Dissolve { from, .. } => from == tag,
         Op::Terms { .. } => false,
     }

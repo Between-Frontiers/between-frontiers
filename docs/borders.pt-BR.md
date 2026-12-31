@@ -756,7 +756,7 @@ os chama.
 - **Unidades:** cada candidato de `candidates.ron` sem fim (`ended`) e com estados, cujos estados
   presentes são em mais da metade da população colônia de um só dono. Um estado entra numa unidade
   só (a primeira do arquivo). Regiões coloniais fora de unidade continuam só no movimento do país;
-  o país súdito rompe pela regra "Depois do súdito", numa entrega seguinte.
+  o país súdito entra com a chave `subjects_break_away` ("O súdito também pede").
 - **Estado no mundo:** `GameWorld::independence` (unidades com dono, movimento e a exigência em
   aberto; registro das independências), salvo e no hash só quando não está vazio. Versão do mundo:
   a próxima livre.
@@ -1484,6 +1484,35 @@ Com a chave:
   acima da marca se separa; as outras seguem nas semanas seguintes. Sem sorteio e sem estado novo.
 
 As saídas por acordo continuam no dia da medida.
+
+### O súdito também pede (chave `subjects_break_away`, 2026-12-31, desligada)
+
+Em 1925 há 14 países sob um suserano. Sem esta regra, nenhum deles tem causa para sair: o movimento
+de independência só mede região colonial, e o súdito já é país.
+
+- **Unidade:** o país súdito inteiro, com as suas regiões metropolitanas. Mesma causa, conta e
+  resposta das colônias, sob a **lei colonial do suserano**. O governo próprio concedido a um tipo
+  de vínculo (`self_rule_by_bond`) vale para o súdito com o mesmo vínculo.
+- **Domínio não pede.** O vínculo `Dominion` conta como autogoverno pleno (1000), e a alfabetização
+  ergue o limite da causa só até 900.
+- **Satélite não pede por aqui.** Suserano sem lei colonial não dá a causa (Mongólia e Tuva, sob a
+  URSS). A saída por controle contra pressão está em `treaties.pt-BR.md`, seção 7.
+- **Valor na conta:** só o mercado cativo e os colonos. O súdito não paga tributo colonial, e a
+  renda dos seus proprietários é dele.
+- **Peso:** a gente do súdito sobre a das colônias mais a dos súditos que não são domínio. A conta
+  de cada colônia não muda; por isso as partes somam mais que 1.
+
+**O que acontece no fim do vínculo**
+
+| O quê | Acordo | Ruptura |
+|---|---|---|
+| Vínculo | acaba (`Status` sem suserano); no domínio, muda de tipo (`Grade`) | acaba |
+| Dívidas, tropa, moeda e outros tratados do país | ficam | ficam |
+| Defesa pelo suserano e oferta de tarifa | param: são lidas do vínculo do dia | param |
+| Reconhecimento pelo ex-suserano | sim | não |
+
+**Limites:** a ruptura não gera guerra, porque a guerra colonial exige a união e devolveria o país
+como colônia. A Índia britânica sai inteira, sem partilha.
 
 ## 12. Apoio ao movimento por comunidade (para a guerra colonial; decisões CM1 a CM5 tomadas em 2026-12-01)
 

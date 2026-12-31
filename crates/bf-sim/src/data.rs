@@ -1879,6 +1879,7 @@ impl GameData {
                             )
                         }),
                     by_people: switches.account_by_people,
+                    subjects: switches.subjects_break_away,
                     full_value: colonial_rules
                         .as_ref()
                         .filter(|_| switches.account_full_value && switches.colonial_value)

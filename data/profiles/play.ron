@@ -78,6 +78,8 @@
         "regime_contrast", "plan_reinvests",
     ],
     left_out: {
+        "subjects_break_away":
+            "waits for its measure of 1925 to 1961 (docs/borders.pt-BR.md, \"O súdito também pede\")",
         "supply_contracts":
             "over 101 years the world's product ends 8.3% lower on the mean of three pairs (13.3, 3.5 and 7.9), beyond the 7.0% three runs without it differ by; on once the cause is found (docs/trade.pt-BR.md, \"Contratos de fornecimento\")",
         "colony_pace":

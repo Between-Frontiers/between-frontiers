@@ -9,6 +9,10 @@
 //! (legitimacy, the international cost, the pressure of the anticolonial countries' influence).
 //! A player metropole answers by [`crate::game::GameCommand::AnswerDemand`].
 //!
+//! With `Switches::subjects_break_away` the countries under an overlord are units too, on the same
+//! movement, account and answer; what ends is the bond, and no country is made
+//! (docs/borders.pt-BR.md, "O súdito também pede").
+//!
 //! Everything is integer fixed point and free of randomness. Runs every January 2nd, after the
 //! politics has moved the movements of the country on the 1st.
 
@@ -26,6 +30,7 @@ use crate::game::GameWorld;
 use crate::politics::{Measure, Politics, Scope, margin};
 use crate::polity::MovementState;
 use crate::polity::measure::{self, Facts};
+use crate::scenario::SubjectKind;
 use crate::treaty::{Clause, ClauseCatalogue, ClauseKind, Proposal, Side};
 
 /// The state of the independence movements by unit.
@@ -118,7 +123,8 @@ pub struct Unit {
     /// Tag of the catalogue's candidate.
     pub key: String,
     pub owner: u16,
-    /// Region indices of the unit held as colonies by the owner.
+    /// Region indices of the unit held as colonies by the owner; of a subject country
+    /// (`Switches::subjects_break_away`), its own home regions.
     pub regions: Vec<u32>,
     pub movement: MovementState,
     /// Per mille of the unit's people mobilized.
@@ -277,9 +283,41 @@ pub struct IndependenceSetup {
         u32,
         Option<Arc<crate::demography::communities::CommunityTable>>,
     )>,
+    /// `Switches::subjects_break_away`: the subject countries are units too ([`subject_units`]).
+    pub subjects: bool,
 }
 
 impl IndependenceSetup {
+    /// [`Self::bond_of`] in the world as it stands: of a subject country, the bond it has today.
+    pub fn bond_in(&self, world: &GameWorld, key: &str) -> Option<SubjectKind> {
+        let of_country = || {
+            let c = world.countries.iter().position(|(_, x)| x.tag == key)?;
+            self.borders.subject_of(world, c).map(|s| s.kind.clone())
+        };
+        let bond = self.bond_of(key)?;
+        Some(self.subjects.then(of_country).flatten().unwrap_or(bond))
+    }
+
+    /// The people of the countries under `overlord` (of every overlord with `None`) that are not
+    /// dominions: what a subject weighs against, with the colonies.
+    fn subject_people(&self, world: &GameWorld, overlord: Option<usize>) -> i64 {
+        let counts: Vec<bool> = (0..world.econ.markets.len())
+            .map(|c| {
+                self.borders.subject_of(world, c).is_some_and(|s| {
+                    s.kind != SubjectKind::Dominion
+                        && overlord.is_none_or(|o| usize::from(s.overlord) == o)
+                })
+            })
+            .collect();
+        world
+            .econ
+            .regions
+            .iter()
+            .filter(|r| !r.colony && counts.get(usize::from(r.market)) == Some(&true))
+            .map(|r| r.population())
+            .sum()
+    }
+
     /// I2: the bond of unit `key` to its owner; `None` while `self_rule_by_bond` is off.
     pub fn bond_of(&self, key: &str) -> Option<crate::scenario::SubjectKind> {
         self.bonds.as_ref().map(|b| {
@@ -291,7 +329,7 @@ impl IndependenceSetup {
 
     /// I2: whether `owner` granted self-rule to the bond of unit `key`.
     pub fn granted(&self, world: &GameWorld, owner: u16, key: &str) -> bool {
-        self.bond_of(key)
+        self.bond_in(world, key)
             .is_some_and(|k| world.self_rule_grants.contains(&(owner, k)))
     }
 }
@@ -383,7 +421,71 @@ pub fn units_of(setup: &IndependenceSetup, world: &GameWorld, previous: &[Unit])
             demand: old.and_then(|u| u.demand.clone()),
         });
     }
+    if setup.subjects {
+        subject_units(setup, world, previous, &mut out);
+    }
     out
+}
+
+/// The countries under an overlord as units (`Switches::subjects_break_away`): each on its home
+/// regions, its own colonies apart. An overlord without a colonial law gives no cause, so its
+/// subjects (the satellites of 1925) are left out.
+fn subject_units(
+    setup: &IndependenceSetup,
+    world: &GameWorld,
+    previous: &[Unit],
+    out: &mut Vec<Unit>,
+) {
+    let laws = &setup.politics.laws;
+    let Some(group) = setup
+        .trusteeship
+        .and_then(|l| laws.get(usize::from(l)))
+        .map(|l| usize::from(l.group))
+    else {
+        return;
+    };
+    for (c, (_, country)) in world.countries.iter().enumerate() {
+        let Some(bond) = setup.borders.subject_of(world, c) else {
+            continue;
+        };
+        let owner = bond.overlord;
+        let ruled = (world.politics.laws.get(usize::from(owner)))
+            .is_some_and(|l| l.get(group).is_some_and(Option::is_some));
+        if !ruled {
+            continue;
+        }
+        let regions: Vec<u32> = world
+            .econ
+            .regions
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| usize::from(r.market) == c && !r.colony)
+            .map(|(i, _)| i as u32)
+            .collect();
+        if regions.is_empty() {
+            continue;
+        }
+        let old = previous
+            .iter()
+            .find(|u| u.key == country.tag && u.owner == owner);
+        out.push(Unit {
+            key: country.tag.clone(),
+            owner,
+            regions,
+            movement: old.map(|u| u.movement).unwrap_or_default(),
+            mobilized: old.map_or(0, |u| u.mobilized),
+            demand: old.and_then(|u| u.demand.clone()),
+        });
+    }
+}
+
+/// The country `unit` already is, when it is a subject country and not a colony: the one that
+/// holds its regions under its own tag.
+pub fn country_of(world: &GameWorld, unit: &Unit) -> Option<usize> {
+    let r = world.econ.regions.get(*unit.regions.first()? as usize)?;
+    let c = usize::from(r.market);
+    let (_, country) = world.countries.iter().nth(c)?;
+    (country.tag == unit.key).then_some(c)
 }
 
 /// Recruits of a movement kind, per mille of each profession.
@@ -730,14 +832,23 @@ pub fn value_terms(
     unit: &Unit,
 ) -> Option<ColonyTerms> {
     let (share, table) = setup.full_value.as_ref()?;
-    Some(colony_terms(
+    let terms = colony_terms(
         &setup.cat,
         world,
         usize::from(unit.owner),
         &unit.regions,
         *share,
         table.as_deref(),
-    ))
+    );
+    // A subject country pays no colonial tribute, and its owners of land and plants are its own.
+    Some(match country_of(world, unit) {
+        Some(_) => ColonyTerms {
+            tribute: Fixed::ZERO,
+            capital: Fixed::ZERO,
+            ..terms
+        },
+        None => terms,
+    })
 }
 
 /// With `account_by_people` (`IndependenceSetup::by_people`), `unit`'s share of the world's
@@ -762,7 +873,9 @@ pub fn world_colonial_part(
         .iter()
         .filter(|x| x.colony)
         .map(|x| x.population())
-        .sum();
+        .sum::<i64>()
+        // What a colony weighs does not change with the subjects: only a subject counts them.
+        + country_of(world, unit).map_or(0, |_| setup.subject_people(world, None));
     Some(if all > 0 {
         Fixed::from_ratio(unit_people.min(all), all)
     } else {
@@ -788,6 +901,7 @@ pub fn account(
     }
     let value = match value_terms(setup, world, unit) {
         Some(terms) => terms.total() / gdp_o,
+        None if country_of(world, unit).is_some() => Fixed::ZERO,
         None => colony_value(&setup.cat, world, o, &unit.regions),
     };
     // The unit's part of the country's colonial mobilization, at the politics' loss of 3 per
@@ -798,7 +912,8 @@ pub fn account(
         .iter()
         .filter(|x| x.colony && usize::from(x.market) == o)
         .map(|x| x.population())
-        .sum();
+        .sum::<i64>()
+        + country_of(world, unit).map_or(0, |_| setup.subject_people(world, Some(o)));
     let unit_people: i64 = unit
         .regions
         .iter()
@@ -880,6 +995,9 @@ pub struct Changes {
     goodwill: Vec<((u16, u16), Fixed)>,
     /// The lines by community of the year (switch `community_support`).
     community: Option<CommunityState>,
+    /// Subject countries let go: (overlord, country, whether by agreement). By agreement the old
+    /// overlord recognises it as sovereign; without one it does not.
+    freed: Vec<(u16, u16, bool)>,
 }
 
 impl IndependenceSystem {
@@ -924,7 +1042,7 @@ impl IndependenceSystem {
         match a {
             // I2: self-rule for the owner's units of this unit's bond, not the law of every
             // colony; the movement reads the grant.
-            Answer::SelfRule => match self.setup.bond_of(&u.key) {
+            Answer::SelfRule => match self.setup.bond_in(world, &u.key) {
                 Some(k) => out.grants.push((u.owner, k)),
                 None => {
                     if let Some(l) = trusteeship {
@@ -956,6 +1074,24 @@ impl IndependenceSystem {
 
     /// Carry out an answer that lets the unit go.
     fn release(&self, world: &GameWorld, u: &Unit, how: How, out: &mut Changes) {
+        if let Some(c) = country_of(world, u) {
+            // A subject is a country already: the bond ends, or changes its grade. Its debts, its
+            // army, its currency and its other treaties are its own and stay.
+            out.ops.push(match how {
+                How::Dominion => Operation::Grade {
+                    tag: u.key.clone(),
+                    kind: SubjectKind::Dominion,
+                },
+                How::Agreement | How::Revolt => Operation::Status {
+                    tag: u.key.clone(),
+                    overlord: None,
+                },
+            });
+            if how != How::Dominion {
+                out.freed.push((u.owner, c as u16, how == How::Agreement));
+            }
+            return;
+        }
         let owner = Self::tag(world, usize::from(u.owner));
         // A revolt in a colonial war (G6): the movement proclaims only where the garrison does
         // not hold (`war::colonial::partition`).
@@ -1040,7 +1176,12 @@ impl System<GameWorld> for IndependenceSystem {
     }
 
     fn access(&self) -> Access {
-        Access::new()
+        let access = if self.setup.subjects {
+            Access::new().write(crate::treaty_system::TREATIES)
+        } else {
+            Access::new()
+        };
+        access
             .read(crate::econ::week::ECON)
             .read(crate::polity::POLITY)
             .write(crate::polity::POLITY)
@@ -1098,7 +1239,12 @@ impl System<GameWorld> for IndependenceSystem {
         let mut units = if yearly {
             units_of(s, world, &state.units)
         } else {
-            state.units.clone()
+            // A subject may have left its overlord another way since January.
+            let bound = |u: &&Unit| {
+                country_of(world, u)
+                    .is_none_or(|c| s.borders.overlord_of(world, c) == Some(usize::from(u.owner)))
+            };
+            state.units.iter().filter(bound).cloned().collect()
         };
         let mut history = state.history.clone();
         let stance = stances(&s.rules, world);
@@ -1167,7 +1313,18 @@ impl System<GameWorld> for IndependenceSystem {
                     f.gdp_growth = of[1].gdp_growth;
                     f.immigrant_share = of[1].immigrant_share;
                 }
-                let effects = p.effects(&laws_of(o, &u.key), Scope::Colonies);
+                let mut effects = p.effects(&laws_of(o, &u.key), Scope::Colonies);
+                // A dominion governs itself in full: past any bound of the cause, which literacy
+                // lifts to 900 at most.
+                let dominion = country_of(world, u)
+                    .and_then(|c| s.borders.subject_of(world, c))
+                    .is_some_and(|b| b.kind == SubjectKind::Dominion);
+                if dominion
+                    && let Some(e) = crate::politics::effect_index("colonial_self_rule")
+                        .and_then(|e| effects.get_mut(e))
+                {
+                    *e = 1000;
+                }
                 let legitimacy =
                     i32::from(world.politics.legitimacy.get(o).copied().unwrap_or(1000));
                 u.mobilized = match &s.community {
@@ -1358,6 +1515,13 @@ impl System<GameWorld> for IndependenceSystem {
             }
         }
         world.borders.pending.extend(changes.ops);
+        for (overlord, country, agreed) in changes.freed {
+            if agreed {
+                world.treaties.recognition.grant(overlord, country);
+            } else {
+                world.treaties.recognition.withhold(overlord, country);
+            }
+        }
         for s in &changes.settlements {
             let Some(cat) = self.setup.clauses.as_deref() else {
                 break;
@@ -1511,6 +1675,7 @@ pub fn demands_of(setup: &IndependenceSetup, world: &GameWorld, owner: u16) -> V
                 held: setup
                     .partition
                     .as_ref()
+                    .filter(|_| country_of(world, u).is_none())
                     .map(|(garrison, coastal, port_held)| {
                         let (kept, released) = crate::war::colonial::partition(
                             world, &u.regions, coastal, *garrison, *port_held,
@@ -1525,12 +1690,18 @@ pub fn demands_of(setup: &IndependenceSetup, world: &GameWorld, owner: u16) -> V
                         };
                         (names(kept), names(released))
                     }),
-                port: setup.partition.as_ref().and_then(|(_, coastal, _)| {
-                    crate::war::colonial::first_port(world, &u.regions, coastal).and_then(|ri| {
-                        ids.get(&world.econ.regions[ri as usize].state)
-                            .map(|s| (*s).clone())
-                    })
-                }),
+                port: setup
+                    .partition
+                    .as_ref()
+                    .filter(|_| country_of(world, u).is_none())
+                    .and_then(|(_, coastal, _)| {
+                        crate::war::colonial::first_port(world, &u.regions, coastal).and_then(
+                            |ri| {
+                                ids.get(&world.econ.regions[ri as usize].state)
+                                    .map(|s| (*s).clone())
+                            },
+                        )
+                    }),
             })
         })
         .collect()

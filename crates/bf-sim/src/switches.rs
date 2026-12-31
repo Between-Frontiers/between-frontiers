@@ -1349,6 +1349,13 @@ rules! {
         /// scenario, the Nine-Power Treaty. Needs `treaties_in_force`. Off: they never enter.
         Experiment signed_treaties_enter = false,
             "O tratado já assinado em 1º de janeiro de 1925, mas ainda sem valer, entra em vigor na sua data. No cenário é só o das Nove Potências, em agosto de 1925: as oito potências prometem não atacar a China e consultar as outras, e nenhuma promete defendê-la. Tratado assinado depois não entra sozinho. Precisa de `treaties_in_force`. Desligada, ele nunca entra.";
+        /// The countries under an overlord ask to leave too (`borders::independence::subject_units`,
+        /// docs/borders.pt-BR.md, "O súdito também pede"): on the movement, the account and the
+        /// answer of a colony, under the overlord's colonial law; the bond ends and no country is
+        /// made. A dominion counts as governing itself and does not ask. Read only with
+        /// `independence`. Off: only colonies ask.
+        Experiment subjects_break_away = false,
+            "Independência: o país súdito, como a Índia britânica ou o Iraque sob mandato, também pede para sair, pela mesma causa e com a mesma resposta das colônias: governo próprio, domínio, independência ou recusa; recusado e com gente bastante na rua, rompe. O vínculo acaba, e as dívidas, o exército, a moeda e os outros tratados do país continuam. O domínio, como o Canadá, já se governa e não pede. A ruptura ainda não gera guerra. Desligada, só as colônias pedem.";
         /// Tariff preference inside a bond (`crate::preference`, `data/diplomacy/preference.ron`,
         /// docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem vínculo"; the owner's OT1 to
         /// OT5): the table's account prices the clauses that cut a tariff, and each January a subject
