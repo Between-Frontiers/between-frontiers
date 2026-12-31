@@ -15,36 +15,49 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: trem
-            sha: '0105e587ce9886d4e1f726689baeb0186ae4077f'
-            part: testes1
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test arrival_price --test trade_by_pair --test seller_gets_paid --test profiles --test records --test catalogue_order --test war_capital_state --test call_up_from_all --test folder_research --test lost_living --test laws_take_hold --test tractor_pace --test remainders'
-          - branch: trem
-            sha: '0105e587ce9886d4e1f726689baeb0186ae4077f'
-            part: testes2
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test wiki_reference --test exchange_trade --test trade_money --test farm_pay --test command_order --test folder_trade --test payments_settle --test economic_crisis --test generation_choice --test government_programmes --test law_by_years --test rule_by_decree --test life_start --test share_market'
-          - branch: trem
-            sha: '0105e587ce9886d4e1f726689baeb0186ae4077f'
-            part: testes3
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test save_threads --test decisions --test customs_duties --test family_hours --test resource_ids --test who_governs --test gold_standard --test fertility_custom --test central_bank --test farms_and_trades --test law_takes_time --test folder_treasury --test power_lines'
           - branch: cambio-b
-            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
             part: esquema
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema'
             bless: 'test --release --locked -j 1 -p bf-sim --test world_schema'
-          - branch: suica
-            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
-            part: semanas
+          - branch: cinco
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+            part: base_0
             args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_DIAG_EXCHANGE=CHE:8 BF_DIAG_WEEKS=1931'
+            vars: 'BF_PROFILE=play BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
+          - branch: cinco
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+            part: chave_0
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
+            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
+          - branch: cinco
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+            part: base_4
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
+            vars: 'BF_PROFILE=play BF_PERTURB_PERMILLE=4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
+          - branch: cinco
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+            part: chave_4
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
+            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
+          - branch: cinco
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+            part: base_-4
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
+            vars: 'BF_PROFILE=play BF_PERTURB_PERMILLE=-4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
+          - branch: cinco
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+            part: chave_-4
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
+            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=-4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
           - branch: cambio-b
-            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
-            part: testes
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test exchange_trade --test arrival_price --test payments_settle --test gold_standard --test trade_money --test economic_crisis --test decisions --test profiles'
-          - branch: cambio-b
-            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
             part: clippy
             args: 'clippy --locked -j 1 -p bf-sim -p bf-bench --all-targets -- -D warnings'
+          - branch: cambio-b
+            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-sim --lib'
 
     env:
       CARGO_INCREMENTAL: '0'
