@@ -185,6 +185,10 @@ pub struct LabourChange {
 /// changes. `None` with the switch off.
 struct Purse(Option<[Fixed; P]>);
 
+/// PROBE (BF_DOOR_OUT): lots by state, kind and the door each stopped at.
+static DOORS: std::sync::Mutex<std::collections::BTreeMap<(usize, usize, &str), i64>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
 impl Purse {
     /// `people` go from a pop of `size` (before they leave) to another.
     fn carry(&mut self, from: usize, to: usize, people: i64, size: i64) {
@@ -1684,6 +1688,29 @@ impl System<GameWorld> for Investment {
                 })
                 .collect()
         });
+        // PROBE (BF_DOOR_OUT=PATH): where each lot of each kind stops, by state.
+        let doors = std::env::var_os("BF_DOOR_OUT");
+        let door = |ri: usize, kind: usize, name: &'static str, n: i64| {
+            if doors.is_some() {
+                let mut of = DOORS.lock().expect("probe");
+                *of.entry((ri, kind, name)).or_insert(0) += n;
+            }
+        };
+        if doors.is_some() {
+            for ri in 0..econ.regions.len() {
+                door(ri, 0, "meses", 1);
+                if let Some((vacancy, rel)) = &scarcity {
+                    let f = Fixed::to_f64_lossy;
+                    door(ri, 0, "salario", (f(rel[ri]) * 1000.0) as i64);
+                    door(
+                        ri,
+                        0,
+                        "vazias",
+                        (f(vacancy[ri][prof::LABORER]) * 1000.0) as i64,
+                    );
+                }
+            }
+        }
         // Candidates per market, ranked by yearly return.
         let mut by_market: Vec<Vec<(Fixed, Build)>> =
             (0..econ.markets.len()).map(|_| Vec::new()).collect();
@@ -1756,6 +1783,10 @@ impl System<GameWorld> for Investment {
                         .map(|p| p.asked[ri])
                         .filter(|a| a.lack.is_positive());
                     let slack = !busy_here && asked.is_none();
+                    door(ri, kind, "lotes", lots.max(1));
+                    if slack {
+                        door(ri, kind, "folga", lots.max(1));
+                    }
                     if slack && place_dir.is_none() {
                         continue;
                     }
@@ -1765,6 +1796,7 @@ impl System<GameWorld> for Investment {
                         existing >= ceiling && r.frontier.iter().any(|f| f.0 == farm && f.1 > 0)
                     });
                     if existing >= ceiling && clears.is_none() {
+                        door(ri, kind, "teto", lots.max(1));
                         continue;
                     }
                     // A kind whose method the government fixed is built with it where it can
@@ -1820,6 +1852,7 @@ impl System<GameWorld> for Investment {
                             family,
                         )
                     }) else {
+                        door(ri, kind, "metodo", lots.max(1));
                         continue;
                     };
                     // A method that needs wires of its own has to earn them over the best of those
@@ -1879,6 +1912,9 @@ impl System<GameWorld> for Investment {
                                 vacancy[ri][*pi as usize] >= super::scarcity::POACH_MAX_VACANCY
                             })
                         });
+                    if no_hands {
+                        door(ri, kind, "mao", lots.max(1));
+                    }
                     if no_hands && place_dir.is_none() {
                         continue;
                     }
@@ -1945,6 +1981,7 @@ impl System<GameWorld> for Investment {
                         for_waiting = Some(makes);
                     }
                     if ret < hurdle(m) {
+                        door(ri, kind, "retorno", lots.max(1));
                         continue;
                     }
                     let by_hand = by_hand
@@ -2166,7 +2203,11 @@ impl System<GameWorld> for Investment {
                     let over = (self.in_parts && build.points > Fixed::ZERO)
                         .then(|| super::parts::months(build.cost, month, room.min(budget)))
                         .flatten();
-                    let Some(over) = over else { continue };
+                    let Some(over) = over else {
+                        let lots = probe_lots.as_ref().map_or(1, |l| l[build.region]);
+                        door(build.region, usize::from(build.kind), "verba", lots.max(1));
+                        continue;
+                    };
                     build.months = over;
                 }
                 if let Some(makes) = build.for_waiting {
@@ -2220,14 +2261,18 @@ impl System<GameWorld> for Investment {
                     && cat.buildings[usize::from(build.kind)].farm.is_none()
                     && cat.buildings[usize::from(build.kind)].resource.is_none()
                 {
-                    for _ in 1..lots[build.region] {
+                    for i in 1..lots[build.region] {
                         if build.cost > budget {
+                            let left = lots[build.region] - i;
+                            door(build.region, usize::from(build.kind), "verba", left);
                             break;
                         }
+                        door(build.region, usize::from(build.kind), "obra", 1);
                         budget -= build.cost;
                         builds.push(build.clone());
                     }
                 }
+                door(build.region, usize::from(build.kind), "obra", 1);
                 builds.push(build);
                 started += 1;
             }
@@ -2238,6 +2283,24 @@ impl System<GameWorld> for Investment {
             } else {
                 budget
             });
+        }
+        if let Some(path) = &doors
+            && ctx.date.month == 1
+            && [1926, 1934, 1942, 1950].contains(&ctx.date.year)
+        {
+            use std::fmt::Write as _;
+            use std::io::Write as _;
+            let mut text = String::new();
+            for ((ri, kind, name), n) in std::mem::take(&mut *DOORS.lock().expect("probe")) {
+                let (state, kind) = (&econ.regions[ri].state, &cat.buildings[kind].key);
+                let _ = writeln!(text, "{},{state},{kind},{name},{n}", ctx.date.year);
+            }
+            std::fs::File::options()
+                .create(true)
+                .append(true)
+                .open(path)
+                .and_then(|mut to| to.write_all(text.as_bytes()))
+                .expect("BF_DOOR_OUT");
         }
         let (mut outflows, mut rooms) = (Vec::new(), Vec::new());
         if let Some(site) = &site {
