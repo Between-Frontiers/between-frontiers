@@ -15,53 +15,23 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: state-levels
-            sha: '036265dd1d013415c8d4ea37c3c0e5ecd670ae39'
+          - branch: tech-orders-2
+            sha: '1c1195bf6affd8e21d4c86c71856efe7a79c7568'
             part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test state_levels_obey --test orders_on_monday --test fixed_methods --test farms_and_trades --test foreign_contract --test foreign_flow --test last_plant --test order_refusals --test wiki_reference --test state_industry --test profiles'
-          - branch: state-levels
-            sha: '036265dd1d013415c8d4ea37c3c0e5ecd670ae39'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test tech_orders --test world_schema --test wiki_reference --test research_goal --test who_governs'
+          - branch: tech-orders-2
+            sha: '1c1195bf6affd8e21d4c86c71856efe7a79c7568'
             part: client
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test i18n_keys --test drawing_ratchet --test player_commands'
-          - branch: state-levels
-            sha: '036265dd1d013415c8d4ea37c3c0e5ecd670ae39'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test research_order_sheet --test i18n_keys --test drawing_ratchet --test player_commands'
+          - branch: tech-orders-2
+            sha: '1c1195bf6affd8e21d4c86c71856efe7a79c7568'
             part: clippy
             args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: state-levels
-            sha: '036265dd1d013415c8d4ea37c3c0e5ecd670ae39'
+          - branch: tech-orders-2
+            sha: '1c1195bf6affd8e21d4c86c71856efe7a79c7568'
             part: rd1-10
             args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
-          - branch: ireland
-            sha: '604ec2a115323de77657fb0d27fa79278da76fcb'
-            part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test education_1925 --test schooling_in_the_tick --test schools_on_account --test wiki_reference --test profiles -- --nocapture'
-          - branch: ireland
-            sha: '604ec2a115323de77657fb0d27fa79278da76fcb'
-            part: clippy
-            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: ireland
-            sha: '604ec2a115323de77657fb0d27fa79278da76fcb'
-            part: rd1-10
-            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
-          - branch: yield-first
-            sha: '00015fb775c2c5be2ca5fceb7a0f6bb139e33b70'
-            part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test wiki_reference --test budget_levers --test folder_treasury --test profiles --test payment_within_cash'
-          - branch: yield-first
-            sha: '00015fb775c2c5be2ca5fceb7a0f6bb139e33b70'
-            part: clippy
-            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: yield-first
-            sha: '00015fb775c2c5be2ca5fceb7a0f6bb139e33b70'
-            part: rd1-10
-            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
-          - branch: play-laws
-            sha: '57ceafa4880c196c8e88a9257d0ffddd990eeb80'
-            part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test laws_take_hold --test profiles'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
 
     env:
       CARGO_INCREMENTAL: '0'
