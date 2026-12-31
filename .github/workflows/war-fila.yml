@@ -16,13 +16,9 @@ jobs:
       matrix:
         include:
           - branch: trem
-            sha: 'b45ef0ae0a12426623f69c905ea7eb3986f412a9'
-            part: client-avisos
-            args: 'test -j 1 -p bf-client --no-fail-fast --test notice_stands'
-          - branch: trem
-            sha: 'b45ef0ae0a12426623f69c905ea7eb3986f412a9'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+            sha: 'dfdb11d2e3b16c62fbef2442e1e6821479e1f31e'
+            part: fronteira
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test west_front_1925'
 
     env:
       CARGO_INCREMENTAL: '0'
