@@ -174,3 +174,66 @@ fn four_week_forecast_reacts_faster_but_does_not_anticipate_a_recovery() {
     a.observe(n(130));
     assert_eq!(a.forecast(n(98)), n(98));
 }
+
+#[test]
+fn the_unset_cap_and_pay_share_follow_the_active_rule() {
+    let mut m = Market::empty(0);
+    m.gdp_last_year = n(52000);
+    m.money.bond_rate = n(0);
+    m.budget.revenue_avg = n(100);
+    assert_eq!(money::deficit_room(&m), n(50));
+    assert_eq!(public::pay_share(&m), public::PAY_FLOOR);
+    m.budget.class_pay = Some(F::ONE);
+    assert_eq!(money::deficit_room(&m), n(70));
+    assert_eq!(public::pay_share(&m), F::ONE);
+    m.levers.deficit_cap = Some(30);
+    assert_eq!(money::deficit_room(&m), n(30));
+    m.money.debt_home = m.gdp_last_year * money::DEBT_LIMIT;
+    assert_eq!(money::deficit_room(&m), n(0));
+    m.money.debt_home = n(0);
+    m.money.bond_rate = n(15);
+    assert_eq!(money::deficit_room(&m), n(0));
+}
+
+#[test]
+fn public_lines_compete_with_projects_but_private_lines_do_not() {
+    use crate::econ::power_lines::{LineWork, PowerLinesState};
+    let line = |public, left| LineWork {
+        a: 0,
+        b: 1,
+        class: 0,
+        circuits: 1,
+        to: 1,
+        load: n(1),
+        public,
+        points: n(260),
+        left: n(left),
+    };
+    let mut lines = PowerLinesState {
+        works: vec![line(true, 20), line(true, 260), line(false, 260)],
+        ..Default::default()
+    };
+    let mut m = Market::empty(0);
+    m.queue.push(work(0, 120));
+    let mut w = Works::new(&m, Default::default(), None);
+    for (i, l) in lines.works.iter().enumerate() {
+        w.add_line(i, l);
+    }
+    w.fund(n(12), n(9), F::ONE);
+    assert_eq!(w.total(), n(22));
+    assert_eq!(w.deliver_lines(&mut lines, F::ONE), (n(10), n(10)));
+    assert_eq!(w.deliver(&mut m, F::ONE, F::ONE).public_cost, n(2));
+    assert_eq!(lines.works[1].left, n(260));
+}
+
+#[test]
+fn crisis_permission_never_starts_a_project_during_arrears() {
+    let mut m = Market::empty(0);
+    m.queue = vec![work(0, 260), work(1, 250)];
+    let mut w = Works::new(&m, Default::default(), None);
+    for p in &mut w.public {
+        p.crisis = true;
+    }
+    w.fund(n(0), n(0), F::ONE);
+    assert_eq!(w.total(), F::ZERO);
+}

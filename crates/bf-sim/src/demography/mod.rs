@@ -633,9 +633,9 @@ pub fn territories(
     let mut by_culture = vec![vec![0f64; cultures]; n];
     let meta = &map.meta;
     let miller = |lat: f64| {
-        1.25 * (std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians())
-            .tan()
-            .ln()
+        1.25 * libm::log(libm::tan(
+            std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians(),
+        ))
     };
     let (top, bottom) = (miller(meta.lat_top), miller(meta.lat_bottom));
     for r in &econ.regions {
@@ -646,7 +646,7 @@ pub fn territories(
         let people = r.population() as f64;
         let lon = f64::from(def.center.0) / f64::from(meta.width.max(1)) * 360.0 - 180.0;
         let y = top - f64::from(def.center.1) / f64::from(meta.height.max(1)) * (top - bottom);
-        let lat = ((y / 1.25).exp().atan() - std::f64::consts::FRAC_PI_4) / 0.4;
+        let lat = (libm::atan(libm::exp(y / 1.25)) - std::f64::consts::FRAC_PI_4) / 0.4;
         let a = &mut acc[t];
         a.0 += people;
         a.1 += lat.to_degrees() * people;

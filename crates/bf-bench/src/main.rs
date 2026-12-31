@@ -50,6 +50,8 @@ Usage: bf-bench [options]
                         for the sales to close (signed)
   --save-at DATES       with --game: save, reload and finish from each YYYY-MM-DD in this
                         comma-separated list (default: 1 January of the middle year)
+  --orders PATH         with --game: what a player orders, a RON list of (date, order), each
+                        given on its day, before and after the reloads of --save-at
   --rule NAME           with --game: switch on a rule of data/rules.ron that is off
                         (repeatable; BF_RULES=a,b does the same when the data load)
   --profile NAME        with --game: switch on the rules of data/profiles/NAME.ron (a step's
@@ -181,6 +183,7 @@ fn parse_args() -> Result<Options, String> {
             "--confidence-out" => options.confidence_out = Some(value("--confidence-out")?),
             "--events-out" => options.events_out = Some(value("--events-out")?),
             "--sales-out" => options.sales_out = Some(value("--sales-out")?),
+            "--orders" => crate::game::read_orders(&value("--orders")?)?,
             "--save-at" => {
                 options.save_at = value("--save-at")?
                     .split(',')

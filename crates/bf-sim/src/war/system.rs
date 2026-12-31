@@ -2990,7 +2990,7 @@ pub fn state_purchases<'a>(
 }
 
 /// Whether `ci` is a side of a war under way.
-pub(crate) fn in_a_war(world: &GameWorld, ci: usize) -> bool {
+fn in_a_war(world: &GameWorld, ci: usize) -> bool {
     let me = ci as u16;
     let mut wars = world.war.conflicts.wars.iter();
     wars.any(|w| w.side_a.contains(&me) || w.side_b.contains(&me))

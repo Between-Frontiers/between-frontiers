@@ -59,6 +59,17 @@ impl HashState for BudgetState {
 }
 
 impl BudgetAccount {
+    /// The rule makes proposals only for starts not already waiting in the queue.
+    pub(crate) fn unpromised(&self, m: &Market, price: Fixed) -> Fixed {
+        let pending: Fixed = m
+            .queue
+            .iter()
+            .filter(|p| p.public && p.left == p.points)
+            .map(|p| p.left)
+            .sum();
+        self.starts * construction::MIN_WEEKS - pending * price
+    }
+
     fn forecast(&self, long: Fixed) -> Fixed {
         self.recent.min(long).max(Fixed::ZERO)
     }
@@ -69,7 +80,7 @@ impl BudgetAccount {
 
 pub(super) fn allowed(m: &Market, home: Fixed, abroad: Fixed, bank: bool) -> Fixed {
     let mut l = m.levers;
-    l.deficit_cap.get_or_insert(70);
+    l.deficit_cap.get_or_insert(money::COMBINED_CAP);
     let cap = money::deficit_room_with(m, &l);
     let home = if bank { cap } else { home };
     match l.issuance_shares() {
@@ -181,6 +192,7 @@ struct Works {
     private: Vec<(usize, Fixed)>,
     lines: Vec<(usize, Fixed)>,
     ordered: bool,
+    crisis_credit: Fixed,
 }
 
 impl Works {
@@ -220,10 +232,25 @@ impl Works {
         out
     }
 
+    fn add_line(&mut self, i: usize, w: &super::power_lines::LineWork) {
+        if w.public {
+            self.public.push(Work {
+                site: Site::Line(i),
+                want: w.want(),
+                left: w.left,
+                points: w.points,
+                priority: usize::MAX,
+                crisis: false,
+            });
+        } else {
+            self.lines.push((i, w.want()));
+        }
+    }
+
     fn ongoing(&self, price: Fixed) -> Fixed {
         self.public
             .iter()
-            .filter(|w| w.left < w.points && !w.crisis)
+            .filter(|w| w.left < w.points)
             .map(|w| w.want * price)
             .sum()
     }
@@ -242,8 +269,13 @@ impl Works {
             )
         });
         for w in &mut self.public {
-            if w.crisis {
-                continue;
+            // The separate crisis order pays only while a lender backs it.
+            if w.crisis && self.crisis_credit.is_positive() {
+                let cost = w.want * price;
+                if cost <= self.crisis_credit {
+                    self.crisis_credit -= cost;
+                    continue;
+                }
             }
             if !price.is_positive() {
                 w.want = Fixed::ZERO;
@@ -355,7 +387,8 @@ pub(super) struct Plan {
     works: Works,
     account: BudgetAccount,
     civil: Fixed,
-    extra_share: Fixed,
+    extras: Fixed,
+    credit: Fixed,
     expansion: Fixed,
     forces: Vec<(u16, Fixed)>,
     additions: Vec<(u16, Fixed)>,
@@ -402,8 +435,14 @@ impl Plan {
         orders.extend_from_slice(&self.forces);
         (orders, first)
     }
-    pub(super) fn admin(&self) -> Fixed {
-        self.extra_share
+    /// Computers replace other extras, so the office cannot spend the same money twice.
+    pub(super) fn admin(&mut self, want: Fixed, price: Fixed) -> Fixed {
+        if !price.is_positive() {
+            return Fixed::ZERO;
+        }
+        let ordered = want.min(self.extras / price);
+        self.civil -= ordered * price;
+        ordered
     }
     pub(super) fn armament(&self) -> Fixed {
         self.expansion
@@ -522,7 +561,7 @@ pub(super) fn plans<'a>(
             });
         p.account = a;
         p.bills.debt = m.budget.interest + a.due;
-        p.bills.war = crate::war::system::in_a_war(world, mi);
+        p.bills.war = crate::war::budget::at_war(world, mi);
         if let Some(c) = world.war.countries.get(mi) {
             // Orders are needs_of plus the depot and the equipment of new formations.
             for &(g, q) in c
@@ -574,24 +613,20 @@ pub(super) fn plans<'a>(
                 .countries
                 .get(mi)
                 .is_some_and(|s| s.regime == super::gold::Regime::Gold);
-        p.account.room = allowed(m, households + pool, foreign, bank);
+        p.credit = allowed(m, households + pool, foreign, bank);
+        if p.works.public.iter().any(|w| w.crisis) && !world.gold.short(mi) {
+            let leave = money::crisis_room(m, world.crisis_orders.of(mi).works).mul_ratio(12, 52);
+            p.works.crisis_credit = if bank {
+                leave
+            } else {
+                leave.min((households + pool + foreign - p.credit).max(Fixed::ZERO))
+            };
+        }
     }
     if cat.power_lines.is_some() {
         for (i, w) in world.power_lines.works.iter().enumerate() {
             if let Some(mi) = super::power_lines::one_hand(world, w.a, w.b) {
-                let works = &mut plans[mi].works;
-                if w.public {
-                    works.public.push(Work {
-                        site: Site::Line(i),
-                        want: w.want(),
-                        left: w.left,
-                        points: w.points,
-                        priority: usize::MAX,
-                        crisis: false,
-                    });
-                } else {
-                    works.lines.push((i, w.want()));
-                }
+                plans[mi].works.add_line(i, w);
             }
         }
     }
@@ -601,7 +636,7 @@ pub(super) fn plans<'a>(
         let revenue = a.forecast(m.budget.revenue_avg);
         let grant = p.bills.allocate(
             revenue,
-            a.room,
+            p.credit,
             m.treasury,
             m.levers.reserve_weeks(),
             p.works.ongoing(price) + a.relocation,
@@ -612,6 +647,9 @@ pub(super) fn plans<'a>(
         a.relocation_left = a.relocation.min(grant.ongoing);
         a.relocation = Fixed::ZERO;
         a.starts = grant.starts;
+        if grant.room < Fixed::ZERO {
+            p.works.crisis_credit = Fixed::ZERO;
+        }
         p.works
             .fund(grant.ongoing - a.relocation_left, grant.starts, price);
         p.expansion = grant.expansion;
@@ -637,10 +675,7 @@ pub(super) fn plans<'a>(
             .min(purchases);
         p.civil = grant.civil_min + discretionary;
         a.discretionary = discretionary + expansion + campaign * a.reach;
-        p.extra_share = fill((extra - campaign).max(Fixed::ZERO), grant.extra);
-        if !grant.extra.is_positive() {
-            p.extra_share = Fixed::ZERO;
-        }
+        p.extras = (discretionary - grant.normal).max(Fixed::ZERO);
     }
     plans
 }

@@ -256,7 +256,7 @@ impl Block {
             .zip(used.into_iter().zip([industry, services]))
         {
             if used > 0.0 && want > 0.0 {
-                *own = (*own * (used / want).powf(FARM_STEP)).clamp(0.05, 20.0);
+                *own = (*own * libm::pow(used / want, FARM_STEP)).clamp(0.05, 20.0);
             }
         }
     }
@@ -270,10 +270,10 @@ impl Block {
         let Some(hands) = self.trades_target else {
             return;
         };
-        let mean = (hands[0] * self.trades[0].ln() + hands[1] * self.trades[1].ln())
+        let mean = (hands[0] * libm::log(self.trades[0]) + hands[1] * libm::log(self.trades[1]))
             / (hands[0] + hands[1]);
         // No further than the bounds of `tfp`, so that no plant's output changes.
-        let moved = (self.tfp * mean.exp()).clamp(0.2, 12.0) / self.tfp;
+        let moved = (self.tfp * libm::exp(mean)).clamp(0.2, 12.0) / self.tfp;
         self.tfp *= moved;
         self.trades_moved *= moved;
         for own in &mut self.trades {
@@ -1157,7 +1157,8 @@ pub fn build(cat: &Catalogue, inp: &Inputs) -> Economy {
                     .sum();
                 if used > 0.0 && b.farm_target > 0.0 {
                     let floor = if inp.farm_by_land { 0.02 } else { 0.1 };
-                    b.farm = (b.farm * (used / b.farm_target).powf(FARM_STEP)).clamp(floor, 3.0);
+                    b.farm =
+                        (b.farm * libm::pow(used / b.farm_target, FARM_STEP)).clamp(floor, 3.0);
                 }
             }
             b.step_trades(cat, levels);

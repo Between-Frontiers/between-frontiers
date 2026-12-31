@@ -22,7 +22,7 @@ jobs:
       - run: cargo check --locked -p bf-sim -p bf-bench --all-targets
       - run: cargo clippy --locked -p bf-sim -p bf-bench --all-targets -- -D warnings
       - run: cargo test --locked -p bf-sim --lib -- econ::budget econ::construction econ::public econ::money game::tests::every_version_loads_with_its_hash
-      - run: cargo test --locked -p bf-sim --test profiles --test foreign_contract --test foreign_flow --test schools_on_account --test wiki_reference --test world_schema
+      - run: cargo test --locked -p bf-sim --test budget_classes --test profiles --test foreign_contract --test foreign_flow --test schools_on_account --test wiki_reference --test world_schema
   client:
     runs-on: ubuntu-latest
     timeout-minutes: 45

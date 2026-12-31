@@ -114,6 +114,7 @@ pub struct Week {
     /// `game::Switches::annual_rate_compound`: prices grow by the weekly rate that compounds to
     /// the annual one.
     pub annual_compound: bool,
+    /// A single weekly limit on purchases and public construction.
     pub budget_classes: bool,
     /// `game::Switches::folder_delegation`: an autonomous central bank sets its own rate.
     pub rate_by_law: bool,
@@ -251,7 +252,6 @@ pub(crate) struct PopPlan {
 
 #[cfg_attr(test, derive(Debug, PartialEq))]
 struct RegionOrders {
-    pay: Option<Fixed>,
     demand: Vec<Fixed>,
     supply: Vec<Fixed>,
     pops: Vec<Option<PopPlan>>,
@@ -900,7 +900,6 @@ fn region_orders<const SKIP_IDLE: bool>(
         })
         .collect();
     RegionOrders {
-        pay: None,
         demand,
         supply,
         pops,
@@ -1356,7 +1355,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     // The state pays its servants from the treasury, at the country's going wage.
     // A treasury that could not borrow pays in arrears (`public::pay_share`).
     let mut payroll = Fixed::ZERO;
-    let paid = orders.pay.unwrap_or_else(|| super::public::pay_share(m));
+    let paid = super::public::pay_share(m);
     // Public pay over the private wage: the rule's, or the one the government fixed (D2).
     let public_pay = m.levers.public_pay();
     for pi in [prof::CIVIL_SERVANT, prof::CLERGY, prof::SOLDIER] {
@@ -2144,8 +2143,8 @@ impl System<GameWorld> for Week {
             .filter(|_| self.army_transport && !world.army_transport.is_empty())
             .and_then(|g| Some((g as usize, super::local::local_index(cat, g)?)));
         let wages = super::monthly::market_wages(econ, self.wage_floor);
-        let plans = if self.budget_classes {
-            let plans = super::budget::plans(
+        let mut plans = if self.budget_classes {
+            super::budget::plans(
                 world,
                 cat,
                 ctx.date.year,
@@ -2159,11 +2158,7 @@ impl System<GameWorld> for Week {
                 },
                 army,
                 &national,
-            );
-            for (o, r) in orders.iter_mut().zip(&econ.regions) {
-                o.pay = Some(plans[r.market as usize].pay());
-            }
-            plans
+            )
         } else {
             Vec::new()
         };
@@ -2285,12 +2280,14 @@ impl System<GameWorld> for Week {
                     .get(rules.good as usize)
                     .copied()
                     .unwrap_or(Fixed::ZERO);
-                Some((
-                    rules.good,
-                    per_thousand.mul_ratio(servants, 1000)
-                        * plans.get(mi).map_or(Fixed::ONE, |p| p.admin()),
-                    super::admin::efficiency(factor, found),
-                ))
+                let want = per_thousand.mul_ratio(servants, 1000);
+                let want = match plans.get_mut(mi) {
+                    Some(p) if exists[rules.good as usize] => {
+                        p.admin(want, econ.markets[mi].price[rules.good as usize])
+                    }
+                    _ => want,
+                };
+                Some((rules.good, want, super::admin::efficiency(factor, found)))
             })
             .collect();
         // Paid propaganda (`media`, MD4): what each government fixed asks this week.
@@ -2379,6 +2376,7 @@ impl System<GameWorld> for Week {
             .map(|(mi, (m, extra))| {
                 let (d, s, t) = (&demand[mi], &supply[mi], &trade[mi]);
                 let (mut m, orders, spent) = clear_market(cat, m.clone(), d, s, t, extra);
+                m.budget.class_pay = plans.get(mi).map(|p| p.pay());
                 if let Some((gi, want, worth)) = offices[mi] {
                     m.admin_efficiency = Some(worth);
                     m.admin_computers = Some((want, want * m.buy_ratio[gi as usize]));
@@ -2702,7 +2700,7 @@ impl System<GameWorld> for Week {
             // the rest out of their savings.
             let shares = &m.laws.effects[0];
             let plan = changes.plans.get(mi);
-            let can = plan.map_or_else(|| super::public::pay_share(m), |p| p.pay());
+            let can = super::public::pay_share(m);
             let (services, fees) = cat
                 .public_goods
                 .iter()

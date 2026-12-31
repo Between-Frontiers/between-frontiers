@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use bf_sim::data::GameData;
-use bf_sim::game::Session;
+use bf_sim::game::{GameCommand, Session};
 use bf_sim::research::Stage;
 use laplace_schelling::{Date, Fixed, StateHash};
 use serde::Serialize;
@@ -1620,6 +1620,27 @@ fn confidence_changes(w: &bf_sim::game::GameWorld, d: Date, seen: &mut Vec<(bool
     }
 }
 
+/// `--orders PATH`: what a player orders in the run, each on its day.
+static ORDERS: std::sync::Mutex<Vec<(Date, GameCommand)>> = std::sync::Mutex::new(Vec::new());
+
+/// Reads the orders of `path`: a RON list of `(date, order)`.
+pub fn read_orders(path: &str) -> Result<(), String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    *ORDERS.lock().map_err(|e| e.to_string())? =
+        ron::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
+    Ok(())
+}
+
+/// A save is taken at the end of a day's step, so a reloaded run gives the orders of the day it
+/// resumes on, and those only once.
+fn submit_orders(session: &mut Session) {
+    let today = session.clock().date;
+    let orders = ORDERS.lock().unwrap_or_else(|e| e.into_inner());
+    for (_, order) in orders.iter().filter(|(day, _)| *day == today) {
+        session.submit(order.clone());
+    }
+}
+
 fn run(
     data: &GameData,
     mut session: Session,
@@ -1649,6 +1670,7 @@ fn run(
         if crate::borders::on() {
             crate::borders::submit(data, &mut session, &mut borders);
         }
+        submit_orders(&mut session);
         let t = Instant::now();
         session.sim.step();
         let ms = t.elapsed().as_secs_f64() * 1000.0;

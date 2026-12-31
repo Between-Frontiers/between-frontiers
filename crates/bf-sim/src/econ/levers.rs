@@ -514,7 +514,7 @@ pub fn view(m: &Market) -> LeversView {
         surplus_fixed: l.surplus.is_some(),
         deficit_cap: with(
             line(
-                f(super::money::DEFICIT_TARGET) * 1000.0,
+                f(super::money::target(m)) * 1000.0,
                 l.deficit_cap,
                 DEFICIT_CAP_MILLE,
             ),
