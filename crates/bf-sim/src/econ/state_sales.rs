@@ -5,8 +5,8 @@
 //! is what it is expected to earn its owners in a year over the least return the country's money
 //! asks ([`super::monthly::hurdle`]), never above what it would cost to put up again. Below the
 //! seller's own floor the month's lot waits. With `Switches::foreign_flow` the funds of the other
-//! countries bid too, where the law on foreign capital lets them: each level goes to the best
-//! price, and one sold abroad becomes a stake of its buyer (`crate::foreign_stakes`).
+//! countries buy what the country's own leaves, where the law on foreign capital lets them, the best
+//! price first; a level sold abroad becomes a stake of its buyer (`crate::foreign_stakes`).
 //!
 //! Money only changes hands: what leaves the fund enters the treasury, in a line of its own of
 //! the budget (`Budget::state_sales`), outside the revenue the taxes and the reserve are set by.
@@ -239,7 +239,7 @@ pub struct Reading {
     pub worth: Worth,
     /// The least the seller takes for a level.
     pub floor: Fixed,
-    /// The funds that would pay the floor, the best price first, and the levels that go in all.
+    /// The funds that would pay the floor, in the order they buy, and the levels that go in all.
     pub bids: Vec<Bid>,
     pub goes: i64,
     /// What the treasury loses in a year with each level, or is rid of below zero.
@@ -459,8 +459,8 @@ impl<'a> Eyes<'a> {
     }
 
     /// What each fund would pay for a level of `kind` in region `ri` that is worth `worth` to the
-    /// country's own: the best price first, the country's own fund first among equals. A foreign
-    /// fund buys only a kind its own country runs, from a country it is not at war with.
+    /// country's own: the country's own fund, then the others by price. A foreign fund buys only
+    /// a kind its own country runs, from a country it is not at war with.
     fn prices(&self, ri: usize, kind: u16, worth: &Worth) -> Vec<(u16, Fixed)> {
         let econ = &self.world.econ;
         let seller = econ.regions[ri].market;
@@ -486,7 +486,6 @@ impl<'a> Eyes<'a> {
                 out.push((buyer, price));
             }
             out[1..].sort_by_key(|&(buyer, price)| (std::cmp::Reverse(price), buyer));
-            out.sort_by_key(|&(_, price)| std::cmp::Reverse(price));
         }
         out
     }
@@ -577,7 +576,7 @@ impl<'a> Eyes<'a> {
         let mut left = here.min(lot);
         for (buyer, price) in self.prices(ri, kind, &out.worth) {
             if price <= Fixed::ZERO || price < out.floor {
-                break;
+                continue;
             }
             let cash = purse.has(buyer, r.market);
             let levels = left.min((cash / price).to_int_floor()).max(0);

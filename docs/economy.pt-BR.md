@@ -565,11 +565,11 @@ até o governo desistir. O que já foi vendido não volta. O código é `econ/st
   são atendidos na ordem em que foram feitos.
 - **Dinheiro:** o que sai do fundo entra no Tesouro, em `Budget::state_sales`, fora da receita: não
   muda imposto nem a reserva, e não conta como produção.
-- **Capital de fora** (com `foreign_flow`): os fundos dos outros países também dão preço, se a lei de
+- **Capital de fora** (com `foreign_flow`): o que o fundo do país não compra no mês vai aos fundos dos outros países, se a lei de
   capital estrangeiro deixa entrar, se o país do fundo já tem esse prédio e se os dois não estão em
   guerra. O fundo de fora pede o retorno mínimo do país dele mais os prêmios de uma obra nova lá
-  (`foreign_capital::site_return_for`: lei, remessa e risco de expropriação). Cada nível vai para o
-  maior preço; empatou, fica no país. Do dinheiro do mês, só sai do país do comprador a parte que
+  (`foreign_capital::site_return_for`: lei, remessa e risco de expropriação). Entre
+  eles, compra primeiro quem paga mais. Do dinheiro do mês, só sai do país do comprador a parte que
   poderia ir para obra no exterior, e o vendedor recebe no máximo metade do teto mensal de capital de
   fora. O nível vira participação do comprador (`foreign_stakes`), que passa a receber o lucro, e a
   compra entra na balança de pagamentos como investimento direto.

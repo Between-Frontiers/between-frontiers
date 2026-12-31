@@ -894,7 +894,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "state_sales",
-        "O Estado vende níveis que são dele: o governo escolhe o prédio, o estado e quantos níveis, e a cada mês um doze avos do pedido vai para o fundo de investimento do país, que gasta nisso no máximo metade do que lhe sobra. O preço de um nível é o que ele deve render por ano dividido pelo retorno mínimo do país, sem passar do custo de erguer outro. Abaixo do mínimo que o governo aceita, o lote do mês espera. Com o capital estrangeiro ligado, fundos de outros países também compram, se a lei deixa, e o maior preço leva. O dinheiro entra no Tesouro numa linha própria, fora da receita. Precisa da fábrica do Estado. Desligada, o nível do Estado só pode ser fechado.",
+        "O Estado vende níveis que são dele: o governo escolhe o prédio, o estado e quantos níveis, e a cada mês um doze avos do pedido vai para o fundo de investimento do país, que gasta nisso no máximo metade do que lhe sobra. O preço de um nível é o que ele deve render por ano dividido pelo retorno mínimo do país, sem passar do custo de erguer outro. Abaixo do mínimo que o governo aceita, o lote do mês espera. Com o capital estrangeiro ligado, o que o fundo do país não compra vai para fundos de outros países, se a lei deixa. O dinheiro entra no Tesouro numa linha própria, fora da receita. Precisa da fábrica do Estado. Desligada, o nível do Estado só pode ser fechado.",
     ),
     (
         "law_needs_tech",

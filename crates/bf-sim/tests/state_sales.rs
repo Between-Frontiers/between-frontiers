@@ -2,7 +2,8 @@
 //! do Estado"), on the real scenario: the month's lot goes to the country's fund at the month's
 //! price, what leaves the fund enters the treasury, the plant keeps its levels, and the lot waits
 //! below the seller's floor, at a loss, without money and in a planned economy. With foreign
-//! capital in the game the best price buys, and a buyer from abroad gets a stake in the plant.
+//! capital in the game what the country's fund leaves goes to the best price abroad, and the buyer
+//! gets a stake in the plant.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -231,7 +232,9 @@ fn a_fund_from_abroad_buys_where_the_law_lets_it_and_the_sums_close() {
     open(w, Fixed::ONE);
     let said = read(&d, w, ri, kind, 0);
     assert_eq!((said.goes, said.hold), (2, None));
-    assert!(said.bids.windows(2).all(|b| b[0].price >= b[1].price));
+    // The country's own fund is asked first, then the others by price.
+    assert!(said.bids[1..].windows(2).all(|b| b[0].price >= b[1].price));
+    assert!(said.bids[1..].iter().all(|b| usize::from(b.buyer) != mi));
     assert!(said.bids.iter().all(|b| b.price <= said.worth.rebuild));
     let paid: Fixed = said.bids.iter().map(|b| b.price * b.levels).sum();
     // The same buyer asks more, and pays less, where the law is harder on it.
