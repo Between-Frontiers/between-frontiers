@@ -5,15 +5,16 @@
 use bf_i18n::{Arg, I18n};
 use bf_sim::supply_offer::Home;
 use bf_sim::treaty::{Clause, ClauseKind, Side, SupplyMode, SupplyPrice};
-use bf_ui_kit::tokens::{control, space};
+use bf_ui_kit::theme::sans_medium;
+use bf_ui_kit::tokens::{control, size, space};
 use bf_ui_kit::{Button, ButtonSize};
-use egui::{Popup, PopupCloseBehavior, Ui};
+use egui::{Align, Layout, Popup, PopupCloseBehavior, Rect, Ui, vec2};
 use laplace_schelling::Fixed;
 
 use super::budget::pct;
 use super::gov_ui::{STEP_VALUE_W, StepOut, StepTips, Typed, stepper_typed, typed_pct};
 use super::list_tools::{self, ListTools};
-use super::treaty_sheet::{Cast, control};
+use super::treaty_sheet::{Cast, control, width_of};
 use super::treaty_table::{Edit, TableUi, f, years};
 use crate::agreements_view::SupplyLine;
 use crate::keys;
@@ -48,6 +49,9 @@ pub(super) fn first(good: &GoodToSell) -> ClauseKind {
         mode: SupplyMode::Firm,
     }
 }
+
+/// The margin and the line around a choice, both sides together.
+const CHOICE_EDGE: f32 = 8.0;
 
 /// 1, 2 or 5 of a power of ten, near `x`: what the − and + of a number that has no limits of its
 /// own move.
@@ -163,7 +167,7 @@ pub(super) fn controls(
         (false, i18n.tr("supply-price-world")),
         (true, i18n.tr("supply-price-agreed")),
     ];
-    let (changed, rects) = bf_ui_kit::segmented_rects(ui, &mut to, &options);
+    let (changed, rects) = choose(ui, &mut to, &options);
     for (k, rect) in rects.into_iter().enumerate() {
         let id = format!("treaty.supply.price.{ci}.{k}");
         if keys::item(ui, 'N', id, &(2 * ci + k + 1).to_string(), rect) {
@@ -249,7 +253,7 @@ pub(super) fn controls(
         (SupplyMode::Firm, i18n.tr("supply-firm")),
         (SupplyMode::Intention, i18n.tr("supply-intention")),
     ];
-    let (changed, rects) = bf_ui_kit::segmented_rects(ui, &mut to, &options);
+    let (changed, rects) = choose(ui, &mut to, &options);
     for (k, rect) in rects.into_iter().enumerate() {
         let id = format!("treaty.supply.mode.{ci}.{k}");
         if keys::item(ui, 'M', id, &(2 * ci + k + 1).to_string(), rect) {
@@ -356,6 +360,26 @@ fn pick_good(
         st.states_of = (!was).then_some(ci);
         list_tools::clear(ui.ctx(), "supply-goods");
     }
+}
+
+/// The options of a choice side by side, kept whole when the row wraps: the row has to know the
+/// width before it draws them, or they run past the sheet.
+fn choose<T: PartialEq + Clone>(
+    ui: &mut Ui,
+    value: &mut T,
+    options: &[(T, String)],
+) -> (bool, Vec<Rect>) {
+    let gaps = space::XXS * options.len().saturating_sub(1) as f32;
+    let w = (options.iter())
+        .map(|(_, text)| width_of(ui, text, sans_medium(size::LABEL)) + space::LG * 2.0)
+        .sum::<f32>()
+        + gaps
+        + CHOICE_EDGE;
+    let tall = control::HEIGHT_SM + CHOICE_EDGE;
+    ui.allocate_ui_with_layout(vec2(w, tall), Layout::left_to_right(Align::Center), |ui| {
+        bf_ui_kit::segmented_rects(ui, value, options)
+    })
+    .inner
 }
 
 /// Under the controls: what the goods are worth, what the two treasuries settle, what changes in

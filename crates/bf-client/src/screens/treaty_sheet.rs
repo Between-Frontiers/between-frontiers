@@ -573,7 +573,7 @@ fn from_right() -> Layout {
     Layout::right_to_left(Align::Center)
 }
 
-fn width_of(ui: &Ui, text: &str, font: FontId) -> f32 {
+pub(super) fn width_of(ui: &Ui, text: &str, font: FontId) -> f32 {
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, color::TEXT)
         .size()

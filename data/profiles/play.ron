@@ -73,11 +73,9 @@
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
-        "generation_choice",
+        "generation_choice", "supply_contracts",
     ],
     left_out: {
-        "supply_contracts":
-            "on once a government can sign one: nothing leaves under contract until then",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":

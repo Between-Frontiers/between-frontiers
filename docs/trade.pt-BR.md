@@ -720,7 +720,7 @@ mundial +0,4 a +1,5 % (até +3,1σ em 2025; +1,6σ em 1935); população +0,1 a 
 faixa da população tem desvio de poucos milhões). Desligada: hash de 10 anos e série de 101 anos
 idênticos aos do `main`.
 
-## 17. Contratos de fornecimento (chave `supply_contracts`, desligada)
+## 17. Contratos de fornecimento (chave `supply_contracts`, só no perfil `play`)
 
 O que um governo prometeu vender a outro sai do mercado dele toda semana, antes dos compradores de
 casa, e entra no mercado do outro. É a promessa dura da seção 5. A mercadoria anda em
@@ -821,6 +821,15 @@ saldo. `Market::crossing` separa as três partes: o que chegou, a exportação l
 **O preço mundial** (`supply::free_price`) é a média dos preços internos de quem exportou o produto
 na semana, pesada pela quantidade. As entregas ficam fora, para a falta que o contrato abre no
 vendedor não mudar o acerto do próprio contrato. Em semana sem comércio livre vale a última média.
+
+**Medida (31/12).** Um par de rodadas do `play` de 1925 a 1935, com e sem a chave: 16 contratos no
+primeiro ano e de 70 a 84 por ano na década de 1930, quase todos entregues por inteiro; nenhuma quebra
+por falta de entrega e 7 por falta de pagamento, todas de 1927 a 1929. O comércio mundial fica de 0,5 %
+a 1,9 % acima até 1932 e igual depois; o PIB mundial fica entre −0,4 % e +0,3 %; há um calote a mais,
+em 1930. O tempo por ano não muda. Um par só não separa diferenças desse tamanho do ruído.
+
+`Aberto`: a IA também promete navio de guerra e arma leve. O limite de armas de um tratado vale para
+as unidades, não para o bem no mercado, no contrato como no comércio livre.
 
 Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs` (a
 mercadoria), `tests/supply_deal.rs` (o acordo) e `tests/supply_offer.rs` (a prévia, o valor e a IA).
