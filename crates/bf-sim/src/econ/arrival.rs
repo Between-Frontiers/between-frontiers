@@ -553,11 +553,13 @@ mod tests {
     fn a_fixed_tariff_is_felt_over_months_and_forgotten_after() {
         let mut tables = TariffState::default();
         tables.table_mut(0).set_good(0, Some(0));
-        let charge = |tables| Charge {
-            rule: vec![Fixed::from_ratio(260, 1000), Fixed::ZERO],
-            tables,
-            pairs: PairRules::new(None, "1925-01-01", None, 2),
-        };
+        fn charge(tables: &TariffState) -> Charge<'_> {
+            Charge {
+                rule: vec![Fixed::from_ratio(260, 1000), Fixed::ZERO],
+                tables,
+                pairs: PairRules::new(None, "1925-01-01", None, 2),
+            }
+        }
         let sixth = Fixed::from_ratio(1, 6);
         let mut cat = cat();
         cat.trade.sigma = 3;
