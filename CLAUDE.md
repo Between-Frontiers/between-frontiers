@@ -44,9 +44,10 @@ Brasil.
 
 ## Dados
 
-- Todo dado público pode ser usado, inclusive de licença não comercial. A licença vai anotada
-  junto do dado: no `.md` de fontes da pasta e no bloco de fontes do arquivo. Dado sob licença NC
-  ou GPL mantém a licença dele e não passa a valer como CC BY-SA.
+- Todo dado público de licença livre pode ser usado. Dado novo de licença não comercial só entra
+  com o sim do dono (decisão dele de 2026-12-31). A licença vai anotada junto do dado: no `.md` de
+  fontes da pasta e no bloco de fontes do arquivo. Dado sob licença NC ou GPL mantém a licença
+  dele e não passa a valer como CC BY-SA.
 - Nada copiado de mod ou jogo sem licença (o CWE, o Tech & Res): deles, só se comparam sistemas e
   ordens de grandeza.
 

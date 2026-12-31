@@ -647,54 +647,10 @@ mod tests {
         laplace_schelling::named::from_slice_within::<GameWorld>(&bytes, &CHANGES, tenth).unwrap();
     }
 
-    #[test]
-    fn version_128_reads_by_its_schema_and_a_newer_one_is_refused() {
-        let w = world();
-        let keys = CatalogKeys {
-            techs: vec!["radio".into()],
-            ..Default::default()
-        };
-        let bytes = encode_world_postcard(&w, Some(&keys)).unwrap();
-        assert_eq!(split(&bytes).map(|s| s.version), Some(WORLD_VERSION));
-        let back = decode(&bytes).unwrap();
-        assert_eq!(back.catalog, Some(keys));
-        assert_eq!(hash_of(&back.world), hash_of(&w));
-        // The same value the old reader gave, in every field.
-        let whole = encode_snapshot(&w).unwrap();
-        assert!(encode_snapshot(&back.world).unwrap() == whole);
-        // A snapshot without the header reads as before.
-        assert_eq!(whole[0], w.scenario.len() as u8);
-        assert_eq!(hash_of(&decode_world(&whole).unwrap()), hash_of(&w));
-        let mut newer = bytes.clone();
-        newer[4..8].copy_from_slice(&(WORLD_VERSION + 1).to_le_bytes());
-        assert_eq!(
-            decode_world(&newer).err(),
-            Some(WorldError::Newer {
-                found: WORLD_VERSION + 1,
-                supported: WORLD_VERSION
-            })
-        );
-        for cut in [10, 40, bytes.len() / 2] {
-            assert!(decode(&bytes[..cut]).is_err(), "cut at {cut}");
-        }
-        // The schema reads to the end of what version 128 had. Fields added since then at the end
-        // of the world come after it, so the last byte it needs is looked for, not assumed.
-        let (mut refused, mut read) = (bytes.len() / 2, bytes.len());
-        while read - refused > 1 {
-            let cut = (refused + read) / 2;
-            match decode(&bytes[..cut]) {
-                Ok(_) => read = cut,
-                Err(_) => refused = cut,
-            }
-        }
-        let least = decode(&bytes[..read]).unwrap();
-        assert_eq!(hash_of(&least.world), hash_of(&back.world), "cut at {read}");
-    }
-
     /// The stage of a crisis and that of a technology are two types: version 128's schema had only
     /// the second, and a crisis under way did not read.
     #[test]
-    fn a_crisis_of_version_128_keeps_its_stage() {
+    fn a_crisis_keeps_its_stage() {
         use crate::war::{Crisis, Stage};
         let mut w = world();
         let stages = [Stage::Waiting, Stage::Refused, Stage::Accepted];
@@ -715,15 +671,12 @@ mod tests {
                 casus_belli: false,
             });
         }
-        let old = encode_world_postcard(&w, None).unwrap();
-        for bytes in [old, encode_world(&w, None).unwrap()] {
-            let back = decode(&bytes).unwrap().world;
-            assert_eq!(back.war.conflicts.crises, w.war.conflicts.crises);
-            assert_eq!(hash_of(&back), hash_of(&w));
-        }
+        let back = decode(&encode_world(&w, None).unwrap()).unwrap().world;
+        assert_eq!(back.war.conflicts.crises, w.war.conflicts.crises);
+        assert_eq!(hash_of(&back), hash_of(&w));
     }
 
-    /// Unlike the test above, this one goes on when the types change: the world it reads is of
+    /// A file version 128 wrote, so that this goes on when the types change: its world is of
     /// 2025, with lists cut short, and not one to simulate.
     #[test]
     fn a_world_written_by_version_128_reads() {

@@ -135,13 +135,15 @@ pub fn show(ui: &mut Ui, r: &Read<'_>, sheet: &mut Sheet) -> Shown {
             }
             bf_ui_kit::gap(ui, space::SM);
             bf_ui_kit::heading(ui, &i18n.tr("ahead-how"));
-            hands(ui, i18n, k, m, target);
+            if let Some(a) = reading {
+                hands(ui, i18n, k, m, a);
+            }
             methods::level(ui, i18n, k, m, target);
             methods::who(ui, i18n, r.methods, k, m);
             if k.methods.len() < 2 {
                 bf_ui_kit::small(ui, &i18n.tr("methods-single"));
             } else {
-                methods::when(ui, i18n, r.methods, target);
+                methods::when(ui, i18n, r.methods, k, target);
                 let title = i18n.tr("methods-numbers");
                 let mut fold = bf_ui_kit::collapse(ui, "methods.numbers", &title);
                 if keys::single(ui, "methods.numbers", 'U', fold.rect) {
@@ -154,8 +156,8 @@ pub fn show(ui: &mut Ui, r: &Read<'_>, sheet: &mut Sheet) -> Shown {
             }
         });
     bf_ui_kit::divider(ui);
-    if !k.public && reading.is_some_and(|a| a.levels > 0) {
-        profit(ui, i18n, k, m, target);
+    if let Some(a) = reading.filter(|a| !k.public && a.levels > 0) {
+        profit(ui, i18n, k, m, a);
     }
     bf_ui_kit::small(ui, &i18n.tr("ahead-left-out"));
     out
@@ -208,10 +210,11 @@ fn trouble(i18n: &I18n, g: &GoodLine, short: bool, states: usize) -> String {
 
 fn verdict(i18n: &I18n, k: &KindMethods, a: &AheadView) -> Verdict {
     if a.levels == 0 {
-        let key = if k.levels == 0 {
-            "ahead-none-built"
-        } else {
-            "ahead-in-use"
+        let key = match a.own {
+            _ if k.levels == 0 => "ahead-none-built",
+            None => "ahead-in-use",
+            Some(0) => "ahead-none-own",
+            Some(_) => "methods-own-done",
         };
         return Verdict {
             text: i18n.tr(key),
@@ -447,13 +450,12 @@ fn goods(ui: &mut Ui, r: &Read<'_>, sheet: &mut Sheet, a: &AheadView) {
 }
 
 /// Jobs the switch opens or closes.
-fn hands(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) {
+fn hands(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, a: &AheadView) {
     let hands = |m: &MethodRow| m.jobs.iter().map(|(_, n)| *n as f64).sum::<f64>();
-    let change: f64 = (k.runs.iter())
-        .filter(|r| target.region().is_none_or(|x| x == r.region))
-        .filter_map(|r| {
-            let now = k.methods.get(usize::from(r.method))?;
-            Some((hands(m) - hands(now)) * r.levels as f64)
+    let change: f64 = (a.moves.iter())
+        .filter_map(|&(_, from, levels)| {
+            let now = k.methods.get(usize::from(from))?;
+            Some((hands(m) - hands(now)) * levels as f64)
         })
         .sum();
     if change != 0.0 {
@@ -464,12 +466,12 @@ fn hands(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Targe
 
 /// What the switch would earn the owners at the prices of today: the market answers it, and by how
 /// much is not foretold.
-fn profit(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) {
-    let today: f64 = (k.runs.iter())
-        .filter(|r| target.region().is_none_or(|x| x == r.region))
-        .filter_map(|r| {
-            let now = k.methods.get(usize::from(r.method))?;
-            Some((m.profit_at(r.tfp) - now.profit_at(r.tfp)) * r.levels as f64)
+fn profit(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, a: &AheadView) {
+    let today: f64 = (a.moves.iter())
+        .filter_map(|&(region, from, levels)| {
+            let now = k.methods.get(usize::from(from))?;
+            let tfp = k.run_in(region)?.tfp;
+            Some((m.profit_at(tfp) - now.profit_at(tfp)) * levels as f64)
         })
         .sum();
     ui.horizontal(|ui| {

@@ -82,6 +82,20 @@ economy-state-firm-name = { $building } · state
 methods-fixed-off = In this game the owners choose the production method. The government cannot fix it.
 methods-fixed-laissez = Under laissez-faire the government fixes no method.
 methods-fixed-laissez-public = Under laissez-faire the government does not impose one method on the whole country: in each state, the service keeps the one that yields most.
+methods-own = { $count ->
+    [one] { $own } of the { $all } levels is the state's: you pick its method.
+   *[other] { $own } of the { $all } levels are the state's: you pick their method.
+} { $private ->
+    [0] {""}
+    [one] The other one is private and picks its own under laissez-faire.
+   *[other] The other { $others } are private and pick their own under laissez-faire.
+}
+methods-own-pays = The treasury pays for the switch of the state's levels.
+methods-own-done = The state's levels already run this method.
+methods-own-progress = { $on } of { $own } switched; waiting for their machines: { $coming }.
+methods-own-cash = Not started for lack of cash in the treasury: { $n }.
+methods-own-cannot = Without the technology, inputs, power or transport where they are: { $n }.
+methods-when-order = The fixed method starts next Monday.
 methods-fixed-resting = Suspended by the law: under laissez-faire the fixed method does not hold, and the owners choose until the ownership law changes.
 methods-fixed-badge = fixed by the government
 economy-search = Search a building or a state
@@ -95,6 +109,7 @@ ahead-back = Back to the buildings
 ahead-reading = Reading a year ahead…
 ahead-in-use = It is the method in use already: nothing changes.
 ahead-none-built = The country has none of this building yet: nothing changes.
+ahead-none-own = None of the levels here is the state's: the order would change nothing.
 ahead-no-shortage = No shortage or steep rise in sight
 ahead-short-states = { $good } runs short in ≈ { $n } of { $states } states
 ahead-short-country = { $good } runs short in the country

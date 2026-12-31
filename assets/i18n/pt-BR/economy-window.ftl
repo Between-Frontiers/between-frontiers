@@ -82,6 +82,20 @@ economy-state-firm-name = { $building } · do Estado
 methods-fixed-off = Nesta partida, os proprietários escolhem o método de produção. O governo não pode fixá-lo.
 methods-fixed-laissez = Sob o laissez-faire o governo não fixa método.
 methods-fixed-laissez-public = Sob o laissez-faire o governo não impõe um método ao país todo: em cada estado, o serviço fica com o que rende mais.
+methods-own = { $count ->
+    [one] { $own } dos { $all } níveis é do Estado: você escolhe o método dele.
+   *[other] { $own } dos { $all } níveis são do Estado: você escolhe o método deles.
+} { $private ->
+    [0] {""}
+    [one] O outro é privado e escolhe sozinho sob o laissez-faire.
+   *[other] Os outros { $others } são privados e escolhem sozinhos sob o laissez-faire.
+}
+methods-own-pays = O Tesouro paga a troca dos níveis do Estado.
+methods-own-done = Os níveis do Estado já rodam esse método.
+methods-own-progress = { $on } de { $own } trocados; à espera das máquinas: { $coming }.
+methods-own-cash = Por falta de caixa no Tesouro, ainda não começaram: { $n }.
+methods-own-cannot = Sem tecnologia, insumo, energia ou transporte no lugar: { $n }.
+methods-when-order = O método fixado começa na próxima segunda-feira.
 methods-fixed-resting = Suspenso pela lei: sob o laissez-faire o método fixado não vale, e os donos escolhem até a lei de propriedade mudar.
 methods-fixed-badge = fixado pelo governo
 economy-search = Buscar prédio ou estado
@@ -95,6 +109,7 @@ ahead-back = Voltar aos prédios
 ahead-reading = Calculando um ano à frente…
 ahead-in-use = Já é o método em uso: nada muda.
 ahead-none-built = O país ainda não tem este prédio: nada muda.
+ahead-none-own = Nenhum nível daqui é do Estado: a ordem não mudaria nada.
 ahead-no-shortage = Nenhuma falta ou alta grande à vista
 ahead-short-states = Passa a faltar { $good } em ≈ { $n } de { $states } estados
 ahead-short-country = Passa a faltar { $good } no país

@@ -56,6 +56,8 @@ clause-financial_control = Financial control
 clause-financial_control-effect = Officials of the receiver collect and spend part of the giver's revenue.
 clause-tribute = Tribute
 clause-tribute-effect = The giver pays the receiver a sum every year.
+clause-supply = Supply contract
+clause-supply-effect = The giver sells the receiver a quantity of a good every year, ahead of its own buyers.
 clause-foreign_policy = Foreign policy
 clause-foreign_policy-effect = The giver signs no treaty without the receiver's consent.
 clause-intervention = Right of intervention
@@ -110,6 +112,7 @@ say-monetary_union = { ART($giver, caps: 1) } { V($giver, "uses", "use") } the s
 say-capital_protection = { ART($giver, caps: 1) } { V($giver, "protects", "protect") } the capital of { ART($receiver) }
 say-financial_control = { ART($receiver, caps: 1) } { V($receiver, "controls", "control") } the revenue of { ART($giver) }
 say-tribute = { ART($giver, caps: 1) } { V($giver, "pays", "pay") } tribute to { ART($receiver) }
+say-supply = { ART($giver, caps: 1) } { V($giver, "supplies", "supply") } a good to { ART($receiver) }
 say-foreign_policy = { ART($giver, caps: 1) } { V($giver, "signs", "sign") } treaties only with the consent of { ART($receiver) }
 say-intervention = { ART($receiver, caps: 1) } may impose a law on { ART($giver) }
 say-minorities = { ART($giver, caps: 1) } { V($giver, "protects", "protect") } the community named
@@ -134,6 +137,7 @@ idle-intervention = No country imposes a law or a government on another by treat
 idle-minorities = Laws do not look at the protected community yet.
 idle-troops_quota = Troops do not pass to another country's command yet.
 idle-tariff = Treaty tariffs are off in this campaign.
+idle-supply = Supply contracts are off in this campaign.
 idle-war = It only counts with war on in this campaign.
 empty-union = The customs union in force already took the tariff between the two to zero.
 empty-union-here = The customs union in this proposal already takes the tariff between the two to zero.
@@ -183,6 +187,9 @@ table-param-years = Term of the debt
 table-param-deferrable = Deferrable share
 table-param-share = Share
 table-param-margin = Margin
+table-param-quantity = Quantity a year
+table-param-price = Price agreed
+table-param-discount = Difference from the world price
 table-per-year = { $money } a year
 table-annuity = Annuity: { $money }
 table-recognition-border = With today's borders
@@ -255,6 +262,7 @@ table-refusal-empty = Add a clause to propose.
 table-refusal-recognition = Remove the marked clauses: without mutual recognition, only recognition and one-off exchanges may be signed.
 table-refusal-nothing = Remove the marked clause: it changes nothing between the two.
 table-refusal-limits = Adjust the marked parameters: they are outside the catalogue's limits.
+table-refusal-good = Pick the good of the marked contract, or remove the clause.
 table-refusal-at-sight = Lower the marked payment or move the rest to a debt.
 table-refusal-cannot = Remove or change the clause that cannot be carried out.
 table-refusal-cooldown = Change the proposal: the identical one is blocked.
@@ -422,6 +430,7 @@ breach-test-failed = clause failed its monthly test
 breach-repudiated = debt repudiated
 breach-attacked = attack on a party promised non-aggression
 breach-denounced = denounced without notice
+breach-undelivered = goods of the contract not delivered
 agreements-parties-all = Among { ART($a) }, signed in { $year }
 agreements-clause-mutual = { $clause }: each party to the others
 agreements-value-unmeasured = not measured yet
@@ -463,6 +472,8 @@ sheet-monetary_union = { V($giver, "uses", "use") } the same currency as { ART($
 sheet-capital_protection = { V($giver, "protects", "protect") } the capital of { ART($receiver) }
 sheet-financial_control = { V($giver, "hands", "hand") } over control of its revenue
 sheet-tribute = { V($giver, "pays", "pay") } tribute of { $value } a year
+sheet-supply = { V($giver, "supplies", "supply") } { $value } a year
+sheet-supply-pick = { V($giver, "supplies", "supply") } a good, still to pick
 sheet-foreign_policy = { V($giver, "signs", "sign") } treaties only with the consent of { ART($receiver) }
 sheet-intervention = { V($giver, "accepts", "accept") } laws imposed from outside
 sheet-minorities = { V($giver, "protects", "protect") } the community named
@@ -523,6 +534,7 @@ sheet-idle-intervention = No effect: imposes no law
 sheet-idle-minorities = No effect: laws ignore it
 sheet-idle-troops_quota = No effect: moves no troops
 sheet-idle-tariff = No effect: tariffs are off
+sheet-idle-supply = No effect: contracts are off
 sheet-idle-war = No effect: war is off
 sheet-shut-union = No effect: the union zeroed it
 sheet-shut-tariff = No effect: tariff is zero
@@ -606,6 +618,16 @@ out-gains-nothing = The agreement brings { ART($country) } no gain at all. Offer
 out-will-fights = Still wants the war: signs only if it gains something
 out-will-holds = Signs a peace at no loss, but does not pay for one
 out-will-land = { ART($country, caps: 1) } { V($country, "refuses", "refuse") } to give land while { V($country, "it wants", "they want") } the war
+out-keeps-land = { ART($country, caps: 1) } { V($country, "refuses", "refuse") } to give { $land }
+out-keeps-land-why = { $count ->
+    [one] It is neither occupied nor claimed by you, and support for the war is still { $support }
+   *[other] They are neither occupied nor claimed by you, and support for the war is still { $support }
+}
+out-keeps-land-counter = { $count ->
+    [one] Keeps { $land }: neither occupied nor claimed by you, and support for the war is still { $support }
+   *[other] Keeps { $land }: neither occupied nor claimed by you, and support for the war is still { $support }
+}
+out-keeps-land-tip = Land you occupy or claim goes without a price. The rest costs less the lower the support for the war (now { $support }) and the larger the share of the people occupied (now { $occupied }). A payment also covers the difference.
 out-will-land-line = Remove the clause, or fight on until the government wants out
 out-will-weighs = What weighs most against the agreement: { $term }.
 out-will-declared = { ART($country, caps: 1) } started this war and will not sign a peace without a gain.
@@ -643,3 +665,40 @@ out-remove-land = { $count ->
    *[other] Take back the cession of { $n } states
 }
 out-edit-land = Edit cession
+
+## Supply contract on the table
+
+supply-pick-good = Pick the good
+supply-pick-good-tip = The goods the seller can promise today: up to half of what it makes in a year, and up to what the buyer asks for.
+supply-good-line = up to { $most } a year · { $price } each
+supply-sort-fits = Surplus and shortage
+supply-sort-money = Highest value
+supply-no-good = Today { ART($seller) } { V($seller, "has", "have") } nothing to promise { ART($buyer) }: one makes too little, the other asks for none, or the two do not trade.
+supply-good-missing = Pick the good of the contract.
+supply-price-world = World price
+supply-price-agreed = Agreed price
+supply-firm = Firm
+supply-intention = Intention
+supply-worth = Goods: { $quantity } × { $price } = { $money } a year.
+supply-worth-term = Goods: { $quantity } × { $price } = { $money } a year, { $whole } in { $term }.
+supply-over = More than can be promised: up to { $most } a year.
+supply-lower = Lower to { $most }
+supply-settled-none = Companies pay for the goods. The treasuries settle nothing: the price is the world's.
+supply-settled = Companies pay for the goods. For the difference from the world price, the treasury of { ART($payer) } pays that of { ART($paid) } { $money } a year.
+supply-intention-line = It is a goal: nothing has to be delivered and nothing is settled. In free trade, { ART($buyer) } { V($buyer, "prefers", "prefer") } to buy from { ART($seller) }.
+supply-between = From { ART($seller) } to { ART($buyer) }: { $before } → { $after } a year.
+supply-home = { $country }: price { $price } → { $new }; finds { $met } → { $found } of what it asks for.
+supply-why = { $good }: { ART($country) } { V($country, "finds", "find") } only { $met } of what it asks for.
+supply-force-world = { $good }: { $quantity } a year, at the world price.
+supply-force-agreed = { $good }: { $quantity } a year, at { $price } each.
+supply-force-under = { $good }: { $quantity } a year, { $share } under the world price.
+supply-force-over = { $good }: { $quantity } a year, { $share } over the world price.
+supply-force-intention = { $good }: a goal of { $quantity } a year. Nothing has to be delivered.
+supply-force-starts = Deliveries start on Monday.
+supply-year = In { $year }, { $sent } of { $owed } were delivered.
+supply-late = This year's count includes { $late } missing from { $year }. If the two years together deliver less than 90% of what was owed, the promise is broken.
+supply-year-settled = Difference from the world price in { $year }: the treasury of { ART($payer) } paid that of { ART($paid) } { $money }.
+supply-unpaid = The last settlement between the treasuries was not paid.
+supply-year-short = { $year }: { $sent } of { $owed }
+supply-years = Earlier years: { $years }.
+supply-outcome = { $good }: { $sent } of { $owed } were delivered during the contract.

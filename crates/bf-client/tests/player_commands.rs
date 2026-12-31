@@ -269,6 +269,11 @@ const PLAYER: &[Surface] = &[
         files: &["screens/game.rs", "screens/state_panel.rs"],
     },
     Surface {
+        variant: "SellStateLevels",
+        command: id::ECONOMY,
+        files: &["screens/game.rs", "screens/state_sale.rs"],
+    },
+    Surface {
         variant: "SetPropaganda",
         command: id::TAB_BUDGET,
         files: &["screens/propaganda.rs"],

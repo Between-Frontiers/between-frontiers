@@ -72,6 +72,8 @@ gov-to-governments = To other governments
 gov-to-governments-tip = Interest and principal the treasury paid on the debts between governments (reparations and war debts). The creditors and the terms are in the Debt folder. Payments by treaty or occupation are not counted here: they are in Money, in the external accounts.
 gov-from-governments = From other governments
 gov-from-governments-tip = Interest and principal other governments paid the treasury on the debts between governments (reparations and war debts). The debtors and the terms are in the Debt folder. Payments by treaty or occupation are not counted here: they are in Money, in the external accounts.
+gov-state-sales = Sale of state levels, one-off
+gov-state-sales-tip = What the investment fund paid this week for the levels the state sold. It is already in the treasury. The money comes once: the figure is not a yearly one and is left out of the revenue and the balance.
 gov-tip-yearly = Last week: { $week }; × 52 = { $year } ({ $gdp } of GDP).
 gov-tip-spending = { $gdp } of GDP.
 gov-balance = Balance

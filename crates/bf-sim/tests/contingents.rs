@@ -546,6 +546,24 @@ fn the_journeys_at_war() {
     );
 }
 
+/// An order taken back before the week turns undoes itself: the contingent never leaves the line.
+#[test]
+fn an_order_taken_back_leaves_it_in_line() {
+    let d = data(true);
+    let cw = one_stock(&d, Fixed::from_int(100));
+    let stock = Stock::of(&cw.formations[0]);
+    let mut cc = CountryContingents::new(0);
+    cc.list = vec![on_front(0, 1, stock, Fixed::from_int(10))];
+    let before = cc.list.clone();
+    cc.order(&[0], Place::Reserve, &[]);
+    assert_eq!(cc.list[0].stand, Stand::Reserve);
+    assert_ne!(cc.list[0].transit, 0);
+    // By way of another front, and back.
+    cc.order(&[0], Place::Front(2), &[]);
+    cc.order(&[0], Place::Front(1), &[]);
+    assert_eq!(cc.list, before);
+}
+
 /// A goal in Indochina: the men come from the capital's theatre and nobody leaves again for a
 /// year; one pinned stays, and with the goal taken down to nothing those from Europe come back.
 #[test]

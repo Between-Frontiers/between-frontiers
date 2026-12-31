@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use bf_sim::data::GameData;
-use bf_sim::econ::method_ahead::{Ahead, GoodAhead, Imports, Shift, ahead, whole};
+use bf_sim::econ::method_ahead::{Ahead, GoodAhead, Imports, Shift, ahead, of_the_state, whole};
+use bf_sim::econ::supply::Contracted;
 use bf_sim::econ::{Unlocks, monthly};
 use bf_sim::game::{GameWorld, Session};
 use laplace_schelling::Fixed;
@@ -71,6 +72,63 @@ fn only_the_change_moves_the_reading() {
     let p = line(&more);
     assert!(p.demand.then > p.demand.still, "{p:?}");
     assert!(p.price.then >= p.price.still, "{p:?}");
+}
+
+/// Where an order reaches only the state's levels, the reading moves those alone.
+#[test]
+fn an_order_for_the_states_levels_moves_only_those() {
+    let d = data();
+    let mut w = d.new_world();
+    let mi = country(&w, "BRA");
+    let (ri, kind, from, levels) = (w.econ.regions.iter().enumerate())
+        .filter(|(_, r)| usize::from(r.market) == mi)
+        .find_map(|(ri, r)| {
+            let p = (r.plants.iter()).find(|p| {
+                let methods = &d.catalogue.buildings[usize::from(p.kind)].methods;
+                p.levels > 3 && methods.len() > 1 && w.industry.state_level(ri, p.kind) == 0
+            })?;
+            Some((ri, p.kind, p.method, p.levels))
+        })
+        .unwrap();
+    let to = u8::from(from == 0);
+    let at = Some(ri as u32);
+    assert!(of_the_state(&w, mi, at, kind, to).is_empty());
+    w.industry.add_state_level(ri, kind, 3);
+    let moved = |s: &[Shift]| s.iter().map(|s| s.levels).sum::<i64>();
+    assert_eq!(moved(&of_the_state(&w, mi, at, kind, to)), 3);
+    assert_eq!(moved(&whole(&w, mi, at, kind, to)), levels);
+}
+
+/// What is owed abroad leaves whole: in a shortage the home gets less than if the same exports
+/// were free, as in the week (`week::close_good`).
+#[test]
+fn a_contract_is_served_before_the_home() {
+    let d = data();
+    let rules = d.rules();
+    let (cat, tree) = (rules.catalogue.clone(), rules.tree.clone());
+    let mut s = Session::new(d.new_world(), 1925, Date::new(1925, 1, 1), 2, Some(rules));
+    until(&mut s, Date::new(1925, 2, 3));
+    let mut w = s.sim.world().clone();
+    let mi = country(&w, "BRA");
+    let m = &mut w.econ.markets[mi];
+    let good = cat.goods.iter().position(|g| g.key == "coffee").unwrap();
+    let sent = -m.net_import[good];
+    assert!(sent > Fixed::ZERO, "Brazil exports coffee");
+    // Short at home: it asks for all it makes, beside what leaves.
+    m.demand[good] = m.demand[good] + m.supply[good];
+    let met = |w: &GameWorld| {
+        let read = ahead(&cat, tree.as_deref(), w, mi, &[], Imports::AsToday, false);
+        let line = read.goods.iter().find(|g| usize::from(g.good) == good);
+        line.unwrap().met.still
+    };
+    let free = met(&w);
+    w.econ.markets[mi].contracted = vec![Contracted {
+        good: good as u16,
+        left: sent,
+        came: Fixed::ZERO,
+    }];
+    let owed = met(&w);
+    assert!(owed < free, "{owed:?} under contract, {free:?} free");
 }
 
 /// The error of the reading (`docs`: the measure behind the method's page): each country is run a

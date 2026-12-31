@@ -49,6 +49,15 @@ impl SwitchingState {
             .map(|o| o.levels - o.done)
             .sum()
     }
+
+    /// Levels of `kind` in `region` that wait for the machines of method `to`.
+    pub fn coming(&self, region: usize, kind: u16, to: u8) -> i64 {
+        self.orders
+            .iter()
+            .filter(|o| o.region as usize == region && o.kind == kind && o.to == to)
+            .map(|o| o.levels - o.done)
+            .sum()
+    }
 }
 
 impl HashState for SwitchingState {

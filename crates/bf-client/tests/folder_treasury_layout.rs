@@ -258,6 +258,40 @@ fn with_the_levels_of_mobilization_the_cap_opens_from_level_1() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// What the week's sale of state levels brought has a line of its own, and only that week.
+#[test]
+fn the_budget_shows_the_sale_of_state_levels() {
+    let env = rules_env();
+    env.set(&format!("{RULES}{MEDIA}"));
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let mut s = campaign(&data);
+    let mut failures = Vec::new();
+    for sold in [0, 40] {
+        let w = s.sim.world_mut();
+        let ci = w.countries.iter().position(|(_, c)| c.tag == TAG).unwrap();
+        w.econ.markets[ci].budget.state_sales = laplace_schelling::Fixed::from_int(sold);
+        for (locale, line) in [
+            ("pt-BR", "Venda de níveis do Estado, uma vez"),
+            ("en", "Sale of state levels, one-off"),
+        ] {
+            let dir = user(&format!("sale-{sold}-{locale}"));
+            let mut h = open(&s, locale, &dir);
+            key(&mut h, Key::G);
+            settle(&mut h);
+            if says(&h, line) != (sold > 0) {
+                failures.push(format!("{locale}: sold {sold}, wrong line of the sale"));
+            }
+            if sold > 0 {
+                top(&mut h);
+                fits(&mut h, &format!("{locale} sale"), &mut failures);
+            }
+            drop(h);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn with_the_switch_off_the_budget_keeps_the_rule_and_the_fixed_value() {
     let env = rules_env();

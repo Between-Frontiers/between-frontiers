@@ -6,7 +6,9 @@
 
 use std::sync::Arc;
 
-use bf_sim::econ::method_ahead::{Ahead, GoodAhead, Imports, Pair, Shift, ahead, whole};
+use bf_sim::econ::method_ahead::{
+    Ahead, GoodAhead, Imports, Pair, Shift, ahead, of_the_state, whole,
+};
 use bf_sim::econ::plant_tfp;
 use bf_sim::game::{GameWorld, Rules};
 use egui::{Context, Id};
@@ -154,6 +156,10 @@ pub struct AheadView {
     pub week: Date,
     /// Levels that would change.
     pub levels: i64,
+    /// The levels of each state that would change: region, method they run, levels.
+    pub moves: Vec<(u32, u8, i64)>,
+    /// The levels the state owns there, where the order reaches only those; `None`: it reaches all.
+    pub own: Option<i64>,
     /// States of the country.
     pub states: usize,
     /// The worst first.
@@ -192,7 +198,11 @@ pub fn read(
     let cat = &rules.catalogue;
     let building = cat.buildings.get(usize::from(ask.kind))?;
     building.methods.get(usize::from(ask.method))?;
-    let shifts = whole(world, ci, ask.region, ask.kind, ask.method);
+    let own = own_levels(world, ci, rules, ask);
+    let shifts = match own {
+        Some(_) => of_the_state(world, ci, ask.region, ask.kind, ask.method),
+        None => whole(world, ci, ask.region, ask.kind, ask.method),
+    };
     let read = ahead(
         cat,
         rules.tree.as_deref(),
@@ -208,9 +218,31 @@ pub fn read(
         ask,
         week,
         levels: shifts.iter().map(|s| s.levels).sum(),
+        moves: (shifts.iter())
+            .filter_map(|s| Some((s.region, s.from?, s.levels)))
+            .collect(),
+        own,
         states: regions.filter(|r| usize::from(r.market) == ci).count(),
         goods,
     }))
+}
+
+/// The state's levels where `ask` looks, when the ownership law lets an order reach only those
+/// (`MethodsView::own_only`).
+fn own_levels(world: &GameWorld, ci: usize, rules: &Rules, ask: Ask) -> Option<i64> {
+    let laws = &world.econ.markets.get(ci)?.laws.effects[0];
+    if !rules.switches.state_levels_on() || bf_sim::econ::industry::may_fix(laws) {
+        return None;
+    }
+    let own = |region: Option<u32>| -> i64 {
+        (world.econ.regions.iter().enumerate())
+            .filter(|(ri, r)| {
+                usize::from(r.market) == ci && region.is_none_or(|x| x as usize == *ri)
+            })
+            .map(|(ri, _)| world.industry.state_level(ri, ask.kind))
+            .sum()
+    };
+    (own(None) > 0).then(|| own(ask.region))
 }
 
 /// The goods the plants that change use or make, and any other the change leaves short.

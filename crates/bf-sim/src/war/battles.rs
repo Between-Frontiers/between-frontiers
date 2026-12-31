@@ -9,7 +9,7 @@
 //! - [`week`] is the one entry: it opens, feeds and ends the battles of the week and says what
 //!   each division of the player loses.
 //! - The AI has no divisions: its losses come off its whole army, as before.
-//! - A battle of a landing ([`Kind::Landing`]) lies inside one state, on no stretch; the week
+//! - A battle of a landing ([`BattleKind::Landing`]) lies inside one state, on no stretch; the week
 //!   leaves it alone, for the landings to feed.
 //! - The end of a battle is only recorded: an exhausted attack goes on in a new battle.
 //! - Nothing is drawn by lot. Stretches come sorted, battles by slot, divisions by strength and
@@ -42,7 +42,7 @@ pub const STALLED_WEEKS: u16 = 6;
 pub const KEPT: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Kind {
+pub enum BattleKind {
     Assault,
     /// The defender gave way and is followed; the same battle, with the same number.
     Pursuit,
@@ -51,7 +51,7 @@ pub enum Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum End {
+pub enum BattleEnd {
     /// The state was taken.
     Taken,
     /// The defender fell back.
@@ -67,7 +67,7 @@ pub enum End {
 pub struct Battle {
     /// Never used twice in a campaign.
     pub id: u32,
-    pub kind: Kind,
+    pub kind: BattleKind,
     /// The stretch: the region of each side and who holds it, as `SegmentWeek`.
     pub from: u32,
     pub into: u32,
@@ -98,12 +98,12 @@ pub struct Battle {
     pub divisions: Vec<u32>,
     /// Who prevailed, once someone did.
     pub winner: Option<u16>,
-    pub end: Option<End>,
+    pub end: Option<BattleEnd>,
 }
 
 /// How many battles were fought at a place, between two countries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Named {
+pub struct BattleName {
     pub place: u16,
     pub slot: u8,
     pub a: u16,
@@ -119,7 +119,7 @@ pub struct Battles {
     pub open: Vec<Battle>,
     /// The last [`KEPT`] of the player's, oldest first.
     pub past: Vec<Battle>,
-    pub names: Vec<Named>,
+    pub names: Vec<BattleName>,
 }
 
 /// A stretch and its week, already fought.
@@ -207,12 +207,12 @@ impl Battles {
     }
 
     fn name(&mut self, place: u16, slot: u8, a: u16, b: u16) -> u16 {
-        let same = |n: &&mut Named| (n.place, n.slot, n.a, n.b) == (place, slot, a, b);
+        let same = |n: &&mut BattleName| (n.place, n.slot, n.a, n.b) == (place, slot, a, b);
         if let Some(n) = self.names.iter_mut().find(same) {
             n.times = n.times.saturating_add(1);
             return n.times;
         }
-        self.names.push(Named {
+        self.names.push(BattleName {
             place,
             slot,
             a,
@@ -222,7 +222,7 @@ impl Battles {
         1
     }
 
-    fn close(&mut self, mut x: Battle, end: End, player: Option<u16>) {
+    fn close(&mut self, mut x: Battle, end: BattleEnd, player: Option<u16>) {
         x.end = Some(end);
         if player.is_some_and(|p| x.a == p || x.b == p) {
             self.past.push(x);
@@ -234,7 +234,7 @@ impl Battles {
     /// Every war is over.
     pub fn close_all(&mut self, player: Option<u16>) {
         for x in std::mem::take(&mut self.open) {
-            self.close(x, End::BrokenOff, player);
+            self.close(x, BattleEnd::BrokenOff, player);
         }
         self.names.clear();
     }
@@ -247,7 +247,7 @@ pub fn week(all: &mut Battles, w: &Week) -> BTreeMap<u32, i64> {
     let mut before: BTreeMap<(u32, u32, u16, u16), Vec<Battle>> = BTreeMap::new();
     let mut now: Vec<Battle> = Vec::new();
     for x in std::mem::take(&mut all.open) {
-        if matches!(x.kind, Kind::Landing(_)) {
+        if matches!(x.kind, BattleKind::Landing(_)) {
             now.push(x);
         } else {
             before
@@ -287,7 +287,7 @@ pub fn week(all: &mut Battles, w: &Week) -> BTreeMap<u32, i64> {
             all.last_id += 1;
             here.push(Battle {
                 id: all.last_id,
-                kind: Kind::Assault,
+                kind: BattleKind::Assault,
                 from: s.from,
                 into: s.into,
                 a: s.a,
@@ -384,7 +384,7 @@ pub fn week(all: &mut Battles, w: &Week) -> BTreeMap<u32, i64> {
     }
     // How each stands after the week.
     for x in before.into_values().flatten() {
-        all.close(x, End::BrokenOff, w.player);
+        all.close(x, BattleEnd::BrokenOff, w.player);
     }
     for (i, mut x) in now.into_iter().enumerate() {
         let Some(s) = i.checked_sub(first).map(|i| &w.stretches[of[i]]) else {
@@ -400,33 +400,33 @@ pub fn week(all: &mut Battles, w: &Week) -> BTreeMap<u32, i64> {
 }
 
 /// Whether the battle ended this week, and who prevailed.
-fn verdict(x: &mut Battle, s: &Stretch, w: &Week) -> Option<End> {
+fn verdict(x: &mut Battle, s: &Stretch, w: &Week) -> Option<BattleEnd> {
     let sides = [x.a, x.b];
     if (w.holder)(x.into) == x.a {
         x.winner = Some(x.a);
-        return Some(End::Taken);
+        return Some(BattleEnd::Taken);
     }
     if (w.holder)(x.from) == x.b {
         x.winner = Some(x.b);
-        return Some(End::Taken);
+        return Some(BattleEnd::Taken);
     }
     if let Some(i) = s.broke {
         x.winner = Some(sides[i]);
-        return Some(End::Breakthrough);
+        return Some(BattleEnd::Breakthrough);
     }
     let ahead = usize::from(!x.km_week.is_positive());
     let power = s.outcome.power;
     if x.km_week.abs() > w.still_km && power[ahead] >= power[1 - ahead] * w.retreat_ratio {
         x.winner = Some(sides[ahead]);
-        x.kind = Kind::Pursuit;
+        x.kind = BattleKind::Pursuit;
         return None;
     }
-    if x.kind == Kind::Pursuit {
-        return Some(End::Retreat);
+    if x.kind == BattleKind::Pursuit {
+        return Some(BattleEnd::Retreat);
     }
     let i = usize::from(x.attacker == x.b);
     let spent = x.entered[i] > 0 && x.lost[i] * 4 >= x.entered[i];
-    (spent || x.stalled >= STALLED_WEEKS).then_some(End::Exhausted)
+    (spent || x.stalled >= STALLED_WEEKS).then_some(BattleEnd::Exhausted)
 }
 
 /// The line of one battle, on the player's side.
@@ -550,9 +550,9 @@ impl HashState for Battle {
     fn hash_state(&self, h: &mut StateHasher) {
         h.write_u32(self.id);
         let (kind, landing) = match self.kind {
-            Kind::Assault => (0, 0),
-            Kind::Pursuit => (1, 0),
-            Kind::Landing(n) => (2, n),
+            BattleKind::Assault => (0, 0),
+            BattleKind::Pursuit => (1, 0),
+            BattleKind::Landing(n) => (2, n),
         };
         h.write_u8(kind);
         h.write_u32(landing);

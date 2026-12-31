@@ -52,6 +52,8 @@ fn schema() -> String {
         bf_sim::treaty::Side,
         bf_sim::treaty::ClauseKind,
         bf_sim::treaty::ArmsCategory,
+        bf_sim::treaty::SupplyMode,
+        bf_sim::treaty::SupplyPrice,
         bf_sim::treaty::Obligation,
         bf_sim::treaty::AgreementStatus,
         bf_sim::treaty::BreachCause,
@@ -83,6 +85,8 @@ fn schema() -> String {
         bf_sim::decisions::Ordered,
         bf_sim::econ::confidence::ContagionSource,
         bf_sim::strikes::StrikeAnswer,
+        bf_sim::war::battles::BattleKind,
+        bf_sim::war::battles::BattleEnd,
         bf_sim::war::contingents::Stand,
         bf_sim::war::refit::Pace,
         bf_sim::war::refit::Block,
@@ -266,6 +270,17 @@ fn names(schema: &Schema, ty: &str) -> Vec<String> {
     }
 }
 
+/// The lines of `now` that are not in `before`, and what `before` had that `now` does not.
+fn changed(before: &str, now: &str) -> String {
+    let not_in = |a: &str, b: &str, mark: &str| -> String {
+        let has: std::collections::BTreeSet<&str> = b.lines().collect();
+        (a.lines().filter(|l| !has.contains(l)))
+            .map(|l| format!("{mark} {l}\n"))
+            .collect()
+    };
+    not_in(now, before, "+") + &not_in(before, now, "-")
+}
+
 #[test]
 fn every_change_to_what_a_save_holds_is_listed() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/schema");
@@ -306,7 +321,8 @@ fn every_change_to_what_a_save_holds_is_listed() {
         assert!(
             std::env::var_os("BF_BLESS").is_some(),
             "every change is listed; write the new shape with BF_BLESS=1 cargo test -p bf-sim \
-             --test world_schema"
+             --test world_schema\n{}",
+            changed(&read("world.txt"), &text)
         );
         std::fs::write(&blessed, text).unwrap();
     }

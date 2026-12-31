@@ -333,10 +333,12 @@ mod tests {
             notes: Vec::new(),
             shut: Vec::new(),
             year: 1925,
+            goods: Default::default(),
             members: Vec::new(),
             war: None,
             standing: None,
             will: None,
+            kept: None,
         }
     }
 

@@ -57,6 +57,7 @@ pub mod private_debt_view;
 pub mod propaganda_view;
 pub mod refusals;
 pub mod research_pace;
+pub mod sales_view;
 pub mod save_writer;
 pub mod saves;
 pub mod screens;

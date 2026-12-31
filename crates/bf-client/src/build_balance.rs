@@ -485,6 +485,7 @@ impl<'a> Country<'a> {
             fixed_methods: self.switches.fixed_methods,
             wage_floor: self.switches.small_market_wage_floor,
             tractor: self.switches.tractor_pace_by_gain,
+            state_levels: self.switches.state_levels_on(),
         });
         let is_stopped = |ri: usize| {
             let s = self.stopped.as_ref().and_then(|s| s.get(ri));

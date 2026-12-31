@@ -72,6 +72,8 @@ gov-to-governments = A outros governos
 gov-to-governments-tip = Juros e principal que o Tesouro pagou das dívidas entre governos (reparações e dívidas de guerra). Os credores e os prazos estão na pasta Dívida. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda, nas contas externas.
 gov-from-governments = De outros governos
 gov-from-governments-tip = Juros e principal que outros governos pagaram ao Tesouro pelas dívidas entre governos (reparações e dívidas de guerra). Os devedores e os prazos estão na pasta Dívida. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda, nas contas externas.
+gov-state-sales = Venda de níveis do Estado, uma vez
+gov-state-sales-tip = O que o fundo de investimento pagou nesta semana pelos níveis que o Estado vendeu. Já entrou no Tesouro. É dinheiro de uma vez só: o valor não é anual e fica fora da receita e do saldo.
 gov-tip-yearly = Última semana: { $week }; × 52 = { $year } ({ $gdp } do PIB).
 gov-tip-spending = { $gdp } do PIB.
 gov-balance = Saldo

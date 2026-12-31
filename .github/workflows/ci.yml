@@ -76,6 +76,10 @@ jobs:
       - name: Game smoke with a player (profile play)
         run: cargo run -p bf-bench --release -- --game --years 1 --profile play --orders tools/ci/play-orders.ron --check-determinism --save-at 1925-01-20,1925-03-02 --out play-smoke-${{ runner.os }}.json
 
+      - name: Page of the rule switches
+        if: runner.os == 'Linux'
+        run: cargo run -p bf-bench --release -- --rules-page >> "$GITHUB_STEP_SUMMARY"
+
       - name: Cost per system (game smoke)
         if: runner.os == 'Linux'
         run: python3 tools/bench/compare.py game-smoke-${{ runner.os }}.json --title "Cost per system, game smoke (${{ runner.os }})"

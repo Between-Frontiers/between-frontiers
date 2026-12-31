@@ -109,7 +109,7 @@ troops-holds-land = O que mais demora é o desembarque: { $ports ->
     [1] 1 porto
    *[other] { $ports } portos
 } em { $theatre }.
-troops-holds-cut = O inimigo fecha o mar em { $zone } ({ $by }).
+troops-holds-cut = O inimigo fecha o mar { EM($zone) } ({ $by }).
 troops-after-leaving = Dá para desfazer até a semana virar. Depois, só recebem outra ordem ao chegar.
 troops-reading = Calculando a viagem…
 troops-confirm-empty = { $place } fica sem ninguém: o inimigo entra sem combate.

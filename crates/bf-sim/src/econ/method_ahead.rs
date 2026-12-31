@@ -14,6 +14,7 @@ use laplace_schelling::Fixed;
 
 use super::catalogue::{Catalogue, GoodIx};
 use super::power_lines::PowerWeek;
+use super::supply::Contracted;
 use super::week::{input_loss_share, plant_run};
 use super::{fill, local, plant_tfp, scarcity};
 use crate::econ::state::Plant;
@@ -48,6 +49,34 @@ pub fn whole(world: &GameWorld, mi: usize, region: Option<u32>, kind: u16, to: u
             from: Some(p.method),
             to,
             levels: p.levels,
+        }));
+    }
+    out
+}
+
+/// Of [`whole`], what an order moves where it reaches only the levels the state owns
+/// (`industry::state_split`).
+pub fn of_the_state(
+    world: &GameWorld,
+    mi: usize,
+    region: Option<u32>,
+    kind: u16,
+    to: u8,
+) -> Vec<Shift> {
+    let mut out = Vec::new();
+    for (ri, r) in world.econ.regions.iter().enumerate() {
+        if usize::from(r.market) != mi || region.is_some_and(|x| x as usize != ri) {
+            continue;
+        }
+        let own = world.industry.state_level(ri, kind);
+        let split = super::industry::state_split(&r.plants, kind, own, to, |p| p.levels);
+        let moves = split.into_iter().filter(|&(i, _)| r.plants[i].method != to);
+        out.extend(moves.map(|(i, levels)| Shift {
+            region: ri as u32,
+            kind,
+            from: Some(r.plants[i].method),
+            to,
+            levels,
         }));
     }
     out
@@ -354,6 +383,29 @@ impl<'a> Country<'a> {
         c
     }
 
+    /// What crosses the border under supply contracts (`econ::supply`): it goes on as last week.
+    fn contracted(&self, g: usize) -> Option<&Contracted> {
+        let m = &self.world.econ.markets[self.mi];
+        m.contracted.iter().find(|c| usize::from(c.good) == g)
+    }
+
+    /// Last week's free imports of `g`, or exports below zero.
+    fn free_net(&self, g: usize) -> Fixed {
+        let net = self.world.econ.markets[self.mi].net_import[g];
+        self.contracted(g).map_or(net, |c| net - c.came + c.left)
+    }
+
+    /// Last week's demand and supply of `g` without the trade in them.
+    fn at_home(&self, g: usize) -> (Fixed, Fixed) {
+        let m = &self.world.econ.markets[self.mi];
+        let net = self.free_net(g);
+        let (left, came) = (self.contracted(g)).map_or(Default::default(), |c| (c.left, c.came));
+        (
+            m.demand[g] - (-net).max(Fixed::ZERO) - left,
+            m.supply[g] - net.max(Fixed::ZERO) - came,
+        )
+    }
+
     /// Fills `rest`, `rest_local` and `wide`: last week's figures less the plants' part.
     fn beside_the_plants(&mut self, runs: &[Run]) {
         let econ = &self.world.econ;
@@ -361,12 +413,9 @@ impl<'a> Country<'a> {
         let (demand, supply) = self.orders(runs);
         self.rest = (0..self.cat.goods.len())
             .map(|g| {
-                let net = m.net_import[g];
+                let (asked, offered) = self.at_home(g);
                 let sum = |v: &[Vec<Fixed>]| v.iter().map(|r| r[g]).sum::<Fixed>();
-                (
-                    m.demand[g] - (-net).max(Fixed::ZERO) - sum(&demand),
-                    m.supply[g] - net.max(Fixed::ZERO) - sum(&supply),
-                )
+                (asked - sum(&demand), offered - sum(&supply))
             })
             .collect();
         for &(g, li) in &self.local {
@@ -505,30 +554,27 @@ impl<'a> Country<'a> {
             let own_d = (asked + demand.iter().map(|r| r[g]).sum::<Fixed>()).max(Fixed::ZERO);
             let own_s = (offered + supply.iter().map(|r| r[g]).sum::<Fixed>()).max(Fixed::ZERO);
             let net = self.net_import(g, own_d - own_s);
-            let d = own_d + (-net).max(Fixed::ZERO);
-            let s = own_s + net.max(Fixed::ZERO);
-            let traded = s.min(d);
-            b.buy[g] = fill(traded, d);
-            b.sell[g] = fill(traded, s);
-            b.demand[g] = d;
-            b.supply[g] = s;
-            b.price[g] = super::week::PRICES.next(b.price[g], def.base_price, s, d, || {
-                (d - s) / s.min(d).max(Fixed::EPSILON)
-            });
+            let x = super::week::close_good(own_s, own_d, net, self.contracted(g));
+            b.buy[g] = x.buy_ratio;
+            b.sell[g] = fill(x.traded, x.supply);
+            b.demand[g] = x.demand;
+            b.supply[g] = x.supply;
+            b.price[g] =
+                super::week::PRICES.next(b.price[g], def.base_price, x.supply, x.demand, || {
+                    x.tension()
+                });
         }
     }
 
-    /// Imports (positive) or exports of `g` where the country lacks `gap` of its own: last week's,
+    /// Free imports (positive) or exports of `g` where the country lacks `gap` of its own: last week's,
     /// moved by what the gap grew or shrank.
     fn net_import(&self, g: usize, gap: Fixed) -> Fixed {
-        let m = &self.world.econ.markets[self.mi];
-        let net = m.net_import[g];
+        let net = self.free_net(g);
         if self.spare[g] <= Fixed::ZERO {
             return net;
         }
-        // Last week's gap: demand and supply without the trade in them.
-        let was = (m.demand[g] - (-net).max(Fixed::ZERO)) - (m.supply[g] - net.max(Fixed::ZERO));
-        let more = gap - was;
+        let (asked, offered) = self.at_home(g);
+        let more = gap - (asked - offered);
         if more >= Fixed::ZERO {
             net + more.min((-net).max(Fixed::ZERO) + self.spare[g])
         } else {

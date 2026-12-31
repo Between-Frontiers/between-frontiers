@@ -426,6 +426,12 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     }
     let [from, to] = v.between_governments;
     between_governments(ui, i18n, v, "gov-from-governments", from, revenue);
+    // Paid once: neither a year's figure nor a share of the revenue, as the other lines are.
+    let sales = fx(b.state_sales);
+    if sales > 0.0 {
+        let tip = i18n.tr("gov-state-sales-tip");
+        Account::new(&i18n.tr("gov-state-sales"), &money(i18n, sales), &tip).show(ui);
+    }
     bf_ui_kit::gap(ui, space::MD);
 
     bf_ui_kit::heading(ui, &i18n.tr("gov-spending"));

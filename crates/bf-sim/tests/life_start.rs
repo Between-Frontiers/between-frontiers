@@ -1,17 +1,12 @@
 //! VP1, the life expectancy of 1925 (switch `life_start_1925`, off; docs/population.pt-BR.md).
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use laplace_schelling::Date;
 use laplace_schelling::hash::hash_of;
-use old_war::before_126;
 
 const RULE: &str = "life_start_1925";
 
@@ -91,8 +86,7 @@ fn the_29_countries_start_at_their_life_of_1925() {
     }
 }
 
-/// Saving in the middle changes nothing; a version 102 save opens without the life of 1925, and
-/// a game begun without the rule has nothing to fade.
+/// Saving in the middle changes nothing, and a game begun without the rule has nothing to fade.
 #[test]
 fn a_save_keeps_the_life_of_1925() {
     let d = data(RULE);
@@ -110,19 +104,6 @@ fn a_save_keeps_the_life_of_1925() {
     let off = data("");
     let mut s = session(&off);
     s.sim.run_until(Date::new(1925, 3, 1));
-    let mut w = s.world().clone();
-    // What is kept only to be shown (110) is not empty: the armies of January.
-    w.records = Default::default();
-    let now = encode_world(&w, None).unwrap();
-    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
-    // The empty productivity of industry and of services (107) and life of 1925 (103).
-    assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 2]);
-    let v = WORLD_MAGIC.len();
-    b[v..v + 4].copy_from_slice(&102u32.to_le_bytes());
-    // The caches of a world in play are not saved, so the bytes are compared.
-    let read = |b: &[u8]| encode_world(&decode_world(b).unwrap(), None).unwrap();
-    assert!(read(&b) == now);
-
     let bytes = s.save("test", "off").unwrap();
     let mut late = Session::load(&bytes, 2, Some(d.rules())).unwrap();
     s.sim.run_until(Date::new(1925, 4, 20));

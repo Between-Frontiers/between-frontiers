@@ -695,6 +695,11 @@ impl Page<'_> {
                     leads.monuments = true;
                 }
             }
+            if board.sales != 0 {
+                let name = self.tr("governing-part-sales");
+                let tip = self.tr("governing-part-sales-tip");
+                part_row(ui, &name, &self.pp(board.sales), false, &tip);
+            }
             if let Some(lost) = board.strike {
                 let name = self.tr("governing-part-strike");
                 let tip = self.tr("governing-part-strike-tip");

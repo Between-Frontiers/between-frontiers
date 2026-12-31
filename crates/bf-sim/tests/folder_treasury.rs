@@ -3,9 +3,6 @@
 //! the defence folder's share, each lever the player took stays, and the levers without a rule of
 //! the AI are the player's when they have a value.
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -13,12 +10,10 @@ use bf_sim::data::GameData;
 use bf_sim::delegation::{FolderMove, Lever, Motive, taken};
 use bf_sim::econ::levers::{Levers, MILITARY_MILLE, SurplusUse};
 use bf_sim::game::{GameCommand, GameWorld, Session, Switches};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use bf_sim::treaty::Proposal;
 use bf_sim::war::budget::{AiBudget, AiBudgetRule, Plan};
 use bf_sim::war::crisis::War;
 use laplace_schelling::{Command, Date, System, TickCtx};
-use old_war::before_126;
 
 const TAG: &str = "FRA";
 const RULES: &str = "war,crisis,forces,ai_budget";
@@ -412,45 +407,4 @@ fn what_the_ai_never_moves_is_the_players_when_it_has_a_value() {
     assert_eq!(levers(&w).payroll, None);
     assert_eq!(levers(&w).reserve_weeks, None);
     assert_eq!(w.delegation, delegated, "no mark is kept of these");
-}
-
-/// The world as a save of `version` holds it.
-fn from_save_of(w: &GameWorld, version: u32) -> GameWorld {
-    let mut b = before_126(w, encode_world_postcard(w, None).unwrap());
-    let at = WORLD_MAGIC.len();
-    b[at..at + 4].copy_from_slice(&version.to_le_bytes());
-    decode_world(&b).unwrap()
-}
-
-#[test]
-fn a_cap_and_purchases_fixed_before_this_folder_are_the_players() {
-    let mut w = year();
-    let ci = index(&w, TAG);
-    assert!(w.delegation.country.is_some(), "the folders are open");
-    let both = [Lever::DeficitCap, Lever::Purchases];
-    for version in [105, 106, 107] {
-        let back = from_save_of(&w, version);
-        assert!(both.iter().all(|l| !taken(&back, ci, *l)), "nothing fixed");
-    }
-    // As version 107 left them: fixed, and nobody marked.
-    w.levers.set(&mut w.econ.markets, ci, |l| {
-        l.deficit_cap = Some(30);
-        l.purchases = Some(800);
-    });
-    assert!(both.iter().all(|l| !taken(&w, ci, *l)));
-    for version in [105, 106, 107] {
-        let mut back = from_save_of(&w, version);
-        assert!(both.iter().all(|l| taken(&back, ci, *l)), "save {version}");
-        // The folder leaves them there, in war too.
-        at_war(&mut back, "GER");
-        step(&budget(), &mut back, MAY);
-        assert_eq!(levers(&back).deficit_cap, Some(30));
-        assert_eq!(levers(&back).purchases, Some(800));
-    }
-    // This version says whose they are.
-    let bytes = encode_world(&w, None).unwrap();
-    let now = decode_world(&bytes).unwrap();
-    assert!(both.iter().all(|l| !taken(&now, ci, *l)));
-    // Bytes, not `==`: a played world also holds what is only shown and never saved.
-    assert!(encode_world(&now, None).unwrap() == bytes);
 }

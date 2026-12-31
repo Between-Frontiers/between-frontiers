@@ -130,6 +130,8 @@ pub struct Window {
     pub lens: Option<usize>,
     /// A good whose tariff to see (catalogue index; the game opens the government's trade tab).
     pub tariff: Option<u16>,
+    /// A supply contract to be opened on the negotiation table.
+    pub contract: Option<super::goods_table::Contract>,
     /// The page of a method, in the place of the buildings.
     pub sheet: Option<super::method_sheet::Sheet>,
 }
@@ -336,6 +338,7 @@ pub fn show(
                         }
                         Some(Goto::Lens(i)) => window.lens = Some(i),
                         Some(Goto::Tariff(good)) => window.tariff = Some(good),
+                        Some(Goto::Contract(c)) => window.contract = Some(c),
                         None => {}
                     }
                 }
