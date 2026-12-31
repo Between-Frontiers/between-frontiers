@@ -350,7 +350,7 @@ impl UnitRow<'_> {
         let (rect, response) = ui.allocate_exact_size(wide, Sense::click());
         let words = format!("{}, {}, {}", self.name, self.cohesion, self.men);
         response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Checkbox, true, self.marked, &words)
+            egui::WidgetInfo::selected(egui::Role::CheckBox, true, self.marked, &words)
         });
         if !ui.is_rect_visible(rect) {
             return response;
