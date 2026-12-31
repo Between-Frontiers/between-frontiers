@@ -80,6 +80,26 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                     f(m.treasury),
                     f(m.gdp_last_year),
                 );
+                print!("FUND,{year},{tag}");
+                for (k, v) in
+                    (bf_sim::econ::week::FUND_KINDS.iter()).zip(&bf_sim::econ::week::FUND[*i])
+                {
+                    print!(
+                        ",{k}={:.4e}",
+                        f(Fixed::from_raw(
+                            v.load(std::sync::atomic::Ordering::Relaxed)
+                        ))
+                    );
+                }
+                println!(
+                    ",pool={:.4e},committed={:.4e},credit={:.4e},home={:.4e},treasury={:.4e},hurdle={}",
+                    f(m.pool),
+                    f(bf_sim::econ::monthly::committed(&data.catalogue, m, true)),
+                    f(m.money.credit),
+                    f(m.money.debt_home),
+                    f(m.treasury),
+                    bf_sim::econ::monthly::hurdle(m),
+                );
                 let l = w.payments.markets.get(*i).map(|p| p.last_year);
                 let l = l.unwrap_or_default();
                 let gdp = f(m.gdp_last_year).max(1.0);
