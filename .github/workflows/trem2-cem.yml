@@ -1,0 +1,29 @@
+name: Train 2 century
+on:
+  push:
+    branches: [diag/trem2-cem]
+permissions:
+  contents: read
+jobs:
+  rd1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      REV: f51917b66
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # The tested tree is this commit's parent; only this workflow is added to it.
+      - run: |
+          git rev-parse HEAD^ | grep "^$REV"
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/trem2-cem.yml
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      - run: |
+          for y in 10 101; do ./target/release/bf-bench --game --profile rd1 --years $y --out rd1-$y.json --history-out history-$y.json > log-$y & done; wait
+          tail -n 25 log-10 log-101
+          grep -oE '"final_hash": *"[0-9a-f]+' rd1-10.json rd1-101.json
+          grep -q 7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68 rd1-10.json
+          grep -q '"final_hash": *"5e00c221fd5afa18f3af4eff933d4a6651fe772a7fc1289ffee852eda099de5d' rd1-101.json
