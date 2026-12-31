@@ -189,6 +189,11 @@ impl Lens {
         self.sending = false;
     }
 
+    /// Whether an order waits for its second step.
+    fn asking(&self) -> bool {
+        self.confirm.is_some() || (self.disband && !self.chosen.is_empty())
+    }
+
     /// One level up; false at the first, with nothing chosen.
     pub fn back(&mut self) -> bool {
         if self.confirm.take().is_some() || std::mem::take(&mut self.disband) {
@@ -531,7 +536,10 @@ impl Frame<'_> {
             Density::Crowded => "crowded",
         };
         let n = arg(self.src.i18n.int((c.men as f64 / c.km).round() as i64));
-        Some(self.with("troops-density", &[("n", n), ("how", Arg::Str(how))]))
+        let full = self.src.war.map_or(0.0, |w| w.full_line_men_km);
+        let full = arg(self.src.i18n.int(full.round() as i64));
+        let args = [("n", n), ("how", Arg::Str(how)), ("full", full)];
+        Some(self.with("troops-density", &args))
     }
 
     fn coming(&self, c: &Card) -> Option<String> {
@@ -594,7 +602,7 @@ impl Frame<'_> {
                 (Tone::Act, self.with("troops-here-weeks", &weeks))
             }
             _ if short => (Tone::Act, self.tr("troops-here")),
-            _ => (Tone::Act, self.tr("troops-here")),
+            _ => (Tone::Act, self.tr("troops-here-now")),
         })
     }
 
@@ -649,6 +657,10 @@ impl Lens {
         }
         if self.chosen.is_empty() {
             self.go(Some(at.clone()));
+            return;
+        }
+        // The panel waits for a yes or a no: the map gives no order meanwhile.
+        if self.asking() {
             return;
         }
         let Some(p) = f.plan(at).filter(|p| p.going > 0) else {
@@ -789,7 +801,13 @@ impl Lens {
 fn panel(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, hovered: &mut Option<Spot>, out: &mut Shut) {
     let i18n = f.src.i18n;
     if let Some(to) = lens.confirm.clone() {
-        title(ui, i18n, lens, Some(vec![f.name(&to)]), out);
+        title(
+            ui,
+            i18n,
+            lens,
+            Some(vec![f.tr("troops-confirm-title")]),
+            out,
+        );
         return confirm(ui, f, lens, &to, out);
     }
     if lens.sending && !lens.chosen.is_empty() {
@@ -955,6 +973,24 @@ fn destinations(
             let mut lines: Vec<(Tone, String)> = Vec::new();
             lines.extend(c.and_then(|c| f.coming(c)).map(|t| (Tone::Quiet, t)));
             lines.extend(f.act(at, false));
+            if f.plan(at).is_some_and(|p| p.going > 0 && p.lost == 0) {
+                let after = changes(f.v, f.src.war, &lens.chosen, at);
+                let after = after.first().map_or(0, |c| c.after);
+                let mut line = f.with("troops-then", &[("men", arg(f.men(after)))]);
+                if let Some(km) = c.map(|c| c.km).filter(|km| *km > 0.0) {
+                    let n = (after as f64 / km).round() as i64;
+                    let n = [("n", arg(f.src.i18n.int(n)))];
+                    line = format!("{line} · {}", f.with("troops-then-km", &n));
+                }
+                lines.push((Tone::Quiet, line));
+            }
+            let what = match at {
+                Spot::Theatre(_) => Some("troops-theatre-what"),
+                Spot::Reserve => Some("troops-reserve-tip"),
+                Spot::Idle => Some("troops-idle-tip"),
+                Spot::Front(_) | Spot::Gap(_) => None,
+            };
+            lines.extend(what.map(|id| (Tone::Quiet, f.tr(id))));
             let plate = Plate {
                 name: &f.name(at),
                 figure: &figure,
@@ -1032,10 +1068,7 @@ fn arrives(f: &Frame<'_>, a: Arrival) -> (Tone, String) {
         Arrival::In { weeks, .. } => {
             let days = days_until(f.src.date, weeks);
             let date = Date::from_days(f.src.date.to_days() + days);
-            let args = [
-                ("weeks", Arg::Num(f64::from(weeks))),
-                ("date", arg(date_short(f.src.i18n, date))),
-            ];
+            let args = [("date", arg(date_short(f.src.i18n, date)))];
             (Tone::Quiet, f.with("troops-arrives", &args))
         }
         Arrival::There => (Tone::Quiet, f.tr("troops-arrives-now")),
@@ -1103,7 +1136,12 @@ fn effect(ui: &mut Ui, f: &Frame<'_>, ids: &BTreeSet<u32>, to: &Spot) {
     let all = changes(f.v, f.src.war, ids, to);
     let words: Vec<(String, [String; 3], bool)> = (all.iter())
         .map(|c| {
-            let men = [c.now, c.coming, c.after].map(|n| f.men(n));
+            let on_way = c.coming.saturating_sub(c.now);
+            let coming = match on_way {
+                0 => f.men(0),
+                n => format!("+{}", f.men(n)),
+            };
+            let men = [f.men(c.now), coming, f.men(c.after)];
             (f.name(&c.at), men, c.alarm())
         })
         .collect();
@@ -1125,7 +1163,7 @@ fn effect(ui: &mut Ui, f: &Frame<'_>, ids: &BTreeSet<u32>, to: &Spot) {
         bf_ui_kit::small(ui, &f.with("troops-enemy", &[("men", arg(f.men(e)))]));
     }
     if let Some([now, after]) = reserve_a_week(f.v, ids, to) {
-        let args = [("now", arg(f.count(now))), ("after", arg(f.count(after)))];
+        let args = [("now", count(now)), ("after", arg(f.count(after)))];
         bf_ui_kit::small(ui, &f.with("troops-reserve-week", &args));
     }
     if p.arrival != Arrival::There {
@@ -1306,7 +1344,11 @@ fn group(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, at: &Spot, g: &Group, nth:
         name: &kind(f, g),
         line: &line,
         picked: picked > 0,
-        choose: &f.with(id, &[("n", count(n))]),
+        choose: &if left == 0 && picked > 0 {
+            f.tr("troops-choose-all")
+        } else {
+            f.with(id, &[("n", count(n))])
+        },
         can: n > 0,
         open: &f.tr("troops-open"),
     };
@@ -1427,6 +1469,10 @@ fn theatre_page(
                 bf_ui_kit::small(ui, &f.tr("troops-goal-met"));
             }
         }
+        if let Some(c) = card.filter(|_| goal.is_none()) {
+            let men = [("men", arg(f.whole(c.men)))];
+            bf_ui_kit::small(ui, &f.with("troops-goal-today", &men));
+        }
         let tip = bf_ui_kit::tooltip_text(&f.tr("troops-goal-tip"));
         bf_ui_kit::caption(ui, &f.tr("troops-goal")).on_hover_text(tip);
         ui.horizontal_wrapped(|ui| {
@@ -1519,7 +1565,7 @@ fn one_by_one(
         Order::Number => list.sort_by_key(|u| u.row.id),
     }
     let ids: Vec<u32> = list.iter().map(|u| u.row.id).collect();
-    let below = control::HEIGHT_SM + space::SM + if foot { 190.0 } else { 0.0 };
+    let below = control::HEIGHT_SM + space::SM + if foot { 160.0 } else { 0.0 };
     if g.ids.len() > 1 {
         let field = bf_ui_kit::text_field(ui, &mut lens.search, ui.available_width() - 28.0);
         if lens.search.is_empty() && !field.has_focus() {
@@ -1652,7 +1698,7 @@ fn orders(
         bf_ui_kit::warn(ui, &f.with("troops-disband-ask", &args));
         ui.horizontal(|ui| {
             let label = f.tr("troops-disband-yes");
-            let b = Button::primary(&label).size(small).show(ui);
+            let b = Button::danger(&label).size(small).show(ui);
             if b.clicked() || keys::single(ui, "troops.disband.yes", 'Y', b.rect) {
                 out.commands.push(GameCommand::DisbandContingents {
                     tag: tag.clone(),
@@ -1791,6 +1837,12 @@ fn orders(
         }
         Err(Refusal::Missing) => {
             bf_ui_kit::small(ui, &f.tr("contingents-no-pair"));
+            if let Err(r) = split {
+                bf_ui_kit::small(
+                    ui,
+                    &f.with("troops-split-no", &[("why", arg(refused(i18n, r)))]),
+                );
+            }
         }
         Err(r) => {
             bf_ui_kit::small(ui, &refused(i18n, r));
@@ -1850,10 +1902,18 @@ fn name_field(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
     }
 }
 
+/// The height of the field in the strip.
+const FIELD_H: f32 = 40.0;
+
 /// How many at a time, what is chosen and the last order.
 fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
     let small = ButtonSize::Small;
+    // The panel waits for a yes or a no: nothing here asks for something else.
+    let asking = lens.asking();
+    // The first line is as tall as its field from the start, or the words before it stand higher.
+    let line = std::mem::replace(&mut ui.spacing_mut().interact_size.y, FIELD_H);
     ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().interact_size.y = line;
         bf_ui_kit::small(ui, &f.tr("troops-step"));
         let options = [
             (Step::One, "1".to_owned()),
@@ -1866,7 +1926,11 @@ fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
             lens.typed.clear();
             lens.restep(&f.units);
         }
-        let field = bf_ui_kit::text_field(ui, &mut lens.typed, 64.0);
+        let field = ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
+            bf_ui_kit::text_field(ui, &mut lens.typed, 64.0)
+        });
+        let field = field.inner;
         if lens.typed.is_empty() && !field.has_focus() {
             let words = f.tr("troops-step-other");
             bf_ui_kit::build::field_hint(ui, field.rect, &words);
@@ -1898,6 +1962,9 @@ fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
         let words = f.with("troops-chosen", &args);
         let tip = bf_ui_kit::tooltip_text(&f.tr("troops-chosen-tip"));
         bf_ui_kit::small(ui, &words).on_hover_text(tip);
+        if asking {
+            return;
+        }
         let label = f.tr(if lens.sending {
             "troops-send-back"
         } else {
@@ -1906,7 +1973,6 @@ fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
         let b = Button::primary(&label).size(small).show(ui);
         if b.clicked() || keys::single(ui, "troops.send", 'M', b.rect) {
             lens.sending = !lens.sending;
-            lens.confirm = None;
         }
         let label = f.tr("troops-clear");
         let b = Button::ghost(&label).size(small).show(ui);
@@ -1914,8 +1980,12 @@ fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
             lens.clear();
         }
     });
+    ui.spacing_mut().interact_size.y = line;
     ui.horizontal_wrapped(|ui| {
-        if let Some(last) = lens.last.clone() {
+        // Those on their way have the same order to take back, each in its line.
+        let last = lens.last.clone().filter(|_| !asking && !lens.coming);
+        let told = last.is_some();
+        if let Some(last) = last {
             let args = [
                 ("count", arg(f.count(last.ids.len()))),
                 ("place", arg(f.name(&last.to))),
@@ -1944,11 +2014,12 @@ fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
             "troops-aim-hint"
         };
         // One text: two that wrap one after the other would share a line.
-        let mut words = f.tr(hint);
-        if f.cards.iter().any(|c| c.enemy.is_some()) {
-            words = format!("{words} {}", f.tr("troops-legend"));
-        }
-        bf_ui_kit::small(ui, &words);
+        // Nor under an order just given: the strip would grow over the map.
+        let hint = (!asking && !told).then(|| f.tr(hint));
+        let enemy = f.cards.iter().any(|c| c.enemy.is_some());
+        let legend = enemy.then(|| f.tr("troops-legend"));
+        let words: Vec<String> = hint.into_iter().chain(legend).collect();
+        bf_ui_kit::small(ui, &words.join(" "));
     });
 }
 
@@ -2043,12 +2114,13 @@ fn seal<'a>(
         .iter()
         .any(|u| lens.chosen.contains(&u.row.id) && u.at == c.at);
     let open = lens.chosen.is_empty() && lens.open.as_ref() == Some(&c.at);
+    let asked = lens.confirm.as_ref() == Some(&c.at);
     Plate {
         name,
         figure,
         lines,
         tint: f.tint(&c.at),
-        picked: origin || open,
+        picked: origin || open || asked,
     }
 }
 
@@ -2058,7 +2130,16 @@ fn short(f: &Frame<'_>, lens: &Lens, c: &Card) -> Vec<(Tone, String)> {
         return Vec::new();
     }
     if lens.chosen.is_empty() {
-        return f.sign(c).map(|t| (Tone::Alarm, t)).into_iter().collect();
+        let sign = f.sign(c).map(|t| (Tone::Alarm, t));
+        let line = sign.or_else(|| f.coming(c).map(|t| (Tone::Quiet, t)));
+        return line.into_iter().collect();
+    }
+    if lens.confirm.as_ref() == Some(&c.at) {
+        return vec![(Tone::Quiet, f.tr("troops-destination"))];
+    }
+    let origin = (f.units.iter()).any(|u| lens.chosen.contains(&u.row.id) && u.at == c.at);
+    if lens.asking() && !origin {
+        return Vec::new();
     }
     match f.act(&c.at, true) {
         Some(act) => vec![act],
