@@ -505,14 +505,13 @@ fn a_received_offer_cannot_trade_a_capped_claim_for_more_than_it_pays() {
         deadline: DAY,
         round: 3,
     };
-    assert_eq!(
-        ai_answer(&w, &cat(), &p, false, 0).0,
-        ProposalAnswer::Accept
-    );
-    assert_eq!(
-        ai_answer(&w, &offers(), &p, false, 0).0,
-        ProposalAnswer::Refuse
-    );
+    // Isolate the transfer from the separate sovereignty cost of paying tribute.
+    let mut old = cat();
+    let mut on = offers();
+    old.weights.sovereignty_point = Fixed::ZERO;
+    on.weights.sovereignty_point = Fixed::ZERO;
+    assert_eq!(ai_answer(&w, &old, &p, false, 0).0, ProposalAnswer::Accept);
+    assert_eq!(ai_answer(&w, &on, &p, false, 0).0, ProposalAnswer::Refuse);
 }
 
 #[test]
