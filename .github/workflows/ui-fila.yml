@@ -32,17 +32,21 @@ jobs:
             part: cliente2
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test screen_figures --test notice_stands --test first_month --test bar_links --test status_layout --test shortcuts --test tariff_goods --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
           - branch: folha
-            sha: 'a3e35e882ce70fc916246c4e626fd44a805c845b'
+            sha: 'ee43bed6843ebffdee338881b6fc4a0517af2f18'
             part: clippy
             args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
           - branch: folha
-            sha: 'a3e35e882ce70fc916246c4e626fd44a805c845b'
+            sha: 'ee43bed6843ebffdee338881b6fc4a0517af2f18'
             part: cliente1
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test payroll_page --test methods_layout --test method_icons --test folder_treasury_layout --test folder_works_layout --test goods_tab --test levers_by_folder --test exit_layout'
           - branch: folha
-            sha: 'a3e35e882ce70fc916246c4e626fd44a805c845b'
+            sha: 'ee43bed6843ebffdee338881b6fc4a0517af2f18'
             part: cliente2
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test first_month --test tax_orders --test state_metrics --test works_truth --test screen_figures --test notice_stands --test build_lens_clicks --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
+          - branch: folha
+            sha: 'ee43bed6843ebffdee338881b6fc4a0517af2f18'
+            part: sim
+            args: 'test --locked -j 2 -p bf-sim --no-fail-fast --test method_ahead --test payroll_ahead --test wiki_reference --test world_schema'
 
     env:
       CARGO_INCREMENTAL: '0'
