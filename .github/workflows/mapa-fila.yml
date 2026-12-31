@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 742cb700bf313948d15b14cd4a6e2c67e42b5d28
+          ref: de00e128af61dd617b0cdc89afbfc290b82f0dff
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
@@ -36,7 +36,7 @@ jobs:
           go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
           G=BF_DIAG_GATE=garment_factory; R=BF_RULES=arrival_price; T=BF_TARIFF=BRA:clothes=520
           go zero $G & a=$!; go roupa $G $R $T & b=$!; wait $a; wait $b
-          go D $G $R & a=$!; go roupa_tex BF_DIAG_GATE=textile_mill $R $T & b=$!; wait $a; wait $b
+          go roupa_loop $G BF_RULES=arrival_price,construction_loop_fix $T & a=$!; go zero_loop $G BF_RULES=construction_loop_fix & b=$!; wait $a; wait $b
       - uses: actions/upload-artifact@v4
         if: always()
         with:
