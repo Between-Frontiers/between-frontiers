@@ -15,22 +15,14 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: isl
-            sha: '98dd1dc284654f8a064290e354dc9de909814065'
+          - branch: probe
+            sha: '203c0a47c5a2aca7cd4b39f779280cf0ac49ffd0'
             part: sim
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test schools_on_account --test foreign_flow --test profiles -- --test-threads 2'
-          - branch: isl
-            sha: '98dd1dc284654f8a064290e354dc9de909814065'
-            part: bless
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference'
-          - branch: isl
-            sha: '98dd1dc284654f8a064290e354dc9de909814065'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: isl
-            sha: '98dd1dc284654f8a064290e354dc9de909814065'
-            part: hash
-            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test civil_war_any -- --test-threads 2'
+          - branch: trem3
+            sha: '27f0257cbdb2241aec234619950f858d3c26b305'
+            part: sim
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test state_tension --test independence --test call_up_from_all --test central_bank --test economic_crisis --test farm_pay --test farms_and_trades --test fertility_custom --test folder_research --test folder_trade --test folder_treasury --test government_programmes --test law_by_years --test life_start --test lost_living --test power_lines --test remainders --test seller_gets_paid --test share_market --test tractor_pace --test who_governs -- --test-threads 2'
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
@@ -72,6 +64,7 @@ jobs:
           tail -n 120 "$RUNNER_TEMP/full.log"
           if ((rc != 0)); then
             grep -A 12 '^error' "$RUNNER_TEMP/full.log" || true
+            grep -B 14 -A 4 'panicked at' "$RUNNER_TEMP/full.log" | cut -c1-600 || true
             exit "$rc"
           fi
           if [[ -n "$EXPECTED" ]]; then
