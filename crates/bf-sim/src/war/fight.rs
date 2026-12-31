@@ -50,6 +50,8 @@ pub struct FightSetup {
     pub capitals: BTreeMap<String, u16>,
     /// Fronts drawn by the player (switch `fronts`); none with it off.
     pub fronts: Option<Arc<super::fronts::FrontRules>>,
+    /// The road to the line at the start of a war (`Switches::march_to_the_line`); `None` off.
+    pub opening: Option<Arc<super::fronts::FrontRules>>,
     /// The theatres of the player's contingents (switch `contingents`, which needs `fronts`);
     /// none with it off.
     pub theatres: Option<Arc<super::theatres::Theatres>>,
@@ -86,6 +88,8 @@ pub struct FightSetup {
     pub exact_front_share: bool,
     /// `Switches::exact_air_share`: every aircraft of a country flies over one of its segments.
     pub exact_air_share: bool,
+    /// `Switches::battles`: the losses of a front fall on the divisions in its battles.
+    pub battles: bool,
 }
 
 /// The war on land, saved and hashed only when not empty.
@@ -117,6 +121,10 @@ pub struct Fighting {
     /// kept from month to month because it moves up and down with a gap (`doctrine.up`,
     /// `doctrine.down`), with the weeks of war behind it.
     pub doctrine: Vec<ArmyDoctrine>,
+    /// The battles on the stretches (`Switches::battles`). NOT SAVED YET: waits for the save by
+    /// field name.
+    #[serde(skip)]
+    pub battles: super::battles::Battles,
 }
 
 /// The generation of a country's army and its experience of war.
@@ -150,6 +158,7 @@ impl Fighting {
             && self.occupied.is_empty()
             && self.wrecks.is_empty()
             && self.doctrine.is_empty()
+            && self.battles.is_empty()
     }
 
     /// The generation kept for `country`'s army, if it has fought.
@@ -267,6 +276,9 @@ pub struct FightWeek {
     pub contingents: Option<super::contingents::CountryContingents>,
     /// By front: (land men lost this week, land men it had).
     pub front_losses: BTreeMap<u32, (u64, u64)>,
+    /// With `Switches::battles`: what each of the player's divisions or contingents loses of
+    /// them, in thousandths of an element.
+    pub battle_cuts: Option<BTreeMap<u32, i64>>,
     pub antiwar: Option<super::antiwar::AntiWarState>,
     /// FN1b: the army's transport orders this week, by region (`war::supply_path`).
     pub transport: Vec<(u32, Fixed)>,
@@ -700,7 +712,13 @@ pub fn fight_week(
             &mut out.fighting,
         );
     }
+    let player = world
+        .countries
+        .iter()
+        .position(|(id, _)| Some(id) == world.player)
+        .map(|i| i as u16);
     if world.war.conflicts.wars.is_empty() {
+        out.fighting.battles.close_all(player);
         return out;
     }
     out.ended = peace_signed(world, date, setup.peace_of_the_war);
@@ -728,11 +746,6 @@ pub fn fight_week(
         .enumerate()
         .map(|(i, r)| (r.state, i as u32))
         .collect();
-    let player = world
-        .countries
-        .iter()
-        .position(|(id, _)| Some(id) == world.player)
-        .map(|i| i as u16);
     let controller = |r: u32| out.fighting.controller(r, regions[r as usize].market);
     let enemies = at_war;
     // The segments: (from, into) where `from`'s holder is at war with `into`'s, each pair once,
@@ -756,6 +769,7 @@ pub fn fight_week(
     segments.sort();
     segments.dedup();
     if segments.is_empty() {
+        out.fighting.battles.close_all(player);
         out.fighting.last_week.clear();
         out.fighting.still.clear();
         let held = setup.conduct.as_ref().map(|k| {
@@ -916,7 +930,9 @@ pub fn fight_week(
                     lost.remove(&f.id);
                 }
             }
-            super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost);
+            let roads =
+                super::opening::Roads::of(setup, world, &out.fighting, &out.ended, date.to_days());
+            super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost, roads.as_ref());
             return Some((r.clone(), p, cf));
         }
         // Divisions just sent (by a command) have their weeks of transit worked out here.
@@ -1137,6 +1153,30 @@ pub fn fight_week(
         cf.uncovered = open.into_iter().collect();
         men_on.insert(key, v);
     }
+    // The road to the line: of the men a stretch would have, those who had the time to arrive.
+    // The player's contingents say it by themselves.
+    if let Some(roads) =
+        super::opening::Roads::of(setup, world, &out.fighting, &out.ended, date.to_days())
+    {
+        let mut at: BTreeMap<(u16, u16), usize> = BTreeMap::new();
+        let mut curves: BTreeMap<(u16, u16), Option<super::opening::Curve>> = BTreeMap::new();
+        for &(_, _, a, b) in &segments {
+            for (c, e) in [(a, b), (b, a)] {
+                let key = (c, theatre(c, e));
+                let i = at.entry(key).or_default();
+                if key.1 == u16::MAX
+                    && !(Some(c) == player && fronts.is_some() && contingents.is_some())
+                    && let Some(curve) = (curves.entry((c, e)))
+                        .or_insert_with(|| roads.on_the_way(c, e))
+                        .as_ref()
+                    && let Some(m) = men_on.get_mut(&key).and_then(|v| v.get_mut(*i))
+                {
+                    *m = super::opening::there(curve, *m);
+                }
+                *i += 1;
+            }
+        }
+    }
     // Where a second-generation army puts its mobile class (item 12): the segment where the
     // enemy is weakest per km, as the third generation's focus, without the concentration of
     // its other men.
@@ -1181,6 +1221,7 @@ pub fn fight_week(
     };
     let mut next: BTreeMap<(u16, u16), usize> = BTreeMap::new();
     let mut lost: BTreeMap<u16, u64> = BTreeMap::new();
+    let mut stretches: Vec<super::battles::Stretch> = Vec::new();
     let winter_month = matches!(month, 12 | 1 | 2);
     let field_of = |from: u32, into: u32, attack_from_a: bool| -> LandField {
         let (sa, sb) = (regions[from as usize].state, regions[into as usize].state);
@@ -1497,6 +1538,7 @@ pub fn fight_week(
         }
         // A third-generation attacker breaks the focus segment at three times the power and
         // exploits beyond the line (`doctrine::breakthrough`).
+        let mut broke = None;
         for (i, (c, me, focus, attack)) in [(a, &sa, fa_focus, att_a), (b, &sb, fb_focus, att_b)]
             .into_iter()
             .enumerate()
@@ -1516,6 +1558,7 @@ pub fn fight_week(
                 },
             );
             if bt.happened {
+                broke = Some(i);
                 if i == 0 {
                     o.advance_km += bt.advance_km;
                 } else {
@@ -1532,6 +1575,22 @@ pub fn fight_week(
         }
         *lost.entry(a).or_default() += o.losses[0];
         *lost.entry(b).or_default() += o.losses[1];
+        if setup.battles {
+            stretches.push(super::battles::Stretch {
+                from,
+                into,
+                a,
+                b,
+                width_km: field.width_km,
+                rough: super::battles::rough(&field.terrain),
+                men: [ma, mb],
+                attack: [att_a, att_b],
+                supply: [sa.supply, sb.supply],
+                front: [front_here(ka, ia), front_here(kb, ib)],
+                outcome: o.clone(),
+                broke,
+            });
+        }
         out.segments.push(SegmentWeek {
             from,
             into,
@@ -1597,6 +1656,32 @@ pub fn fight_week(
     out.fighting.still.sort();
     out.fighting.still.dedup_by_key(|x| (x.0, x.1));
     out.fighting.last_week = out.segments.clone();
+    if setup.battles {
+        let mut all = std::mem::take(&mut out.fighting.battles);
+        let units = match (&contingents, &fronts) {
+            (Some(cc), _) => cc.in_line(),
+            (None, Some((_, _, cf))) => super::fronts::in_line(cf),
+            (None, None) => BTreeMap::new(),
+        };
+        let cuts = super::battles::week(
+            &mut all,
+            &super::battles::Week {
+                today: date.to_days(),
+                player,
+                still_km,
+                retreat_ratio: mil.rules.front.pursuit_ratio,
+                full_line_men_km: mil.rules.front.full_line_men_km,
+                stretches: &stretches,
+                holder: &|r| out.fighting.controller(r, regions[r as usize].market),
+                state: &|r| regions[r as usize].state,
+                at_war: &at_war,
+                units: &units,
+                fronts: &out.front_losses,
+            },
+        );
+        out.fighting.battles = all;
+        out.battle_cuts = Some(cuts);
+    }
     if fronts.is_some() {
         out.contingents = contingents;
     }
@@ -1982,6 +2067,9 @@ impl HashState for Fighting {
             d.intent.hash_state(h);
             d.tradition.hash_state(h);
             h.write_i64(d.reform_until);
+        }
+        if !self.battles.is_empty() {
+            self.battles.hash_state(h);
         }
     }
 }

@@ -1810,6 +1810,10 @@ fn crises_of(
                     session.clock().date.year,
                 );
             }
+            if let (Some(fight), Some((mil, _))) = (r.fight.as_deref(), r.war.as_ref()) {
+                let today = session.clock().date.to_days();
+                crate::crisis_view::add_road(&mut v, session.world(), fight, mil, today);
+            }
             // N-IA: the chance of escalation the AI weighs, on each nuclear panel.
             if let (Some(e), Some((mil, _))) = (escalation_rule(r), r.war.as_ref()) {
                 for p in v.crises.iter_mut().filter_map(|k| k.nuclear.as_mut()) {

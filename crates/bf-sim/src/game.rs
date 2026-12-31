@@ -3669,6 +3669,14 @@ pub struct Switches {
     /// (`war::calc::ArmyFire`, `cover` in `data/military/rules.ron`), with `war`: those nobody
     /// covers fight with their light arms alone. Off: an army's fire is the sum of what each holds.
     pub infantry_cover: bool,
+    /// The road to the line (`war::opening`): when a war starts, only the part of each army
+    /// raised in the states that touch the enemy stands on the line; the others come by rail, in
+    /// the weeks of their distance. Both sides. Off: every man of peace is there on the first day.
+    pub march_to_the_line: bool,
+    /// The battles of a front (`war::battles`): a stretch attacked opens one to four, and the
+    /// losses fall on the player's divisions in their lines. The same losses and the same pace.
+    /// Off: every division of a front loses the same share.
+    pub battles: bool,
     /// 3b, the refill by the class (`war::ByClassRule::refill`, with `peace_army_by_class`): the
     /// men a January brings in, the class that leaves and the growth together, are at most the
     /// share of the class the law takes. Off: 1a's step bounds only the net change, and an army
@@ -4502,6 +4510,8 @@ impl Switches {
         "exact_front_share",
         "exact_air_share",
         "infantry_cover",
+        "march_to_the_line",
+        "battles",
         "contingent_moves",
         "theatre_goals",
         "expedition_by_contingent",
@@ -4929,6 +4939,8 @@ impl Switches {
             "exact_front_share" => self.exact_front_share = true,
             "exact_air_share" => self.exact_air_share = true,
             "infantry_cover" => self.infantry_cover = true,
+            "march_to_the_line" => self.march_to_the_line = true,
+            "battles" => self.battles = true,
             "peace_refill_by_class" => self.peace_refill_by_class = true,
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,
