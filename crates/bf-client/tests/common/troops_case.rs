@@ -87,6 +87,13 @@ pub fn three_fronts(root: &Path) -> Session {
         let with = index(&s, tag);
         join(s.sim.world_mut(), war, with, CallSide::Defender);
     }
+    // An enemy that comes in later only lengthens the front beside it: the line is laid down again,
+    // with the three of them there.
+    let laid = s.sim.world_mut().war.fronts.of_mut(bra);
+    if let Some(laid) = laid {
+        laid.fronts.clear();
+        laid.started = false;
+    }
     for _ in 0..14 {
         s.sim.step();
     }

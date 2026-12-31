@@ -59,7 +59,7 @@ fn opened(s: &Session, tag: &str, locale: &str, at: Option<Spot>) -> (H, std::pa
     h.ctx.options_mut(|o| o.warn_on_id_clash = true);
     pick_case::open(&mut h, &user, s, tag);
     assert!(
-        until(&mut h, |h| game(h).snapshot().fronts.is_some()),
+        until(&mut h, |h| game(h).snapshot().army.is_some()),
         "{tag}: the army was not read"
     );
     go(&mut h, at);
@@ -78,7 +78,7 @@ fn lens(h: &H) -> &Lens {
 
 /// Where each contingent stands, by its number.
 fn stands(h: &H) -> Vec<(u32, Stand)> {
-    let v = game(h).snapshot().fronts.expect("the army");
+    let v = game(h).snapshot().army.expect("the army");
     v.divisions.iter().map(|d| (d.id, d.place)).collect()
 }
 
@@ -97,7 +97,7 @@ fn men_are_chosen_sent_and_called_back() {
     play();
     let s = war_case::brazil_at_war(&war_case::played(&common::layout::root()));
     let (mut h, user) = opened(&s, "BRA", "pt-BR", None);
-    let v = game(&h).snapshot().fronts.unwrap();
+    let v = game(&h).snapshot().army.unwrap();
     let front = v.fronts.iter().find(|f| f.divisions > 1).expect("a front");
     let front = (front.id, Stand::Front(front.id));
     let before = (on(&h, front.1), on(&h, Stand::Reserve));
@@ -161,7 +161,7 @@ fn contingents_are_joined_cut_and_named() {
     let count = |h: &H| stands(h).len();
     let raised = count(&h);
     // The theatre with the most men.
-    let v = game(&h).snapshot().fronts.unwrap();
+    let v = game(&h).snapshot().army.unwrap();
     let mut by = std::collections::BTreeMap::new();
     for u in units(&v) {
         *by.entry(u.at.clone()).or_insert(0_usize) += 1;
@@ -200,7 +200,7 @@ fn contingents_are_joined_cut_and_named() {
     h.run_steps(2);
     h.key_press(Key::Enter);
     let named = |h: &H| {
-        let v = game(h).snapshot().fronts.unwrap();
+        let v = game(h).snapshot().army.unwrap();
         (v.divisions.iter()).any(|d| d.name.as_deref() == Some("Guarda"))
     };
     assert!(until(&mut h, named), "not named");
@@ -224,7 +224,7 @@ fn pages(s: &Session, tag: &str, case: &str, failures: &mut Vec<String>) {
             h.run_steps(4);
         };
         fits(&mut h, "places");
-        let v = game(&h).snapshot().fronts.unwrap();
+        let v = game(&h).snapshot().army.unwrap();
         let mut spots: Vec<Spot> = v.fronts.iter().map(|f| Spot::Front(f.id)).collect();
         spots.truncate(1);
         let mut at: Vec<Spot> = (units(&v).into_iter())

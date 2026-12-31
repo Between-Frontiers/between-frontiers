@@ -372,6 +372,8 @@ pub(super) fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m:
     } else if !v.may_fix {
         let key = if k.fixed.is_some() {
             "methods-fixed-resting"
+        } else if k.public {
+            "methods-fixed-laissez-public"
         } else {
             "methods-fixed-laissez"
         };

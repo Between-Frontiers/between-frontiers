@@ -75,7 +75,7 @@ fn three_enemies() {
         let shot = |h: &mut H, what: &str| shots::shot(h, THEME, &format!("{what}-{}", size.0));
         go(&mut h, None);
         shot(&mut h, "A-places");
-        let v = game(&h).snapshot().fronts.unwrap();
+        let v = game(&h).snapshot().army.unwrap();
         let most = v.fronts.iter().max_by_key(|f| f.divisions);
         let front = most.expect("a front").id;
         go(&mut h, Some(Spot::Front(front)));
@@ -127,7 +127,7 @@ fn one_forty_and_the_most() {
                 |h: &mut H, what: &str| shots::shot(h, THEME, &format!("{what}-{n}-{}", size.0));
             go(&mut h, None);
             shot(&mut h, "G-places");
-            let v = game(&h).snapshot().fronts.unwrap();
+            let v = game(&h).snapshot().army.unwrap();
             let mut by = std::collections::BTreeMap::new();
             for u in units(&v) {
                 *by.entry(u.at.clone()).or_insert(0_usize) += 1;

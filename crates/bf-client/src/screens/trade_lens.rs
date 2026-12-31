@@ -825,6 +825,8 @@ fn sheet(
     let name = country_name(i18n, &c.tag);
     dossier::stamped_title_within(ui, &name);
     dossier::scroll(ui, ("trade-sheet", &c.tag), |ui| {
+        // The bar's room: it would lie over the figures at the right.
+        ui.set_max_width(ui.available_width() - space::MD);
         figures(ui, src, view, c, lens);
         let line = i18n.tr_args("trade-lens-agreement", &[("terms", arg(terms(i18n, c)))]);
         bf_ui_kit::small(ui, &line);

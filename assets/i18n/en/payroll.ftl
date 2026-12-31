@@ -57,6 +57,7 @@ payroll-per-mille = { $group } per thousand people
 payroll-per-mille-tip = The target. The staff gets there little by little.
 payroll-equals = = { $n } people
 payroll-was = was { $n }
+payroll-least = all the tax takes { $n } per thousand
 payroll-week = { $sum } a week once at the target
 payroll-week-late = { $sum } a week in cash once at the target, with { $share } of the payroll paid
 payroll-too-low = Too low: each civil servant fewer saves { $saves } and loses { $loses } of tax a week.

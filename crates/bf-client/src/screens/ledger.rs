@@ -395,7 +395,10 @@ fn detail(ui: &mut Ui, cx: &mut TabContext<'_>, v: &LedgerView) {
     });
 
     bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::heading(ui, &i18n.tr("ledger-terms"));
+    // The country again: the page scrolls, and the top of the detail with it.
+    let country = Arg::String(country_name(i18n, &l.other));
+    let terms = i18n.tr_args("ledger-terms", &[("country", country)]);
+    bf_ui_kit::heading(ui, &terms);
     let currency = match l.currency {
         Currency::Reference => "ledger-currency-gold",
         Currency::Debtor => "ledger-currency-debtor",

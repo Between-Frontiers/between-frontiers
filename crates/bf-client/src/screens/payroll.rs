@@ -534,6 +534,9 @@ impl<'a> Page<'a> {
                     if let Some(was) = was.map(|w| w[k]).filter(|w| *w != staff[k]) {
                         notes.push(self.say("payroll-was", &[("n", was.to_string())]));
                     }
+                    if let Some(least) = self.least().filter(|_| k == 0) {
+                        notes.push(self.say("payroll-least", &[("n", least.to_string())]));
+                    }
                     if let Some(effect) = self.effect(k) {
                         notes.push(effect);
                     }
@@ -630,6 +633,14 @@ impl<'a> Page<'a> {
             keys::segmented(ui, &mut now, &options, &tips)
         });
         (now != mine).then_some(now)
+    }
+
+    /// The smallest target that collects all the tax, when the control reaches it.
+    fn least(&self) -> Option<u16> {
+        let line = &self.view.servants;
+        let [lo, hi] = [line.floor, line.ceiling].map(|x| x.round() as u16);
+        self.base.due?;
+        (lo..=hi).find(|x| self.p.target(*x) >= self.p.needed())
     }
 
     fn per_mille(
@@ -816,7 +827,8 @@ impl<'a> Page<'a> {
                 ("n", self.people(to)),
                 ("term", term(self.i18n, plan.settles())),
             ];
-            (now != to).then(|| self.say(key, &args))
+            // Two numbers that read the same tell of no change.
+            (self.people(now) != self.people(to)).then(|| self.say(key, &args))
         };
         let today = plan.at(0);
         let arrives = end(today.servants, target, "payroll-arrives")

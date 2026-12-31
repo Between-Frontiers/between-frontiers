@@ -83,9 +83,11 @@ fn choose(h: &mut H, state: usize, key: &str) {
 fn escape(h: &mut H) {
     h.key_press(Key::Escape);
     h.run_steps(4);
-    if game(h).journal_window().is_some() || game(h).troops().is_some() {
-        h.key_press(Key::Escape);
-        h.run_steps(4);
+    for _ in 0..3 {
+        if game(h).journal_window().is_some() || game(h).troops().is_some() {
+            h.key_press(Key::Escape);
+            h.run_steps(4);
+        }
     }
 }
 

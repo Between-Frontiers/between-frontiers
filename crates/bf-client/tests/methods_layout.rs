@@ -52,7 +52,7 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
             "Serviços públicos",
             [
                 "Grandes lojas",
-                "Lucro dos donos por ano, aos preços de hoje",
+                "Diferença no lucro dos donos por ano, se os preços ficassem como hoje",
                 "Devolver aos donos",
                 "Prédios",
             ],
@@ -66,7 +66,7 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
             "Public services",
             [
                 "Department stores",
-                "Owners' profit a year, at today's prices",
+                "Difference in the owners' profit a year, if prices stayed as today",
                 "Hand back to the owners",
                 "Buildings",
             ],

@@ -57,6 +57,7 @@ payroll-per-mille = { $group } por mil habitantes
 payroll-per-mille-tip = A meta. O pessoal chega a ela aos poucos.
 payroll-equals = = { $n } pessoas
 payroll-was = era { $n }
+payroll-least = todo o imposto pede { $n } por mil
 payroll-week = { $sum } por semana quando chegar à meta
 payroll-week-late = { $sum } por semana no caixa quando chegar à meta, com a folha paga a { $share }
 payroll-too-low = Baixa demais: cada servidor a menos poupa { $saves } e perde { $loses } de imposto por semana.

@@ -1848,7 +1848,7 @@ fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
             lens.typed.clear();
             lens.restep(&f.units);
         }
-        let field = bf_ui_kit::text_field(ui, &mut lens.typed, 48.0);
+        let field = bf_ui_kit::text_field(ui, &mut lens.typed, 64.0);
         if lens.typed.is_empty() && !field.has_focus() {
             let words = f.tr("troops-step-other");
             bf_ui_kit::build::field_hint(ui, field.rect, &words);
