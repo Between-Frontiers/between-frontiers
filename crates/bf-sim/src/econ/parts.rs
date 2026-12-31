@@ -14,6 +14,10 @@ pub const MIN_MONTHS: i64 = 6;
 /// And the longest the fund spreads one over: past three years it waits for a richer month.
 pub const MAX_MONTHS: i64 = 36;
 
+/// A whole work in the unit of its shares: a thousand, so that a thirty-sixth of a work keeps six
+/// digits (`Fixed` holds three after the point).
+pub const WHOLE: i64 = 1000;
+
 /// The share of the month's free money open to parts, and above which a work is large.
 pub fn room(free: Fixed) -> Fixed {
     free.max(Fixed::ZERO).mul_ratio(1, 2)
@@ -59,13 +63,13 @@ pub fn split(
         .map(|&(g, q)| (g, q.mul_ratio(1, months)))
         .collect();
     let now = points.mul_ratio(1, months);
-    let month = Fixed::from_ratio(1, months);
+    let month = Fixed::from_ratio(WHOLE, months);
     let rest = Unpaid {
         points: points - now,
         goods: (goods.iter().zip(&first))
             .map(|(&(g, q), (_, f))| (g, q - *f))
             .collect(),
-        share: Fixed::ONE - month,
+        share: Fixed::from_int(WHOLE) - month,
         month,
         waited: 0,
     };
@@ -73,7 +77,7 @@ pub fn split(
 }
 
 /// What the fund pays this month of one work under way: its place in the market's queue and the
-/// share of the whole work; zero when there is nothing for it.
+/// share of the whole work, out of [`WHOLE`]; zero when there is nothing for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Part {
     pub at: usize,
@@ -262,10 +266,10 @@ mod tests {
         let mut room = int(150);
         let parts = due(&cat, &m, &mut room, false, |ri| ri == 1);
         assert_eq!(parts.iter().map(|p| p.at).collect::<Vec<_>>(), [0, 2]);
-        let month = Fixed::from_ratio(1, 6);
+        let month = Fixed::from_ratio(WHOLE, 6);
         assert_eq!(parts[0].share, month);
         let quarter = month.mul_ratio(1, 4);
-        assert!((parts[1].share - quarter).abs() < Fixed::from_ratio(1, 1000));
+        assert!((parts[1].share - quarter).abs() < Fixed::from_ratio(1, 100));
         assert!(room <= Fixed::from_ratio(1, 1000));
     }
 }
