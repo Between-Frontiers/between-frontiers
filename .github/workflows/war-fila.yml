@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - branch: trem
-            sha: 'cf66e71cb33721b162cd596ad53be86d3496bcd3'
-            part: registro
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test profiles --test wiki_reference'
+            sha: '6b0c5b1573810f969cf8dc46565c949cc95874ef'
+            part: clippy
+            args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
 
     env:
       CARGO_INCREMENTAL: '0'
