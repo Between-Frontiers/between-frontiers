@@ -16,28 +16,28 @@ jobs:
       matrix:
         include:
           - branch: trem2
-            sha: '26840705d3ceb4667fa0286025aaf2880e6bc283'
+            sha: '6af1f065cef854a88c2270b6a36ec2a6cbb6ce0a'
             part: telas
             args: 'test -j 1 -p bf-client --no-fail-fast --lib --test peace_table --test urgent_pause --test i18n_keys --test drawing_ratchet --test player_commands --test fronts_layout --test fronts_tab --test defence_table_layout --test war_decisions'
           - branch: trem2
-            sha: '26840705d3ceb4667fa0286025aaf2880e6bc283'
+            sha: '6af1f065cef854a88c2270b6a36ec2a6cbb6ce0a'
             part: cem
             args: 'run --release -j 2 -p bf-bench -- --game --profile rd1 --years 101 --threads 2'
             expected: '5e00c221fd5afa18f3af4eff933d4a6651fe772a7fc1289ffee852eda099de5d'
           - branch: trem2
-            sha: '26840705d3ceb4667fa0286025aaf2880e6bc283'
+            sha: '6af1f065cef854a88c2270b6a36ec2a6cbb6ce0a'
             part: sim
             args: 'test -j 1 -p bf-sim --no-fail-fast --test land_in_war --test war_will --test peace_request_stays --test peace_more_land --test own_offer --test world_schema --test profiles --test wiki_reference --test save_threads --test civil_war_any'
           - branch: trem2
-            sha: '26840705d3ceb4667fa0286025aaf2880e6bc283'
+            sha: '6af1f065cef854a88c2270b6a36ec2a6cbb6ce0a'
             part: dez
             args: 'test --release -j 2 -p bf-sim --test battles -- --ignored --nocapture'
           - branch: trem2
-            sha: '26840705d3ceb4667fa0286025aaf2880e6bc283'
+            sha: '6af1f065cef854a88c2270b6a36ec2a6cbb6ce0a'
             part: clippy
             args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
           - branch: trem2
-            sha: '26840705d3ceb4667fa0286025aaf2880e6bc283'
+            sha: '6af1f065cef854a88c2270b6a36ec2a6cbb6ce0a'
             part: rd1
             args: 'run --release -j 2 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
