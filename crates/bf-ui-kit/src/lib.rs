@@ -19,6 +19,7 @@ pub mod notice_stack;
 pub mod orders;
 pub mod palette;
 pub mod polity;
+pub mod seals;
 pub mod sides;
 pub mod sound;
 pub mod surface;

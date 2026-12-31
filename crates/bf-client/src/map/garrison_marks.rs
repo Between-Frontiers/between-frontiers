@@ -182,7 +182,7 @@ impl GarrisonInk {
 }
 
 /// Where a mark of `states` stands: the middle of the one nearest to the middle of them all.
-pub(super) fn anchor(world: &World, map: &MapData, states: &[u16]) -> Option<Pos2> {
+pub fn anchor(world: &World, map: &MapData, states: &[u16]) -> Option<Pos2> {
     let all: Vec<Pos2> = (states.iter())
         .filter_map(|s| middle(world, map, *s))
         .collect();

@@ -93,6 +93,13 @@ pub struct FrontInk {
     counters: Vec<Counter>,
     arrows: Vec<Arrow>,
     drawn: Vec<Drawn>,
+    /// The line against each enemy that no front covers: a point of it, and one on the ground of
+    /// its side.
+    gaps: Vec<(String, Pos2, Pos2)>,
+    /// The lines and arrows as last drawn, on the screen.
+    ink: Vec<[Pos2; 2]>,
+    /// The lines without their counters: the troops' screen puts its own cards there.
+    pub bare: bool,
     /// Draws nothing: a frame without the fronts, to weigh them against (tests).
     pub off: bool,
     /// By front.
@@ -253,6 +260,42 @@ impl FrontInk {
         mine.flat_map(|s| s.points.iter().copied()).collect()
     }
 
+    /// Where a card that speaks of a front stands: a point of its line, and one on the ground of
+    /// its side, in texels.
+    pub fn front_at(&self, front: u32) -> Option<[Pos2; 2]> {
+        let own = |c: &&Counter| c.front == front && c.enemy.is_none();
+        self.counters.iter().find(own).map(|c| [c.line, c.home])
+    }
+
+    /// The same for the line against `enemy` that no front covers.
+    pub fn gap_at(&self, enemy: &str) -> Option<[Pos2; 2]> {
+        let of = self.gaps.iter().find(|g| g.0 == enemy);
+        of.map(|(_, line, home)| [*line, *home])
+    }
+
+    /// Where a card of `size` goes on the screen beside what `at` ([`Self::front_at`]) speaks of,
+    /// inside `free` and clear of `taken`; with the point its lead goes to.
+    pub fn beside(
+        &self,
+        (rect, camera): (Rect, &Camera),
+        at: [Pos2; 2],
+        size: Vec2,
+        free: Rect,
+        taken: &[Rect],
+    ) -> Option<(Rect, Pos2)> {
+        let [line, home] = at.map(|p| camera.to_screen(rect, p));
+        if !free.contains(line) {
+            return None;
+        }
+        let way = (home - line).normalized();
+        let way = if way == Vec2::ZERO {
+            vec2(0.0, -1.0)
+        } else {
+            way
+        };
+        place((line, way), size, free, &self.ink, taken).map(|r| (r, line))
+    }
+
     /// The player's side's states on the line that no front covers against `enemy`.
     pub fn open_states(&self, enemy: &str) -> impl Iterator<Item = u16> {
         let open = self.stretches.iter().filter(|s| s.of == Target::Uncovered);
@@ -338,6 +381,16 @@ impl FrontInk {
             let home = home.or_else(|| nearest(line, &mut states.iter().filter_map(middle)));
             Some((line, home?))
         };
+        self.gaps.clear();
+        for e in &v.enemies {
+            let open = |s: &&Stretch| s.of == Target::Uncovered && s.enemy == *e;
+            let of = || self.stretches.iter().filter(open);
+            let ink: Vec<Pos2> = of().flat_map(|s| s.points.iter().copied()).collect();
+            let states: Vec<u16> = of().map(|s| s.ours).collect();
+            if let Some((line, home)) = counter(&ink, &states) {
+                self.gaps.push((e.clone(), line, home));
+            }
+        }
         self.counters.clear();
         self.arrows.clear();
         for f in &v.fronts {
@@ -447,6 +500,11 @@ impl FrontInk {
             ink.push([from + way * CLEAR, to]);
         }
         self.drawn.clear();
+        self.ink = ink;
+        if self.bare {
+            return;
+        }
+        let ink = &self.ink;
         let mut taken: Vec<Rect> = Vec::new();
         for c in &self.counters {
             let line = camera.to_screen(rect, c.line);
@@ -477,7 +535,7 @@ impl FrontInk {
                 (men.size().x + 40.0).max(under.x + 12.0),
                 26.0 + if under.y > 0.0 { under.y + 1.0 } else { 0.0 },
             );
-            let Some(piece) = place((line, way), size, rect, &ink, &taken) else {
+            let Some(piece) = place((line, way), size, rect, ink, &taken) else {
                 continue;
             };
             taken.push(piece);

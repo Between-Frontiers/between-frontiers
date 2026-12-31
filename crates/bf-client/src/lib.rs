@@ -74,6 +74,8 @@ pub mod trade_deals;
 pub mod trade_lens;
 pub mod trade_view;
 pub mod treaty_view;
+pub mod troops_plan;
+pub mod troops_view;
 pub mod ui_scale;
 pub mod urgent;
 pub mod waiting;

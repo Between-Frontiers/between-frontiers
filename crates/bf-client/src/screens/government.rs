@@ -248,8 +248,8 @@ pub struct TabContext<'a> {
     pub open_technology: &'a mut Option<String>,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
-    /// The link to the orders of the fronts, in the "Fronts" tab of the war window, was pressed.
-    pub open_fronts: &'a mut bool,
+    /// The link to the troops' screen, over the map, was pressed.
+    pub open_troops: &'a mut bool,
     /// The link to the war's support, at the top of the war window, was pressed.
     pub open_war: &'a mut bool,
     /// A link to the entry of the forces in the Agendas was pressed.
@@ -278,8 +278,8 @@ pub struct GovernmentResponse {
     pub open_technology: Option<String>,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
-    /// Open the war window at its "Fronts" tab, where the orders are given.
-    pub open_fronts: bool,
+    /// Open the troops' screen, over the map.
+    pub open_troops: bool,
     /// Open the war window at the top, on the support.
     pub open_war: bool,
     /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
@@ -451,7 +451,7 @@ pub fn show(
             open_research: &mut out.open_research,
             open_technology: &mut out.open_technology,
             open_routes: &mut out.open_routes,
-            open_fronts: &mut out.open_fronts,
+            open_troops: &mut out.open_troops,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,

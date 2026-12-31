@@ -99,6 +99,8 @@ pub struct Snapshot {
     pub works: Option<Arc<crate::works_view::WorksView>>,
     /// What the lens of works shows; `None` while it is closed.
     pub build: Option<Arc<crate::build_lens::LensView>>,
+    /// When the contingents chosen on the troops' screen would be at each place; `None` with none.
+    pub troops: Option<Arc<crate::troops_plan::Plans>>,
     /// What the lens of trade shows; `None` while it is closed.
     pub trade_lens: Option<Arc<crate::trade_lens::LensView>>,
     /// The change of method a screen asks about, a year ahead.
@@ -299,6 +301,8 @@ pub enum Command {
     TreatyDraft(Option<crate::treaty_view::Draft>),
     /// What the player looks at in the lens of works (`None`: it is closed).
     BuildAsk(Option<crate::build_lens::Ask>),
+    /// The contingents chosen on the troops' screen (`None`: it is closed, or none is).
+    TroopsAsk(Option<crate::troops_plan::Ask>),
     /// What the player looks at in the lens of trade (`None`: it is closed).
     TradeAsk(Option<crate::trade_lens::Ask>),
     /// The change of method to read a year ahead; `None` when no screen shows one.
@@ -837,6 +841,7 @@ struct Monthly {
     crisis_draft: Option<Arc<crate::crisis_view::DraftWeighing>>,
     works: Option<Arc<crate::works_view::WorksView>>,
     build: Option<Arc<crate::build_lens::LensView>>,
+    troops: Option<Arc<crate::troops_plan::Plans>>,
     trade_lens: Option<Arc<crate::trade_lens::LensView>>,
     method_ahead: Option<Arc<crate::method_ahead_view::AheadView>>,
     deals: Option<Arc<crate::trade_deals::Deals>>,
@@ -966,6 +971,24 @@ fn build_of(
         last.as_deref(),
     )
     .map(Arc::new)
+}
+
+/// The journeys of the contingents the player chose.
+fn troops_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    extras: &Extras,
+    army: Option<&Arc<crate::fronts_view::FrontsView>>,
+    last: &Option<Arc<crate::troops_plan::Plans>>,
+) -> Option<Arc<crate::troops_plan::Plans>> {
+    let (ask, army) = (extras.troops.as_ref()?, army?);
+    if let Some(p) = last.as_ref().filter(|p| p.fresh(ask, army)) {
+        return Some(Arc::clone(p));
+    }
+    let setup = rules.as_ref()?.fight.as_deref()?;
+    let date = session.clock().date;
+    let plans = crate::troops_plan::read(session.world(), setup, ask, army, date);
+    Some(Arc::new(plans))
 }
 
 /// What the player's agreements on tariffs did, read again on a new week or when one changed.
@@ -1443,7 +1466,12 @@ pub struct Extras {
     /// What the player looks at in the lens of works, and the lots that can be taken back.
     pub build: Option<crate::build_lens::Ask>,
     pub built: usize,
+<<<<<<< HEAD
     pub method: Option<crate::method_ahead_view::Ask>,
+=======
+    /// The contingents chosen on the troops' screen.
+    pub troops: Option<crate::troops_plan::Ask>,
+>>>>>>> ui/troops
     /// What the relations' measures need, with the switch `relations`: the setup and the
     /// communities' table.
     pub relations: Option<RelationsInput>,
@@ -1988,6 +2016,7 @@ impl Monthly {
         let week = week_of(session.clock().date);
         let week_closed = week != last.week;
         let fronts = fronts_of(session, rules, &last.fronts);
+        let army = army_of(session, rules, &fronts, &last.army);
         let influence = influence_of(session, rules, &last.influence);
         let treaty_table = treaty_table_of(session, rules, &last.treaty_table);
         let forces = forces_of(session, rules, &last.forces);
@@ -2047,7 +2076,8 @@ impl Monthly {
             relations: relations_of(session, rules, extras, &last.relations),
             war: war_of(session, rules, &last.war),
             fleet: fleet_of(session, rules, &last.fleet),
-            army: army_of(session, rules, &fronts, &last.army),
+            troops: troops_of(session, rules, extras, army.as_ref(), &last.troops),
+            army,
             fronts,
             control: control_of(session, &last.control),
             occupation: occupation_of(session, rules, &last.occupation),
@@ -2146,6 +2176,7 @@ fn snapshot_of(
         crisis_draft: monthly.crisis_draft,
         works: monthly.works,
         build: monthly.build,
+        troops: monthly.troops,
         trade_lens: monthly.trade_lens,
         method_ahead: monthly.method_ahead,
         deals: monthly.deals,
@@ -2578,6 +2609,8 @@ struct Control {
     treaty_draft: Option<crate::treaty_view::Draft>,
     /// What the player looks at in the lens of works, as the last `BuildAsk` set it.
     build: Option<crate::build_lens::Ask>,
+    /// The contingents chosen on the troops' screen, as the last `TroopsAsk` set them.
+    troops: Option<crate::troops_plan::Ask>,
     /// What the player looks at in the lens of trade, as the last `TradeAsk` set it.
     trade: Option<crate::trade_lens::Ask>,
     /// The change of method a screen asks about, as the last `MethodAsk` set it.
@@ -2655,6 +2688,12 @@ fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: C
         Command::BuildAsk(ask) => {
             if ctl.build != ask {
                 ctl.build = ask;
+                ctl.changed = true;
+            }
+        }
+        Command::TroopsAsk(ask) => {
+            if ctl.troops != ask {
+                ctl.troops = ask;
                 ctl.changed = true;
             }
         }
@@ -2781,6 +2820,7 @@ fn run(
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
         build: extras.build.clone(),
+        troops: extras.troops.clone(),
         trade: extras.trade.clone(),
         method: extras.method,
         built: Vec::new(),
@@ -2908,6 +2948,7 @@ fn run(
             extras.draft.clone_from(&ctl.draft);
             extras.treaty_draft.clone_from(&ctl.treaty_draft);
             extras.build.clone_from(&ctl.build);
+            extras.troops.clone_from(&ctl.troops);
             extras.trade.clone_from(&ctl.trade);
             extras.method = ctl.method;
             extras.built = ctl.built.len();

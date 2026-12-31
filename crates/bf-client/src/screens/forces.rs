@@ -12,7 +12,6 @@ use bf_ui_kit::{Button, ButtonSize, ink};
 use egui::Ui;
 
 use super::budget::{WEEKS, of_gdp, pct};
-use super::contingents;
 use super::defence_strip::{self, Spot};
 use super::defence_table;
 use super::government::TabContext;
@@ -67,14 +66,6 @@ impl Page {
             Page::Nuclear => "defence-page-nuclear",
         }
     }
-
-    /// The name of its tab: the first one is the contingents', where the army is in them.
-    pub(super) fn name(self, i18n: &I18n, snap: &crate::sim::Snapshot) -> String {
-        i18n.tr(match self {
-            Page::Strength if snap.army.is_some() => "defence-page-contingents",
-            _ => self.label_key(),
-        })
-    }
 }
 
 /// What the first page shows: the table, or a step it leads to.
@@ -83,8 +74,6 @@ pub enum Step {
     #[default]
     Table,
     Disband,
-    /// The army by theatre: the contingents, to join, cut and name ([`super::contingents`]).
-    Theatres,
     /// The new forces: what can be ordered and the queue ([`super::orders`]).
     Orders,
 }
@@ -192,9 +181,6 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
         cx.orders.queue_open = to.queue;
         cx.orders.from_research = to.from_research;
     }
-    if cx.orders.step == Step::Theatres && cx.snap.army.is_none() {
-        cx.orders.step = Step::Table;
-    }
     let Some(f) = cx.snap.forces.as_deref() else {
         return;
     };
@@ -217,7 +203,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     }
     let options: Vec<_> = pages
         .into_iter()
-        .map(|p| (p, p.name(i18n, cx.snap)))
+        .map(|p| (p, i18n.tr(p.label_key())))
         .collect();
     let numbers = ["1", "2", "3", "4", "5"];
     let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
@@ -347,10 +333,6 @@ fn strength_head(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             defence_table::filter(ui, cx);
             defence_table::heads(ui, cx, f);
         }
-        Step::Theatres => {
-            defence_table::filter(ui, cx);
-            contingents::heads(ui, cx);
-        }
         Step::Disband => defence_table::back(ui, cx),
         Step::Orders => super::orders::head(ui, cx, f),
     }
@@ -363,8 +345,6 @@ pub fn foot_height(cx: &TabContext<'_>) -> f32 {
         Some(f) if st.page == Page::Strength => match st.step {
             // The button of an order is in sight in the lowest window too.
             Step::Orders => super::orders::foot_height(f, st),
-            // So are the orders over what is marked.
-            Step::Theatres => contingents::FOOT_H,
             _ if st.strip_scrolls => 0.0,
             Step::Table => defence_table::foot_height(f, st),
             Step::Disband => defence_table::confirm_height(cx, f),
@@ -391,7 +371,6 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 super::orders::foot(ui, cx, view);
             }
         }
-        Step::Theatres => contingents::foot(ui, cx),
         Step::Table => defence_table::foot(ui, cx, f),
     }
 }
@@ -427,7 +406,6 @@ fn strength(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 defence_table::foot(ui, cx, f);
             }
         }
-        Step::Theatres => contingents::rows(ui, cx),
         Step::Disband => defence_table::disband(ui, cx, f),
         Step::Orders => {
             defence_strip::land(ui, Spot::Orders);
@@ -2286,8 +2264,6 @@ pub struct OrdersUi {
     /// What the first page shows, and the filter, the open lines and the marks of its table.
     pub step: Step,
     pub table: super::defence_table::TableUi,
-    /// What the player set on the army by theatre.
-    pub contingents: contingents::ContingentsUi,
     /// The queue is open over the catalogue or the sheet.
     pub queue_open: bool,
     /// The line of the government's own purchases is open.

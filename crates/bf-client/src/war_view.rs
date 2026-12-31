@@ -581,6 +581,8 @@ pub struct WarView {
     /// The pace of the fronts (`front` of the military rules): men per km of a full line, and
     /// the weeks a still segment takes to dig in fully.
     pub full_line_men_km: f64,
+    /// Men per km past which a denser line no longer slows an attacker (`density_min`).
+    pub dense_men_km: f64,
     pub dig_weeks: u16,
     /// What the fighting looked like when read: a change reads it again.
     pub signature: Signature,
@@ -1611,6 +1613,10 @@ pub fn read(
             .as_ref()
             .map_or(0, |c| c.rules.support.revolution_weeks),
         full_line_men_km: front.map_or(0.0, |r| f(r.full_line_men_km)),
+        dense_men_km: front.map_or(0.0, |r| {
+            let least = f(r.density_min).max(1e-3);
+            f(r.full_line_men_km) / least.powf(1.0 / f64::from(r.density_power.max(1)))
+        }),
         dig_weeks,
         signature: signature(world, days),
         overrun,

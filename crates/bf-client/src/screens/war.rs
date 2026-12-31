@@ -42,7 +42,6 @@ fn arg(s: String) -> Arg<'static> {
 pub enum Tab {
     #[default]
     War,
-    Fronts,
     Fleet,
 }
 
@@ -53,9 +52,6 @@ pub struct Window {
     pub tab: Tab,
     /// Open at the fronts and their routes: the forces tab's link. Over once shown.
     pub to_fronts: bool,
-    /// The "Frentes" tab: the selection, the front being drawn, an act waiting for its second
-    /// step.
-    pub fronts: super::fronts::FrontsUi,
     /// The fronts whose segments are open, by enemy tag.
     pub open: Vec<String>,
     /// The expedition's goal the player set, by war, until the tick applies it (`None` inside:
@@ -77,9 +73,9 @@ pub struct Window {
 }
 
 impl Window {
-    /// Something is being made in it and not ordered yet: a front, an objective, a task force.
+    /// Something is being made in it and not ordered yet: a task force.
     pub fn half_made(&self) -> bool {
-        self.fronts.draft.is_some() || self.fronts.objective.is_some() || self.fleet.draft.is_some()
+        self.fleet.draft.is_some()
     }
 }
 
@@ -110,11 +106,8 @@ pub struct Response {
     pub peace: Option<String>,
     /// A nuclear use confirmed: a restore point first, then the command.
     pub nuclear_use: Option<GameCommand>,
-    /// An act that leaves line uncovered was confirmed (the "Frentes" tab): a restore point
-    /// before its commands.
-    pub gap: bool,
-    /// Frame these states on the map (a front, from its name).
-    pub frame: Option<Vec<u16>>,
+    /// Open the troops' screen, over the map.
+    pub troops: bool,
     /// Open this state's panel (a line of the occupation): the window closes.
     pub goto_state: Option<u16>,
     /// Open the forces tab (the army's generation).
@@ -274,22 +267,16 @@ pub fn show(
             });
         });
         bf_ui_kit::divider(ui);
-        // The drawn fronts (switch `fronts`) and the navy (switch `fleet_missions`), each in its
-        // own tab.
-        if fronts.is_some() || fleet.is_some() {
-            let mut options = vec![(Tab::War, i18n.tr("war-tab-war"))];
-            let mut tips = vec![Tip::Item('T', "war.tab.war".into(), "1")];
-            if fronts.is_some() {
-                options.push((Tab::Fronts, i18n.tr("war-tab-fronts")));
-                tips.push(Tip::Item('T', "war.tab.fronts".into(), "2"));
-            }
-            if fleet.is_some() {
-                options.push((Tab::Fleet, i18n.tr("war-tab-fleet")));
-                tips.push(Tip::Item('T', "war.tab.fleet".into(), "3"));
-            }
-            if !options.iter().any(|(t, _)| *t == window.tab) {
-                window.tab = Tab::War;
-            }
+        // The navy (switch `fleet_missions`) in its own tab.
+        if fleet.is_some() {
+            let options = [
+                (Tab::War, i18n.tr("war-tab-war")),
+                (Tab::Fleet, i18n.tr("war-tab-fleet")),
+            ];
+            let tips = [
+                Tip::Item('T', "war.tab.war".into(), "1"),
+                Tip::Item('T', "war.tab.fleet".into(), "2"),
+            ];
             keys::page_tabs(ui, &mut window.tab, &options, &tips);
             if let (Tab::Fleet, Some(f)) = (window.tab, fleet) {
                 egui::ScrollArea::vertical()
@@ -306,21 +293,6 @@ pub fn show(
                             &mut window.fleet,
                             &mut out.commands,
                         );
-                    });
-                return;
-            }
-            if let (Tab::Fronts, Some(fv)) = (window.tab, fronts) {
-                egui::ScrollArea::vertical()
-                    .id_salt("war-fronts")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.set_max_width(ui.available_width() - space::LG);
-                        super::scroll_keys(ui);
-                        let o = super::fronts::show(ui, i18n, world, fv, view, &mut window.fronts);
-                        out.commands.extend(o.commands);
-                        out.gap |= o.gap;
-                        out.frame = o.frame;
-                        out.peace = o.peace;
                     });
                 return;
             }
@@ -836,34 +808,9 @@ fn front(
                 &[("country", arg(crate::text::with_article(i18n, &f.enemy)))],
             ));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if drawn {
-                    // UD1: the posture is given in the "Frentes" tab, front by front or for all of
-                    // them; here it is read, with the way there.
-                    let b = bf_ui_kit::link(ui, &i18n.tr("war-posture-link"));
-                    if b.clicked()
-                        || keys::item(
-                            ui,
-                            'F',
-                            format!("war.fronts.{}", f.enemy),
-                            &(k + 1).to_string(),
-                            b.rect,
-                        )
-                    {
-                        window.tab = Tab::Fronts;
-                    }
-                    if let Some(attack) = f.order() {
-                        ui.strong(i18n.tr(if attack {
-                            "war-attacking"
-                        } else {
-                            "war-holding"
-                        }))
-                        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(if attack {
-                            "war-attack-note"
-                        } else {
-                            "war-hold-note"
-                        })));
-                    }
-                } else if let Some(attack) = posture(
+                // Each front takes an order of its own on the troops' screen; this one is for all
+                // of them against the enemy.
+                if let Some(attack) = posture(
                     ui,
                     i18n,
                     (
@@ -879,6 +826,22 @@ fn front(
                         enemy: f.enemy.clone(),
                         attack,
                     });
+                }
+                if drawn {
+                    let tip = i18n.tr("troops-link-tip");
+                    let b = bf_ui_kit::link(ui, &i18n.tr("troops-link"));
+                    let b = b.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+                    if b.clicked()
+                        || keys::item(
+                            ui,
+                            'M',
+                            format!("war.troops.{}", f.enemy),
+                            &(k + 1).to_string(),
+                            b.rect,
+                        )
+                    {
+                        out.troops = true;
+                    }
                 }
                 if let (None, Some((n, m))) = (f.order(), f.drawn) {
                     bf_ui_kit::small(
