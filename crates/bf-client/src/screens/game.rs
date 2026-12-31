@@ -4221,6 +4221,12 @@ fn follow(
             };
             occupation_act(state, ctx, snap, act);
         }
+        Goto::Fleet => {
+            state.open(Folder::War);
+            if let Some(w) = &mut state.war {
+                w.tab = super::war::Tab::Fleet;
+            }
+        }
         Goto::Supplies => {
             super::forces::open_page(ctx, super::forces::Page::Supplies);
             folder(state, Tab::Forces);

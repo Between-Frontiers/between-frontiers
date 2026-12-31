@@ -235,7 +235,7 @@ fn icon(kind: Kind) -> Icon {
         Kind::Revolt | Kind::PushAgainst | Kind::Character => Icon::People,
         Kind::Slump | Kind::SlumpOver => Icon::Chart,
         Kind::Fiscal => Icon::Coins,
-        Kind::Ammunition => Icon::Shield,
+        Kind::Ammunition | Kind::IdleFleet => Icon::Shield,
         Kind::StateTaken | Kind::StateLost => Icon::Map,
         Kind::GarrisonShort => Icon::Helmet,
         Kind::ResistanceGrowing => Icon::People,
@@ -266,6 +266,7 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::War => "notices-go-war",
         Goto::State(_) => "notices-go-state",
         Goto::Garrison => "notices-go-garrison",
+        Goto::Fleet => "notices-go-fleet",
         Goto::Supplies => "notices-go-supplies",
         Goto::Mobilize => "notices-go-mobilize",
         Goto::Money => "notices-go-money",
@@ -517,6 +518,22 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                     i18n.tr("notices-resistance-why"),
                 ],
             )
+        }
+        What::IdleFleet {
+            first,
+            count,
+            coast,
+        } => {
+            let n = [
+                ("n", arg(first.to_string())),
+                ("count", Arg::Num(*count as f64)),
+            ];
+            let line = if *coast {
+                "outliner-fleet-line"
+            } else {
+                "outliner-fleet-no-coast"
+            };
+            (i18n.tr_args("outliner-fleet", &n), vec![i18n.tr(line)])
         }
         What::RivalMobilized { rival, can } => (
             i18n.tr_args("outliner-rival-mobilized", &named(i18n, "rival", rival)),

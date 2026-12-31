@@ -48,6 +48,7 @@ notices-answer-by = { $days ->
    *[other] Responder até { $date } ({ $days } dias).
 }
 notices-go-war = Abrir a Guerra
+notices-go-fleet = Abrir a Marinha
 notices-go-supplies = Ver os suprimentos
 notices-go-mobilize = Ver a mobilização
 notices-go-money = Ver Moeda e dívida

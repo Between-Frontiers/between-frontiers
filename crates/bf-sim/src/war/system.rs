@@ -2241,13 +2241,16 @@ impl System<GameWorld> for Forces {
             .map(|setup| {
                 super::fight::fight_week(setup, &self.military, world, ctx.date, &ammunition)
             });
-        // The war at sea, only while a war is under way.
+        // The war at sea, only while a war is under way, and the task forces' way back to port
+        // after it.
         let date = ctx.date.to_string();
         let sea = self
             .fight
             .as_ref()
             .and_then(|f| f.sea.as_ref())
-            .filter(|_| !world.war.conflicts.wars.is_empty())
+            .filter(|_| {
+                !world.war.conflicts.wars.is_empty() || !world.war.fleet_missions.is_empty()
+            })
             .map(|s| super::sea::sea_week(s, &self.military, world, &date));
         // The nuclear programmes (N1), with the war switched on.
         let programmes = (self.fight.is_some() && !world.war.nuclear.is_empty())

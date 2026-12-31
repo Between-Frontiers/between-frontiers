@@ -892,9 +892,9 @@ army-hold-regime = A forma de governo mudou: o corpo de oficiais responde à pol
 war-expedition-cut = Desembarque parado: a rota { $from }–{ $to } está cortada { EM($zone) }, zona que o inimigo controla.
 
 war-fleet = Frota
-war-fleet-blockading = Mais forte na superfície que { ART($country) }: guarda a saída para o mar do inimigo e corta o comércio que passa por ali.
-war-fleet-home = Mais fraca na superfície que { ART($country) }: fica na própria saída do mar, como frota em potência, sem buscar batalha.
-war-fleet-home-alone = O inimigo não tem frota: a sua fica na própria saída do mar.
+war-fleet-blockading = Mais forte na superfície que { ART($country) }: guarda a zona por onde passa a maior parte das rotas do inimigo e corta o comércio que passa por ali.
+war-fleet-home = Mais fraca na superfície que { ART($country) }: fica na zona por onde passa a maior parte das nossas rotas, como frota em potência, sem buscar batalha.
+war-fleet-home-alone = O inimigo não tem frota: a sua fica na zona por onde passa a maior parte das nossas rotas.
 war-fleet-ships = Navios
 war-fleet-zone = Zona
 war-fleet-zone-value = { $zone } · missão: controlar
