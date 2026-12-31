@@ -1,5 +1,9 @@
 //! Between Frontiers game client.
 
+/// The icon of the window (`assets/brand`). Wayland takes it from the shortcut instead, by the
+/// window's id, `between-frontiers`.
+const ICON: &[u8] = include_bytes!("../../../assets/brand/icon-256.png");
+
 fn main() -> eframe::Result {
     let paths = bf_client::paths::Paths::discover();
     // The player's game opens with every rule on (data/profiles/play.ron); `BF_PROFILE` overrides.
@@ -19,6 +23,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Between Frontiers")
+            .with_icon(eframe::icon_data::from_png_bytes(ICON).expect("the icon is a PNG"))
             .with_inner_size(bf_client::display::first_size(display, ours))
             .with_maximized(display.size.is_none() || display.mode == Mode::Borderless)
             .with_decorations(display.mode != Mode::Borderless && !ours)
