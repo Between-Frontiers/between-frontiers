@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use bf_sim::data::GameData;
+use bf_sim::econ::arrival::surplus;
 use bf_sim::econ::customs::Duties;
 use bf_sim::econ::gold::Regime;
 use bf_sim::game::{GameCommand, Rules, Session, Switches};
@@ -177,6 +178,43 @@ fn a_reload_goes_on_the_same() {
     s.sim.run_until(later);
     back.sim.run_until(later);
     assert_eq!(back.state_hash(), s.state_hash());
+}
+
+/// The account of every good of every market, week by week for a year, with tariffs doubled and
+/// currencies off parity: what the buyers paid over the clearing price is the duty, what the
+/// exchange rate added, and what the makers at home got.
+#[test]
+fn the_account_closes_good_by_good() {
+    let mut s = session(&format!("{FX}{D}"));
+    fix(&mut s, "BRA", vec![good("coal") as u16], 600);
+    let n = data().countries.countries.len();
+    s.sim.world_mut().exchange.real = (0..n)
+        .map(|mi| Fixed::from_int([80, 100, 125][mi % 3]))
+        .collect();
+    let (mut lines, mut protected) = (0, 0);
+    for week in 0..52 {
+        s.sim.run_until(Date::from_days(
+            Date::new(1925, 1, 5).to_days() + 7 * (week + 1),
+        ));
+        for (mi, m) in s.world().econ.markets.iter().enumerate() {
+            for (g, c) in m.arrival.crossed.iter().enumerate() {
+                let p = m.clearing_price(g).to_f64_lossy();
+                let left = surplus(m, g).to_f64_lossy();
+                let due = (c.duty + c.dearer - c.premium).to_f64_lossy();
+                let traded = (m.demand[g] + m.supply[g]).to_f64_lossy();
+                // Half a thousandth of each side, and the last digit of three prices.
+                let room = traded * (p * 0.0005 + 0.003) + 0.01;
+                assert!(
+                    (left - due).abs() <= room,
+                    "week {week}, market {mi}, good {g}: {left} against {due}"
+                );
+                lines += usize::from(c.duty != Fixed::ZERO);
+                protected += usize::from(m.arrival.got[g] > 0 && c.duty.is_positive());
+            }
+        }
+    }
+    println!("{lines} lines with a duty, {protected} with makers protected");
+    assert!(lines > 10_000 && protected > 1_000);
 }
 
 /// Coal without duty is cheaper for Argentina's buyers than on the rule's tariff, and the

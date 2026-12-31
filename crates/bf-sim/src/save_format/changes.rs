@@ -36,6 +36,11 @@ const ADDED: &[Added] = &[
         field: "tension",
         why: "no state's tension was reckoned; the first month with the switch on reckons it",
     },
+    Added {
+        ty: "Wedge",
+        field: "crossed",
+        why: "a record for the screens no rule reads, empty until the first week written with it",
+    },
 ];
 
 /// Fields that only earlier saves have.

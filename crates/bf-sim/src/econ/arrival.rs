@@ -4,14 +4,16 @@
 //!
 //! - the **clearing** price, moved by supply and demand (`week::PRICES`), the one of the price
 //!   index, of the exchange rate's parity and of the comparison between sellers;
-//! - the price **paid** (`Market::price`), the clearing one plus a surcharge: the duty of the week
-//!   over what the market bought, and what a cheap currency adds to the imported share;
-//! - the price **received** ([`Market::seller_price`]), the clearing one plus the premium of the
-//!   exported share.
+//! - the price **paid** (`Market::price`), the clearing one plus the part that reaches the buyers
+//!   of what the imports cost over it (the duty, and what the exchange rate adds): all of it
+//!   where the country needs the imports, their share alone where it does not ([`reach`]);
+//! - the price **received** ([`Market::seller_price`]), the clearing one plus what the buyers paid
+//!   over it for the goods made at home, and the premium of the exported share.
 //!
-//! Between countries nothing changes: a pair still settles at base prices. Inside a market the
-//! surcharge equals the duty, and what the exchange rate adds to one side comes from the other or
-//! from the fund, never beyond what the fund holds.
+//! Between countries nothing changes: a pair still settles at base prices. Inside a market, good
+//! by good, what the buyers pay over the clearing price is the duty and what the home makers get
+//! over it. What the exchange rate adds to one side of the border comes from the other or from
+//! the fund, never beyond what the fund holds.
 
 use std::borrow::Cow;
 
@@ -39,6 +41,22 @@ pub struct Wedge {
     pub paid: Vec<i32>,
     /// Received over clearing.
     pub got: Vec<i32>,
+    /// What crossed the border, by good: what a screen tells the two prices by ([`quote`]). No
+    /// rule reads it.
+    #[serde(default)]
+    pub crossed: Vec<Cross>,
+}
+
+/// One good of a market at its border in a week.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cross {
+    /// Quantities, the exchange of varieties included.
+    pub imported: Fixed,
+    pub exported: Fixed,
+    /// Money: the duty, what the exchange rate added to the imports and to the exports.
+    pub duty: Fixed,
+    pub dearer: Fixed,
+    pub premium: Fixed,
 }
 
 impl Wedge {
@@ -91,6 +109,12 @@ impl HashState for ArrivalState {
             for list in [&w.paid, &w.got] {
                 h.write_len(list.len());
                 list.iter().for_each(|v| h.write_i64(i64::from(*v)));
+            }
+            h.write_len(w.crossed.len());
+            for c in &w.crossed {
+                for v in [c.imported, c.exported, c.duty, c.dearer, c.premium] {
+                    v.hash_state(h);
+                }
             }
         }
         h.write_len(self.felt.len());
@@ -252,8 +276,7 @@ impl Crossed {
 }
 
 /// `money` over `whole`, in thousandths, held within the bounds of a wedge.
-fn thousandths(money: i128, whole: Fixed) -> i32 {
-    let whole = i128::from(whole.raw());
+fn thousandths(money: i128, whole: i128) -> i32 {
     if whole <= 0 {
         return 0;
     }
@@ -262,8 +285,104 @@ fn thousandths(money: i128, whole: Fixed) -> i32 {
     v.clamp(i128::from(LEAST), i128::from(MOST)) as i32
 }
 
+/// One good of a market in a week, everything at the clearing price, raw units.
+#[derive(Clone, Copy, Debug)]
+struct Line {
+    bought: i128,
+    sold: i128,
+    /// Of what was bought, what came from abroad; of what was sold, what went there.
+    imported: i128,
+    exported: i128,
+}
+
+impl Line {
+    fn of(m: &Market, g: usize, p: Fixed, imported: Fixed, exported: Fixed) -> Self {
+        let (bought, sold) = home_trade(m, g);
+        let raw = |v: Fixed| i128::from((v * p).raw());
+        Self {
+            bought: raw(bought),
+            sold: raw(sold),
+            imported: raw(imported.min(bought)),
+            exported: raw(exported.min(sold)),
+        }
+    }
+
+    /// The purchases whose price carries what the imports cost over the clearing price. All of
+    /// them once the imports the country needs (what comes in over what goes out) are `full`
+    /// thousandths of what it buys; below that, in proportion; never less than the imports
+    /// themselves, whose cost somebody pays. The makers at home sell the rest of them, so none
+    /// gets more over the clearing price than an import costs over it.
+    fn reach(&self, full: i64) -> i128 {
+        let needed = (self.imported - self.exported).max(0);
+        let whole = (needed * 1000 / i128::from(full.max(1))).min(self.bought);
+        let home = (self.sold - self.exported).max(0);
+        self.imported + (whole - self.imported).clamp(0, home)
+    }
+
+    /// What the buyers pay and what the makers at home get over the clearing price when the
+    /// imports cost `added` over it: the difference is `added`.
+    fn split(&self, added: i128, full: i64) -> (i128, i128) {
+        if self.imported <= 0 {
+            return (added, 0);
+        }
+        let home = added * (self.reach(full) - self.imported) / self.imported;
+        (added + home, home)
+    }
+}
+
+/// `CustomsDef::full_pass` in thousandths.
+fn full_pass(cat: &Catalogue) -> i64 {
+    Fixed::from_f64_lossy(f64::from(cat.trade.customs.full_pass) * 1000.0).to_int_floor()
+}
+
+/// The prices of one good in a market, for a screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quote {
+    pub clearing: Fixed,
+    pub paid: Fixed,
+    pub got: Fixed,
+    /// The duty over the value of the imports at base prices, thousandths, and its money.
+    pub tariff: i64,
+    pub duty: Fixed,
+    /// Of what the country bought, what came from abroad, thousandths.
+    pub imported: i64,
+}
+
+/// The prices of good `g` in market `m` with its tariff moved by `change` (a ratio; zero, the
+/// week's own), on the quantities of the week: the effect at once, before anyone makes or buys
+/// more or less. `None` where the week left no record (the switch off, a good that does not
+/// cross borders, or a market with one price for everything).
+pub fn quote(cat: &Catalogue, m: &Market, g: usize, change: Fixed) -> Option<Quote> {
+    let c = m.arrival.crossed.get(g)?;
+    let good = &cat.goods[g];
+    if good.local || good.split || !good.tradable {
+        return None;
+    }
+    let clearing = m.clearing_price(g);
+    let line = Line::of(m, g, clearing, c.imported, c.exported);
+    let value = c.imported * good.base_price;
+    let duty = (c.duty + value * change).max(Fixed::ZERO);
+    let added = i128::from((duty + c.dearer).raw());
+    let (paid, home) = line.split(added, full_pass(cat));
+    let over = |money: i128, whole: i128| {
+        let w = i64::from(thousandths(money, whole));
+        clearing.mul_ratio(1000 + w, 1000)
+    };
+    Some(Quote {
+        clearing,
+        paid: over(paid, line.bought),
+        got: over(home + i128::from(c.premium.raw()), line.sold),
+        tariff: i64::from(thousandths(i128::from(duty.raw()), i128::from(value.raw()))),
+        duty,
+        imported: i64::from(thousandths(line.imported, line.bought)),
+    })
+}
+
 /// Sets the week's wedges of market `m`, whose `price` is the clearing one, and what its buyers
 /// pay. `real`: the real exchange rate trade follows, 100 at parity, above it a cheap currency.
+///
+/// What an import costs over the clearing price is its duty and what the exchange rate adds to it;
+/// the buyers and the makers at home share it by [`Line::split`].
 ///
 /// A cheap currency makes the buyers of the imported share pay more and the sellers of the
 /// exported share get more, a dear one the other way. The side that gives covers the side that
@@ -271,40 +390,23 @@ fn thousandths(money: i128, whole: Fixed) -> i32 {
 /// Wedges are whole thousandths, rounded to the nearest so that no side gains week after week: the
 /// fund may give or keep up to half a thousandth of what the good's buyers and sellers traded.
 pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], real: Fixed) {
-    struct Line {
-        good: usize,
-        bought: Fixed,
-        sold: Fixed,
-        imported: Fixed,
-        exported: Fixed,
-        duty: Fixed,
-    }
     let mut lines = Vec::with_capacity(crossed.len());
-    let (mut imports, mut exports) = (Fixed::ZERO, Fixed::ZERO);
+    let (mut imports, mut exports) = (0i128, 0i128);
     for c in crossed {
         let g = c.good;
         let good = &cat.goods[g];
         if good.local || good.split {
             continue;
         }
-        let (bought, sold) = home_trade(m, g);
-        let p = m.price[g];
-        let line = Line {
-            good: g,
-            bought: bought * p,
-            sold: sold * p,
-            imported: c.imported[mi].min(bought) * p,
-            exported: c.exported[mi].min(sold) * p,
-            duty: c.duty[mi],
-        };
+        let line = Line::of(m, g, m.price[g], c.imported[mi], c.exported[mi]);
         imports += line.imported;
         exports += line.exported;
-        lines.push(line);
+        lines.push((c, line));
     }
     // Money of each side at the gap to parity, raw units.
     let parity = i128::from(INDEX_BASE.raw());
     let gap = i128::from(real.raw()) - parity;
-    let moved = |v: Fixed| i128::from(v.raw()) * gap / parity;
+    let moved = |v: i128| v * gap / parity;
     let (gives, gets) = if gap > 0 {
         (imports, exports)
     } else {
@@ -313,7 +415,7 @@ pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], rea
     let (gives, gets) = (moved(gives).abs(), moved(gets).abs());
     let room = gives + i128::from(m.pool.raw().max(0));
     // The part of its due the side that gets is paid.
-    let paid = |v: Fixed, side_gets: bool| {
+    let paid = |v: i128, side_gets: bool| {
         let due = moved(v);
         if side_gets && gets > room {
             due * room / gets
@@ -325,18 +427,29 @@ pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], rea
     let mut w = Wedge {
         paid: vec![0; n],
         got: vec![0; n],
+        crossed: vec![Cross::default(); n],
     };
-    for l in &lines {
-        let duty = i128::from(l.duty.raw());
-        w.paid[l.good] = thousandths(duty + paid(l.imported, gap < 0), l.bought);
-        w.got[l.good] = thousandths(paid(l.exported, gap > 0), l.sold);
+    let full = full_pass(cat);
+    for (c, l) in &lines {
+        let duty = i128::from(c.duty[mi].raw());
+        let (dearer, premium) = (paid(l.imported, gap < 0), paid(l.exported, gap > 0));
+        let (buyers, home) = l.split(duty + dearer, full);
+        w.paid[c.good] = thousandths(buyers, l.bought);
+        w.got[c.good] = thousandths(home + premium, l.sold);
+        w.crossed[c.good] = Cross {
+            imported: c.imported[mi],
+            exported: c.exported[mi],
+            duty: c.duty[mi],
+            dearer: Fixed::from_raw(dearer as i64),
+            premium: Fixed::from_raw(premium as i64),
+        };
     }
     if w.paid.iter().chain(&w.got).all(|v| *v == 0) {
         return;
     }
     m.arrival = w;
-    for l in &lines {
-        m.price[l.good] = m.paid_at(l.good, m.price[l.good]);
+    for (c, _) in &lines {
+        m.price[c.good] = m.paid_at(c.good, m.price[c.good]);
     }
 }
 
@@ -493,14 +606,74 @@ mod tests {
     }
 
     #[test]
-    fn the_buyers_pay_the_duty_and_the_sellers_keep_their_price() {
+    fn a_tariff_the_country_needs_the_imports_under_reaches_both_prices() {
         // 1000 bought, 400 of them abroad with a tariff of 25 %: 10,000 of duty on 100,000.
         let mut m = market(600, 1000, 0);
         part(&cat(), &mut m, 0, &crossed(400, 0, 10_000), INDEX_BASE);
-        assert_eq!(m.price[0], Fixed::from_int(110));
+        assert_eq!(m.price[0], Fixed::from_int(125));
         assert_eq!(m.clearing_price(0), Fixed::from_int(100));
-        assert_eq!(m.seller_price(0), Fixed::from_int(100));
+        assert_eq!(m.seller_price(0), Fixed::from_int(125));
         assert_eq!(surplus(&m, 0), Fixed::from_int(10_000));
+        // The same prices for a screen, and those of twice the tariff.
+        let now = quote(&cat(), &m, 0, Fixed::ZERO).unwrap();
+        assert_eq!((now.paid, now.got), (m.price[0], m.seller_price(0)));
+        assert_eq!((now.tariff, now.imported), (250, 400));
+        let twice = quote(&cat(), &m, 0, Fixed::from_ratio(1, 4)).unwrap();
+        assert_eq!(twice.paid, Fixed::from_int(150));
+        assert_eq!(twice.duty, Fixed::from_int(20_000));
+    }
+
+    #[test]
+    fn a_country_that_sells_more_abroad_than_it_buys_protects_nobody() {
+        // 1000 made, 600 bought at home, 100 of them foreign varieties at 25 %.
+        let mut m = market(1000, 600, 0);
+        part(&cat(), &mut m, 0, &crossed(100, 500, 2_500), INDEX_BASE);
+        assert_eq!(m.seller_price(0), Fixed::from_int(100));
+        assert!((m.price[0] - Fixed::from_ratio(10_420, 100)).abs() < Fixed::from_ratio(1, 10));
+    }
+
+    /// T1, T2 and T2b of the design: the account closes for every share, the prices move without
+    /// a step, and the makers at home never get more than an import costs.
+    #[test]
+    fn the_two_prices_climb_without_a_step() {
+        // In raw units: a million bought, an import that costs its price again (`a` = 1).
+        let (b, full) = (1_000_000i128, 200);
+        for s in (0..=100).chain([95, 99]) {
+            let m = b * s / 100;
+            let n = b - m;
+            let mut last: Option<(f64, f64)> = None;
+            for needed in 0..=s.min(40) {
+                let x = m - b * needed / 100;
+                let line = Line {
+                    bought: b,
+                    sold: n + x,
+                    imported: m,
+                    exported: x,
+                };
+                let (buyers, home) = line.split(m, full);
+                assert_eq!(buyers - home, m, "s {s}, needed {needed}");
+                assert!((0..=n).contains(&home), "s {s}, needed {needed}: {home}");
+                let paid = buyers as f64 / b as f64;
+                let got = if n > 0 { home as f64 / n as f64 } else { 0.0 };
+                let share = (s as f64 / 100.0).max((needed as f64 / 20.0).min(1.0));
+                if s > 0 {
+                    assert!(
+                        (paid - share).abs() < 1e-5,
+                        "s {s}, needed {needed}: {paid}"
+                    );
+                }
+                if let Some((p, g)) = last {
+                    let most = (0.05 / (1.0 - s as f64 / 100.0)).min(1.0);
+                    assert!((paid - p).abs() <= 0.05 + 1e-5, "s {s}, needed {needed}");
+                    assert!((got - g).abs() <= most + 1e-3, "s {s}, needed {needed}");
+                }
+                last = Some((paid, got));
+                // A dear currency: the same the other way.
+                let (buyers, home) = line.split(-m, full);
+                assert_eq!(buyers - home, -m);
+                assert!((-n..=0).contains(&home));
+            }
+        }
     }
 
     #[test]
@@ -508,7 +681,8 @@ mod tests {
         let cheap = Fixed::from_int(120);
         let mut buyer = market(600, 1000, 0);
         part(&cat(), &mut buyer, 0, &crossed(400, 0, 0), cheap);
-        assert_eq!(buyer.price[0], Fixed::from_int(108));
+        assert_eq!(buyer.price[0], Fixed::from_int(120));
+        assert_eq!(buyer.seller_price(0), Fixed::from_int(120));
         assert_eq!(surplus(&buyer, 0), Fixed::from_int(8_000));
         // The premium of 400 exported × 20 % is the fund's to pay, spread over 1000 sold.
         let mut seller = market(1000, 600, 50_000);
@@ -546,7 +720,7 @@ mod tests {
         let p = m.plan_prices();
         assert_eq!((p.paid(0), p.got(0)), (m.price[0], m.seller_price(0)));
         m.money.price_level = Fixed::from_int(200);
-        assert_eq!(m.living_level(), Fixed::from_int(220));
+        assert_eq!(m.living_level(), Fixed::from_int(250));
         m.drop_wedge();
         assert_eq!(m.price[0], Fixed::from_int(100));
         assert_eq!(m.living_level(), Fixed::from_int(200));

@@ -194,6 +194,10 @@
             // Each country's 1925 rate of `diplomacy.ron` instead of the step of its trade law,
             // the law moving it from there (CT5).
             rates_1925: true,
+            // With `arrival_price`: once the imports a country needs (over its exports) are this
+            // share of what it buys of a good, the whole tariff is in the good's price and the
+            // makers at home get it too; below, in proportion. A design value, without a source.
+            full_pass: 0.2,
         ),
     ),
 )

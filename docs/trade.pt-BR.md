@@ -773,8 +773,26 @@ carvão não barateia o carvão. Com ela (`econ::arrival`, só com `trade_by_pai
 | pago | famílias, governo, obras e fábricas que compram; é o que a tela mostra |
 | recebido | as fábricas que vendem, na receita e no plano |
 
-O preço pago é o de mercado mais a tarifa devida na semana, dividida por tudo o que o país comprou do bem. Com
-tarifa `t` e parte importada `s`, dá cerca de `s × t` a mais. O nacional e o importado continuam com um preço só.
+**A tarifa protege quem produz no país.** O que o importado custa acima do preço de mercado (`a`: a tarifa e o
+câmbio) entra no preço do bem, e o produtor nacional recebe a parte dele. Só o importado paga tarifa.
+
+| | preço |
+|---|---|
+| quem compra paga | `p × (1 + λ·a)` |
+| o produtor nacional recebe na venda interna | `p × (1 + a·(λ − s) ÷ (1 − s))` |
+
+`p` é o preço de mercado e `s` a parte importada do que o país compra. `λ` é quanto do acréscimo chega ao preço:
+`max(s, min(1, s° ÷ 0,20))`, com `s°` a parte que o país precisa trazer (importação menos exportação).
+
+- **Precisa importar 20 % ou mais:** o acréscimo entra inteiro, e nacional e importado têm um preço só.
+- **Menos de 20 %:** entra aos poucos, sem degrau.
+- **Vende ao exterior mais do que compra:** a tarifa não protege ninguém; o comprador paga só a das variedades de fora.
+
+A conta fecha por bem: o que o comprador paga acima de `p` é a tarifa, que vai ao Tesouro, mais o ganho do
+produtor nacional. O fundo do país não entra nela. A fábrica recebe um preço médio entre o que vende dentro e fora.
+
+O 0,20 (`customs.full_pass`) é valor de desenho, sem fonte. `arrival::quote` dá a uma tela os três preços, a tarifa e
+a arrecadação de um bem, hoje e com outra tarifa: o efeito imediato, antes de alguém produzir ou comprar diferente.
 
 O câmbio só entra com `exchange_moves_trade`. Moeda barata: a parte importada custa mais a quem compra e a parte
 exportada rende mais a quem vende. Moeda cara: o contrário. Um lado cobre o outro, e o que faltar sai do fundo do
@@ -788,7 +806,7 @@ sentida))^σ`; o resto do grupo fica na regra. A tarifa sentida anda um passo po
 
 **O que fica de fora.** O frete; e os bens que fecham preço por estado ou por parte do país (`local`, `split`).
 
-**Save.** `GameWorld::exchange.arrival`: as margens da semana e as tarifas sentidas; vazio com a chave desligada.
+**Save.** `GameWorld::exchange.arrival`: as margens da semana, o que cruzou a fronteira por bem e as tarifas sentidas; vazio com a chave desligada.
 
 ## 19. O primeiro ano (chave `first_year_trade`, desligada)
 

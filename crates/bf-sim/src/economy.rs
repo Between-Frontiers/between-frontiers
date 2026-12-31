@@ -269,6 +269,10 @@ pub struct CustomsDef {
     pub elasticity: f32,
     /// Each country's 1925 rate of `diplomacy.ron`, moved by its trade law from there (CT5).
     pub rates_1925: bool,
+    /// With `arrival_price`: the imports a country needs, over what it buys of a good, from which
+    /// the whole of what they cost over the clearing price is in the price of the good
+    /// (`econ::arrival`).
+    pub full_pass: f32,
 }
 
 impl Default for CustomsDef {
@@ -277,6 +281,7 @@ impl Default for CustomsDef {
             revenue: true,
             elasticity: 1.0,
             rates_1925: true,
+            full_pass: 0.2,
         }
     }
 }
