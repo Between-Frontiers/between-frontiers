@@ -237,8 +237,11 @@ mod tests {
         assert_eq!(back.state_hash(), session.state_hash());
         read_back(&path, &back);
         assert!(!old_copy(&path).exists());
-        let left = std::fs::read_dir(&dir).unwrap().count();
-        assert_eq!(left, 2, "the save and the points' folder");
+        let mut left: Vec<_> = (std::fs::read_dir(&dir).unwrap())
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["points", "world.lss", "world.track"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 
