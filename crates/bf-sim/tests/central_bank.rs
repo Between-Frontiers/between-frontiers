@@ -13,7 +13,7 @@ use bf_sim::econ::bank::Door;
 use bf_sim::econ::gold::Regime;
 use bf_sim::econ::money::CentralBank;
 use bf_sim::game::{GameCommand, Session, Switches};
-use bf_sim::save_format::{decode_world, encode_world};
+use bf_sim::save_format::{decode_world, encode_world, encode_world_postcard};
 use laplace_schelling::Date;
 use old_war::before_126;
 
@@ -62,7 +62,7 @@ fn off_no_bank_has_a_cause() {
     // What is kept only to be shown (110) is not empty: the armies of January.
     w.records = Default::default();
     let saved = encode_world(&w, None).unwrap();
-    let mut old = before_126(&w, saved.clone());
+    let mut old = before_126(&w, encode_world_postcard(&w, None).unwrap());
     old[4..8].copy_from_slice(&101u32.to_le_bytes());
     let back = decode_world(&old).unwrap();
     assert_eq!(encode_world(&back, None).unwrap(), saved);

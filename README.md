@@ -47,3 +47,5 @@ and text are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/
 Exception: the files derived from HYDE are licensed under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial use); the
 list is in [`data/scenario/1925/LAND.md`](data/scenario/1925/LAND.md), "Licença do HYDE".
+
+Third-party notices are in [THIRD_PARTY.md](THIRD_PARTY.md).

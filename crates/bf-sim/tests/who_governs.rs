@@ -12,7 +12,9 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::politics::Politics;
 use bf_sim::polity::{Enactor, LawChangeRecord};
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{
+    WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world, encode_world_postcard,
+};
 use laplace_schelling::Date;
 use old_war::before_126;
 
@@ -319,7 +321,7 @@ fn a_save_keeps_who_governs_and_one_of_115_opens() {
     // their way (three lists), the orders against a crisis and the decrees (four): ten empty
     // lists.
     let of_118 = |w: &GameWorld| {
-        let mut bytes = before_126(w, encode_world(w, None).unwrap());
+        let mut bytes = before_126(w, encode_world_postcard(w, None).unwrap());
         assert_eq!(bytes.split_off(bytes.len() - 10), [0; 10]);
         bytes
     };
