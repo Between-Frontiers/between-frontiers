@@ -12,14 +12,55 @@ env:
   RUSTUP_TOOLCHAIN: '1.100.0'
 
 jobs:
-  colonies:
-    name: the colonies to 1961
+  checks:
+    name: elo 5 R3, tests and hash
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: e43c1a5beb5df75f54fbc9615345d5a087cb463c
+          ref: 7177c8847e641afaacd1eef90e9fc3a67fdc7496
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tests
+          save-if: 'false'
+      - name: Tests, clippy and the rd1 hash
+        shell: bash
+        run: |
+          set -uo pipefail
+          rm -rf out; mkdir out; bad=0
+          step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
+          step fmt cargo fmt --all -- --check
+          step lib cargo test --locked -p bf-sim --lib -- independence switches borders
+          BF_BLESS=1 cargo test --locked -p bf-sim --test wiki_reference --test world_schema --test command_order > out/bless.txt 2>&1 || true
+          git diff > out/bless.patch; git diff --stat
+          step world cargo test --locked --no-fail-fast -p bf-sim --test subjects_break_away --test independence --test borders_ops --test regime_contrast --test plan_reinvests --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs -- --nocapture
+          grep -E '^test |^test result' out/world.txt
+          step clippy cargo clippy --locked -p bf-sim -p bf-client --all-targets -- -D warnings
+          step hash cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4
+          git checkout -q . ; git checkout -q 0c5d3cf67
+          step hash0 cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4
+          grep 'final hash' out/hash.txt out/hash0.txt
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks
+          path: out
+          retention-days: 7
+  colonies:
+    name: the subjects to 1961
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 49c4adbc07a706df51dc42ff5a0ca539b9438906
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
@@ -31,21 +72,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir out
-          cargo test --release --locked -p bf-sim --test colony_probe --no-run 2>&1 | tee built.txt
+          cargo test --release --locked -p bf-sim --test subject_probe --no-run 2>&1 | tee built.txt
           export EXE=$(sed -n 's/.*Executable.*(\(.*\))$/\1/p' built.txt); test -x "$EXE"
-          go() { BF_WITH=$1 BF_PERTURB_PERMILLE=$2 BF_DEBT=$3 $EXE --ignored --nocapture > out/$4.p$2.txt 2> out/$4.p$2.err; }
+          go() { BF_WITH=$1 BF_PERTURB_PERMILLE=$2 BF_SUPPORT=$3 $EXE --ignored --nocapture > out/$4.p$2.txt 2> out/$4.p$2.err; }
           export -f go
-          { echo "go '' 0 0 base"
-            for p in 0 4 -4; do
-              echo "BF_ONE_PEOPLE=1 go '' $p 0 one"
-              echo "BF_ONE_PEOPLE=1 go colony_pace $p 0 onepace"
-            done
-            echo "BF_ONE_PEOPLE=1 go '' 0 2000 onedebt"; } > jobs.txt
+          { for p in 0 4 -4; do
+              echo "go '' $p 0 off"
+              echo "go subjects_break_away $p 0 on"
+              echo "go subjects_break_away $p 1000 forced"
+              echo "go '' $p 1000 forcedoff"
+            done; } > jobs.txt
           tr '\n' '\0' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
           grep -c GONE out/*.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: colonies
+          name: subjects
           path: out
           retention-days: 7
