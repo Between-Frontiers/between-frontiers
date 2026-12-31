@@ -15,34 +15,14 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: trem
-            sha: '75cab73760f777c4e4c838c6b363046ce6445db0'
-            part: bless
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference'
-          - branch: trem
-            sha: '75cab73760f777c4e4c838c6b363046ce6445db0'
-            part: check
-            args: 'check --keep-going -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
-          - branch: trem
-            sha: '75cab73760f777c4e4c838c6b363046ce6445db0'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: trem
-            sha: '75cab73760f777c4e4c838c6b363046ce6445db0'
+          - branch: trem2
+            sha: '3d4b3820f4aa0072f42d642c12439151ebf22cc9'
             part: lib
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib -- --test-threads 2'
-          - branch: trem
-            sha: '75cab73760f777c4e4c838c6b363046ce6445db0'
-            part: sim
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test command_order --test civil_war_any --test civil_war --test state_tension --test legitimacy_at_home --test profiles --test who_governs --test catalogue_order --test independence --test war_colonial --test trade_by_pair --test agenda_tension --test call_up_from_all --test save_threads -- --test-threads 2'
-          - branch: trem
-            sha: '75cab73760f777c4e4c838c6b363046ce6445db0'
-            part: hash
-            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-          - branch: base
-            sha: '18ce58df8cebea860b06863948b42d56ae94b0e5'
-            part: hash
-            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+          - branch: trem2
+            sha: '3d4b3820f4aa0072f42d642c12439151ebf22cc9'
+            part: schema
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference'
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
