@@ -2167,7 +2167,7 @@ impl System<GameWorld> for Week {
             Vec::new()
         };
         let transport =
-            |r: &Region, q: Fixed| plans.get(r.market as usize).map_or(q, |p| q * p.pay());
+            |r: &Region, q: Fixed| plans.get(r.market as usize).map_or(q, |p| p.transport(q));
         if let Some((g, li)) = army {
             for &(r, q) in &world.army_transport.orders {
                 let Some(reg) = econ.regions.get(r as usize) else {

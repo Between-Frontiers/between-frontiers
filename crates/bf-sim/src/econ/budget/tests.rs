@@ -38,10 +38,10 @@ fn cuts_extras_and_starts_then_normal_goods_then_ongoing_works() {
 }
 
 #[test]
-fn pay_and_minima_fall_together_last_and_never_fund_purchases() {
+fn pay_falls_last_and_unpaid_minima_never_fund_purchases() {
     let a = plan(75, 0);
     assert_eq!(a.pay, milli(500));
-    assert_eq!(a.civil_min, milli(7500));
+    assert_eq!(a.civil_min, F::ZERO);
     assert_eq!(a.ongoing + a.starts + a.extra + a.normal, n(0));
     assert_eq!(plan(0, -10).pay, public::PAY_FLOOR);
     assert_eq!(plan(75, 600).pay, milli(500));
@@ -69,7 +69,7 @@ fn war_protects_expansion_and_transport_alongside_replacement() {
     assert_eq!(war.pay, F::ONE);
     let war = b.allocate(n(115), n(0), n(0), 13, n(20));
     assert_eq!(war.pay, n(105) / n(175));
-    assert_eq!(war.expansion, war.pay);
+    assert_eq!(war.expansion, F::ZERO);
 }
 
 fn work(region: u32, left: i64) -> Project {
@@ -369,7 +369,8 @@ fn started_conversions_are_works_in_peace_and_protected_in_war() {
     assert_eq!((a.retool, a.normal, a.extra), (milli(500), n(0), n(0)));
     b.war = true;
     let a = b.allocate(n(150), n(0), n(0), 13, n(0));
-    assert_eq!(a.retool, a.pay);
+    assert_eq!(a.pay, F::ONE);
+    assert_eq!(a.retool, milli(750));
     assert_eq!(a.ongoing + a.starts, F::ZERO);
 }
 
@@ -402,4 +403,100 @@ fn conversion_credit_tracks_both_demand_and_payment_even_in_a_five_week_month() 
     plan.record_conversion(&[], &market);
     assert_eq!(plan.account.retool_weeks, n(7));
     assert_eq!(plan.account.retool_paid, milli(2750));
+}
+
+#[test]
+fn wartime_orders_cannot_spend_more_than_credit_when_wages_are_covered() {
+    let b = Bills {
+        military: n(500),
+        war: true,
+        ..bills()
+    };
+    // Revenue and credit leave 100 after debt and the mandatory 110.
+    for cash in [0, 1600, 1601] {
+        let a = b.allocate(n(200), n(20), n(cash), 13, n(20));
+        assert_eq!(a.pay, F::ONE);
+        assert_eq!(a.ongoing + a.normal + a.extra + a.starts, n(0));
+        assert_eq!(a.expansion, a.commitment);
+        let spent =
+            b.debt + (b.payroll + b.services) * a.pay + a.civil_min + b.military * a.commitment;
+        if cash > 1600 {
+            assert_eq!(spent, n(635));
+        } else {
+            assert!(spent <= n(220), "spent {spent:?} with only 220 available");
+            assert!(spent > n(219));
+        }
+    }
+}
+
+#[test]
+fn wartime_transport_conversion_and_expansion_share_the_last_credit() {
+    let b = Bills {
+        military: n(500),
+        transport: n(30),
+        retool: n(25),
+        expansion: n(30),
+        war: true,
+        ..bills()
+    };
+    let a = b.allocate(n(200), n(20), n(0), 13, n(0));
+    assert_eq!(a.pay, F::ONE);
+    assert_eq!(a.retool, a.expansion);
+    // Rounding 100/600 to the nearest thousandth would overdraw the treasury.
+    let spent = a.civil_min
+        + (b.military + b.transport) * a.commitment
+        + b.expansion * a.expansion
+        + b.retool * a.retool;
+    assert!(spent <= n(100), "committed {spent:?} with only 100 left");
+    assert!(spent > n(99));
+}
+
+#[test]
+fn repair_depot_and_formation_orders_keep_their_funded_quantities_after_clearing() {
+    for war in [false, true] {
+        let mut c = crate::war::CountryWar {
+            orders: vec![(0, n(140))],
+            maintenance: (vec![(0, n(100))], vec![(0, n(50))]),
+            repair: vec![(0, n(60))],
+            upgrade: vec![(0, n(10))],
+            queue: vec![crate::war::ForceOrder {
+                id: 0,
+                unit: "test".into(),
+                generation: None,
+                colonial: false,
+                ordered: n(1),
+                delivered: n(0),
+                built: vec![],
+                buying: vec![(0, n(20))],
+                stalled: 0,
+                replaces: false,
+            }],
+            ..Default::default()
+        };
+        let mut p = Plan {
+            bills: Bills {
+                war,
+                payroll: n(100),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        p.forces_of(&c, &[F::ONE]);
+        let a = p.bills.allocate(
+            if war { n(170) } else { n(150) },
+            F::ZERO,
+            F::ZERO,
+            13,
+            F::ZERO,
+        );
+        assert_eq!(a.pay, F::ONE);
+        assert_eq!(a.commitment, milli(500));
+        p.fund_forces(&a);
+        assert_eq!(p.transport(n(40)), n(20));
+        p.close_forces(&mut c);
+        assert_eq!(c.orders[0].1, if war { n(70) } else { n(50) });
+        assert_eq!(c.repair[0].1, if war { n(30) } else { n(25) });
+        assert_eq!(c.upgrade[0].1, if war { n(5) } else { n(0) });
+        assert_eq!(c.queue[0].buying[0].1, if war { n(10) } else { n(0) });
+    }
 }

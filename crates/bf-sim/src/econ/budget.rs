@@ -120,6 +120,7 @@ struct Bills {
 #[derive(Default)]
 struct Allocation {
     pay: Fixed,
+    commitment: Fixed,
     room: Fixed,
     civil_min: Fixed,
     ongoing: Fixed,
@@ -153,11 +154,24 @@ impl Bills {
         let room = funds - protected;
         // Even an overdrawn treasury pays the full wage when taxes cover its
         // debt and mandatory bills. The remaining commitments still block new orders.
-        let pay = if room < Fixed::ZERO
-            && revenue < self.debt + mandatory
-            && cash <= revenue * public::PAY_RESERVE_WEEKS
-        {
+        let short = room < Fixed::ZERO && cash <= revenue * public::PAY_RESERVE_WEEKS;
+        let pay = if short && revenue < self.debt + mandatory {
             fill(revenue - self.debt, protected).max(public::PAY_FLOOR)
+        } else {
+            Fixed::ONE
+        };
+        // Reserve the full mandatory bill before funding civilian minima and
+        // military orders. A wage cut never creates room for more purchases.
+        let commitment = if short {
+            let available = (funds - mandatory).max(Fixed::ZERO);
+            let due = minimum + committed;
+            let share = fill(available, due);
+            // Fixed rounds to nearest. Never round a ration above its credit.
+            if share * due > available {
+                share - Fixed::EPSILON
+            } else {
+                share
+            }
         } else {
             Fixed::ONE
         };
@@ -189,18 +203,19 @@ impl Bills {
         Allocation {
             pay,
             room,
-            civil_min: minimum * pay,
+            commitment,
+            civil_min: minimum * commitment,
             ongoing,
             normal,
             extra,
             starts: left - extra + surplus,
             retool: if self.war {
-                pay
+                commitment
             } else {
                 fill(conversion, self.retool)
             },
             expansion: if self.war {
-                pay
+                commitment
             } else {
                 fill(extra, self.expansion)
             },
@@ -427,6 +442,7 @@ pub(super) struct Plan {
     civil: Fixed,
     extras: Fixed,
     credit: Fixed,
+    commitment: Fixed,
     expansion: Fixed,
     retool: Fixed,
     forces: Vec<(u16, Fixed)>,
@@ -447,6 +463,19 @@ impl Plan {
             self.forces.push((g, existing));
             self.additions.push(added);
         }
+    }
+
+    fn fund_forces(&mut self, grant: &Allocation) {
+        self.commitment = grant.commitment;
+        self.expansion = grant.expansion;
+        self.retool = grant.retool;
+        for ((_, q), &extra) in self.forces.iter_mut().zip(&self.additions) {
+            *q = *q * grant.commitment + extra * grant.expansion;
+        }
+    }
+
+    pub(super) fn transport(&self, q: Fixed) -> Fixed {
+        q * self.commitment
     }
 
     pub(super) fn pay(&self) -> Fixed {
@@ -528,26 +557,27 @@ impl Plan {
             self.account.retool_paid += self.retool * fill(paid, cost);
         }
     }
+    // Forces read these quantities next week, before applying physical shortages.
+    fn close_forces(self, c: &mut crate::war::CountryWar) {
+        c.orders = self.forces;
+        let (_, repair) = std::mem::take(&mut c.maintenance);
+        for (g, q) in &mut c.repair {
+            let kept = crate::war::system::held(&repair, *g).min(*q);
+            *q = kept * self.commitment + (*q - kept) * self.expansion;
+        }
+        for (_, q) in c
+            .upgrade
+            .iter_mut()
+            .chain(c.queue.iter_mut().flat_map(|o| &mut o.buying))
+        {
+            *q *= self.expansion;
+        }
+    }
+
     pub(super) fn close(self, world: &mut GameWorld, mi: usize) {
         let mut account = self.account;
         account.observe(world.econ.markets[mi].budget.revenue);
         world.budget_classes.countries[mi] = account;
-        // Forces read these quantities next week, before applying physical shortages.
-        if let Some(c) = world.war.countries.get_mut(mi) {
-            c.orders = self.forces;
-            let (_, repair) = std::mem::take(&mut c.maintenance);
-            for (g, q) in &mut c.repair {
-                let kept = crate::war::system::held(&repair, *g).min(*q);
-                *q = kept * account.pay + (*q - kept) * self.expansion;
-            }
-            for (_, q) in c
-                .upgrade
-                .iter_mut()
-                .chain(c.queue.iter_mut().flat_map(|o| &mut o.buying))
-            {
-                *q *= self.expansion;
-            }
-        }
         if let Some(p) = world
             .war
             .nuclear
@@ -556,6 +586,9 @@ impl Plan {
             .find(|p| usize::from(p.country) == mi)
         {
             p.fund(self.expansion);
+        }
+        if let Some(c) = world.war.countries.get_mut(mi) {
+            self.close_forces(c);
         }
     }
 }
@@ -706,12 +739,7 @@ pub(super) fn plans<'a>(
         a.relocation_left = a.relocation.min(grant.ongoing);
         a.relocation = Fixed::ZERO;
         a.starts = grant.starts;
-        p.expansion = grant.expansion;
-        p.retool = grant.retool;
         a.extras = grant.extra;
-        for ((_, q), &extra) in p.forces.iter_mut().zip(&p.additions) {
-            *q = *q * grant.pay + extra * grant.expansion;
-        }
         let expansion = if p.bills.war {
             Fixed::ZERO
         } else {
@@ -744,6 +772,7 @@ pub(super) fn plans<'a>(
         a.unused_starts = (grant.starts - new_works).max(Fixed::ZERO);
         a.discretionary = discretionary + expansion + campaign * a.reach + new_works;
         p.extras = (discretionary - grant.normal).max(Fixed::ZERO);
+        p.fund_forces(&grant);
     }
     plans
 }
