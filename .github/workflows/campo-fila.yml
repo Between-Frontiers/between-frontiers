@@ -15,18 +15,23 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: sale3
-            sha: 'e0cb9e7fb4be787235a50e2ab0231bb2b10ebcae'
+          - branch: supply2
+            sha: '7fa8bff64cd665acf25f3d2b9a1787458f3cd1cd'
             part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test state_levels_obey --test state_sales --test treasury_builds_own --test state_industry --test command_order --test wiki_reference --test profiles --test last_plant --test world_schema --test call_up_from_all --test central_bank --test economic_crisis --test farm_pay --test farms_and_trades --test fertility_custom --test folder_research --test folder_trade --test folder_treasury --test generation_choice --test government_programmes --test law_by_years --test life_start --test lost_living --test power_lines --test remainders --test seller_gets_paid --test share_market --test tractor_pace --test who_governs'
-          - branch: sale3
-            sha: 'e0cb9e7fb4be787235a50e2ab0231bb2b10ebcae'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test supply_contracts --test supply_deal --test wiki_reference --test profiles --test world_schema --test command_order --test treaty_terms --test treaties_table --test treaties_breach --test treaties_monthly --test embargo'
+          - branch: supply2
+            sha: '7fa8bff64cd665acf25f3d2b9a1787458f3cd1cd'
             part: clippy
             args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: sale3
-            sha: 'e0cb9e7fb4be787235a50e2ab0231bb2b10ebcae'
+          - branch: supply2
+            sha: '7fa8bff64cd665acf25f3d2b9a1787458f3cd1cd'
             part: client
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --lib --test player_commands --test i18n_keys --test state_sale_layout --test state_panel_layout --test drawing_ratchet --test style_tokens --test governing_layout --test refused_order_notice'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --lib --test i18n_keys --test player_commands --test drawing_ratchet --test style_tokens'
+          - branch: supply2
+            sha: '7fa8bff64cd665acf25f3d2b9a1787458f3cd1cd'
+            part: rd1-10
+            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
 
     env:
       CARGO_INCREMENTAL: '0'
