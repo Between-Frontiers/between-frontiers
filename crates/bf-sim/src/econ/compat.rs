@@ -161,6 +161,7 @@ impl From<BudgetBeforeResearch> for Budget {
             indirect_rate: b.indirect_rate,
             revenue_indirect: b.revenue_indirect,
             revenue_firms: b.revenue_firms,
+            state_sales: Fixed::ZERO,
         }
     }
 }
@@ -270,7 +271,6 @@ impl MarketBeforeResearch {
                 indirect_rate: b.indirect_rate,
                 revenue_indirect: b.revenue_indirect,
                 revenue_firms: b.revenue_firms,
-                state_sales: Fixed::ZERO,
             },
             laws: LawsBeforeResearch {
                 migration: m.laws.migration,

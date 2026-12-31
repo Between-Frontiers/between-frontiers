@@ -274,7 +274,7 @@ fn the_groups_weigh_the_sale_as_they_weigh_the_law() {
     if w.politics.clout.len() <= c {
         w.politics.clout.resize(c + 1, Vec::new());
     }
-    let mut mind = |w: &mut GameWorld, key: &str| {
+    let mind = |w: &mut GameWorld, key: &str| {
         w.politics.clout[c] = vec![0; n];
         w.politics.clout[c][group(key)] = 1000;
         reaction(&politics, w, c, 1925)
