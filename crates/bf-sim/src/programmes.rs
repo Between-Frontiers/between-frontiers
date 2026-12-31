@@ -274,7 +274,8 @@ impl ProgrammesSetup {
     }
 
     /// The laws the programme of `country` enacts now and the programme's index: one at most, or
-    /// with [`Self::at_once`] all that are open to a regime fresh from the street.
+    /// with [`Self::at_once`] all that are open to a regime fresh from the street, the first of
+    /// each group.
     /// `legitimacy` is the one just measured.
     ///
     /// Laws in force, laws that would undo more than they do, laws of a group changed less than
@@ -307,12 +308,14 @@ impl ProgrammesSetup {
             return Vec::new();
         }
         let laws = world.politics.laws_in_force(country);
+        let mut groups = std::collections::BTreeSet::new();
         let open = d.steps.iter().filter(|s| {
             (laws.get(s.group).copied().flatten()).is_some_and(|l| s.from.contains(&l))
                 && politics.law_open(&world.research, country, usize::from(s.law))
                 && self
                     .last_change(world, country, s.group)
                     .is_none_or(|c| date.year - c.year >= COOLDOWN_YEARS)
+                && groups.insert(s.group)
         });
         open.take(if fresh { usize::MAX } else { 1 })
             .take_while(|s| !s.waits || self.consolidated(world, country, date, legitimacy))

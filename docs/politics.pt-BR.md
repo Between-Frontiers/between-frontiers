@@ -465,7 +465,7 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
   seguintes da lista esperam também.
 - **Regime trazido pela rua (chave `street_regime_at_once`, desligada).** Quando um movimento derruba
   a forma de governo, o regime novo aprova de uma vez, no janeiro seguinte, todas as leis do programa
-  dele que já pode aprovar. As que esperam a consolidação continuam esperando, e o que sobra segue no
+  dele que já pode aprovar, uma por assunto. As que esperam a consolidação continuam esperando, e o que sobra segue no
   ritmo da tabela. Regime que veio de guerra, dos grupos ou de decisão do jogador não corre. Sem a
   chave, a Alemanha que muda de regime em 1933 só acaba com as eleições em 1937, e a agenda contra
   Versalhes, que pede essa lei, espera junto.
@@ -647,6 +647,12 @@ Todo número é valor de desenho.
   com a promessa aberta, conta como promessa quebrada.
 - **Promessa quebrada:** 5 pontos de legitimidade, que voltam aos poucos em cinco anos; nesse tempo o
   grupo fica fora do governo e não negocia. Governo novo não responde pela palavra do anterior.
+- **Com o regime trazido pela rua (`street_regime_at_once`):** as duas regras não se cruzam. O programa de
+  governo é só do país sem jogador, e a casa é só do país de quem joga. O regime novo de um país sem
+  jogador aprova o programa sem votação, seja ditadura ou abertura democrática. O país de quem joga não
+  recebe programa: cada lei é do jogador, e a casa vota enquanto a lei de voto em vigor der voto a alguém,
+  mesmo que a rua tenha trazido uma ditadura. O governo novo começa sem parceiros e sem as promessas do
+  anterior.
 - **O que fica de fora:** igreja, militares e funcionalismo não têm obra a pedir; os países sem jogador
   seguem a regra de apoio; não há saída do parceiro por vontade própria, obstrução nem voto de confiança;
   onde ninguém vota, vale o prazo das leis sem mudança.

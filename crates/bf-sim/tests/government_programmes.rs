@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::polity::{Enactor, LawChangeRecord};
+use bf_sim::programmes::StepDef;
 use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::Date;
 
@@ -232,6 +233,55 @@ fn a_regime_from_the_street_enacts_its_programme_at_once() {
     assert_eq!(laws(data(), street, 1933), all[..1]);
     assert_eq!(laws(&on, Enactor::Groups, 1933), all[..1]);
     assert_eq!(laws(&on, street, 1934).len(), 1);
+}
+
+/// Two laws of one group on a list, both open: the hurry takes the first and leaves the other.
+#[test]
+fn at_once_takes_one_law_of_each_group() {
+    let mut d = load(",street_regime_at_once");
+    let laws = |d: &GameData| {
+        let w = single_party_germany(Enactor::Movement(0));
+        let w = january_of(d, &w, 1933, None, None);
+        (enacted(&w, "GER").into_iter())
+            .map(|(_, l)| l)
+            .collect::<Vec<_>>()
+    };
+    let before = laws(&d);
+    let second = "prior_censorship";
+    assert!(before.iter().any(|l| l == second), "{before:?}");
+    let first = StepDef {
+        law: "press_licensing".into(),
+        from: vec!["free_press".into()],
+    };
+    for x in &mut d.programmes.as_mut().unwrap().programmes {
+        if let Some(i) = x.laws.iter().position(|s| s.law == second) {
+            x.laws.insert(i, first.clone());
+        }
+    }
+    let after = laws(&d);
+    let expected: Vec<String> = (before.into_iter())
+        .map(|l| if l == second { first.law.clone() } else { l })
+        .collect();
+    assert_eq!(after, expected);
+}
+
+/// `laws_need_votes` with `street_regime_at_once`: a programme is a government's without a player,
+/// and a house the player's, so no vote stops the programme. The player's country gets no
+/// programme, and its house goes on while the new regime keeps the vote.
+#[test]
+fn no_house_votes_the_programme_of_a_regime_from_the_street() {
+    let before = ",street_regime_at_once,banking_law,who_governs,law_takes_time";
+    let (off, on) = (load(before), load(&format!("{before},laws_need_votes")));
+    let street = single_party_germany(Enactor::Movement(0));
+    let ger = index(&street, "GER");
+    let run = |d: &GameData, player| january_of(d, &street, 1933, None, player);
+    let (a, b) = (run(&off, None), run(&on, None));
+    assert!(enacted(&b, "GER").len() > 1);
+    assert_eq!(enacted(&a, "GER"), enacted(&b, "GER"));
+    assert!(b.house.is_empty());
+    let played = run(&on, Some("GER"));
+    assert!(enacted(&played, "GER").is_empty());
+    assert!(played.house.of(ger).is_some());
 }
 
 /// Nobody enacts two laws of a programme in a year, and every one replaces a law of its `from`.
