@@ -25,6 +25,7 @@ pub mod budget;
 pub mod calc;
 pub mod casus_belli;
 pub mod catalogue;
+pub mod ceded;
 pub mod civil;
 pub mod colonial;
 pub mod composition;

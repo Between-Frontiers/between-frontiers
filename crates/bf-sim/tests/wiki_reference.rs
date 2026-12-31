@@ -53,6 +53,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Uma aliança, uma garantia ou uma não agressão só sai entre quem pode cumpri-la. Na aliança e na garantia, uma força que conte precisa chegar a quem é defendido, por terra ou com a marinha; o inimigo comum também precisa chegar; e quem promete precisa ter interesse ali: vizinho, mesma região, comércio, acordo em vigor ou ser grande potência. A não agressão só sai entre dois países que podem se atacar. País neutro por tradição não dá nem recebe aliança ou garantia, enquanto não estiver em guerra. Precisa de `ai_alliance`. Desligada, basta o inimigo comum, a qualquer distância.",
     ),
     (
+        "land_price_in_war",
+        "Na paz, o governo que quer sair da guerra e ainda está de pé entrega o que o inimigo ocupa ou reivindica. Qualquer outro estado tem um preço, que cai com o apoio à guerra e com a parte da população ocupada, e nunca chega a zero; colônia custa menos. O que a paz não paga, ele tira do acordo e contrapropõe. Na primeira semana de guerra ninguém quer sair. Precisa de `war_will` e `land_price`. Desligada, quem quer sair entrega qualquer terra, menos o último estado.",
+    ),
+    (
         "war_will",
         "Em guerra, a IA que não quer sair dela não paga nem cede para que acabe. A que foi atacada e não ocupa terra aceita a paz sem perda; a que atacou, ou ocupa terra do inimigo, só assina se ganhar algo ou receber a exigência da guerra. Depois de 52 semanas sem terra tomada, ela também aceita a paz sem perda. Quem quer sair (governo caído, apoio à guerra esgotado ou forças muito menores) responde como antes. Governo que não caiu não oferece o país inteiro. Precisa de `negotiation` e `coalition_peace`. Desligada, o fim da guerra vale o mesmo para toda IA.",
     ),

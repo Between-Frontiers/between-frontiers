@@ -337,6 +337,7 @@ mod tests {
             war: None,
             standing: None,
             will: None,
+            kept: None,
         }
     }
 

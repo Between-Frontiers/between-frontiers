@@ -1985,6 +1985,7 @@ impl GameData {
                         }
                         // `Switches::war_will`: off, every government answers alike.
                         c.support.will = c.support.will.filter(|_| switches.war_will);
+                        c.support.land = c.support.land.filter(|_| switches.land_price_in_war);
                         // 2a (`Switches::peace_ask_wait`): the first proposal of peace waits.
                         c.support.first_ask_wait = switches.peace_ask_wait;
                         c.support.request_stays = switches.peace_request_stays;
@@ -2298,6 +2299,8 @@ impl GameData {
                                             0
                                         },
                                         military: Arc::new(w.military.clone()),
+                                        land: s.land.filter(|_| switches.land_price_in_war),
+                                        start: [s.attacked, s.attacker_cause, s.attacker_no_cause],
                                     })
                                 });
                             c.debt_flow =

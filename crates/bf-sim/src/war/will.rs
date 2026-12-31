@@ -38,6 +38,11 @@ pub struct WarWill {
     /// And below this share of the enemy's combat power, per mille; 0 off.
     pub peace_ratio: u32,
     pub military: Arc<Military>,
+    /// `Switches::land_price_in_war`: what the land asked of who wants out costs, and the first
+    /// week of a war read as the others. `None` off.
+    pub land: Option<super::ceded::LandRule>,
+    /// The support a war starts with: declared on, declaring with a cause, and without one.
+    pub start: [i32; 3],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,11 +100,33 @@ pub fn reading(
     if world.war.colonial.iter().any(|k| k.war == war.id) {
         return None;
     }
-    let s = world.war.fighting.support_of(me)?;
-    let wants_out = s.fallen.is_some()
-        || s.value < will.peace
-        || (will.peace_ratio > 0 && power_ratio(&will.military, world, war, me) < will.peace_ratio);
     let declared = war.side_a.contains(&me);
+    let (support, wants_out) = match world.war.fighting.support_of(me) {
+        Some(s) => {
+            let weak = || {
+                will.peace_ratio > 0
+                    && power_ratio(&will.military, world, war, me) < will.peace_ratio
+            };
+            let out = s.fallen.is_some() || s.value < will.peace || weak();
+            (s.value, out)
+        }
+        // The support is first counted at the end of the war's first week: until then nobody
+        // wants out of it.
+        None if will.land.is_some() => {
+            let cause = || {
+                let mut enemies = p.side_a.iter().chain(&p.side_b);
+                enemies.any(|e| e != party && world.treaties.cause(party, e).is_positive())
+            };
+            let [attacked, with_cause, without] = will.start;
+            let start = match declared {
+                false => attacked,
+                true if cause() => with_cause,
+                true => without,
+            };
+            (start, false)
+        }
+        None => return None,
+    };
     let occupies = holds_land(world, mine, theirs);
     let stance = if wants_out {
         Stance::WantsOut
@@ -115,7 +142,7 @@ pub fn reading(
         stance,
         declared,
         occupies,
-        support: s.value,
+        support,
         peace: will.peace,
     })
 }

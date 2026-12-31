@@ -70,6 +70,11 @@
         // land, accepts a peace at no loss once 52 weeks pass without either side taking land
         // with 10 per mille of its owner's people. DESIGN VALUES, both.
         will: Some((still_weeks: 52, still_share: 10)),
+        // What a state neither occupied nor claimed costs in a peace asked of a government that
+        // wants out and has not fallen (switch land_price_in_war, off), thousandths of a year of
+        // its value added: `full` at full support with nothing occupied, `floor` with no support
+        // left; a colony costs `colony` per mille of it. DESIGN VALUES, all three.
+        land: Some((floor: 100, full: 1000, colony: 250)),
         // From the collapse to the fall: Ludendorff asked for an armistice at the end of
         // September 1918, the Kaiser abdicated on 9 November.
         revolution_weeks: 6,
