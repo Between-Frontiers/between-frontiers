@@ -1321,7 +1321,9 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     let state_take = owners_industry * laws.state_ownership;
     // DIAG: what the treasury keeps of a planned economy's profit, per mille.
     static KEEP: std::sync::LazyLock<Option<i64>> = std::sync::LazyLock::new(|| {
-        std::env::var("BF_DIAG_KEEP").ok().and_then(|v| v.parse().ok())
+        std::env::var("BF_DIAG_KEEP")
+            .ok()
+            .and_then(|v| v.parse().ok())
     });
     let to_treasury = match *KEEP {
         Some(k) if laws.state_ownership >= crate::foreign_stakes::PLANNED_OWNERSHIP => {
@@ -2705,7 +2707,8 @@ impl System<GameWorld> for Week {
             (had, sales)
         });
         if let Some(pools) = settled {
-            for (m, p) in markets.iter_mut().zip(pools) {
+            for (mi, (m, p)) in markets.iter_mut().zip(pools).enumerate() {
+                fund_note(mi, 0, p);
                 m.pool += p;
             }
         }
@@ -2757,6 +2760,7 @@ impl System<GameWorld> for Week {
             );
         }
         for (mi, m) in markets.iter_mut().enumerate() {
+            fund_note(mi, 0, transfers[mi]);
             m.pool += transfers[mi];
             // The state pays for the goods it got and for what its schools and hospitals made.
             let goods: Fixed = changes.state_orders[mi]
@@ -2783,6 +2787,7 @@ impl System<GameWorld> for Week {
             // The transport the army got (FN1b) is a purchase of the state's.
             let goods = goods + changes.army_cost.get(mi).copied().unwrap_or(Fixed::ZERO);
             m.treasury -= goods + services;
+            fund_note(mi, 1, -fees);
             m.pool -= fees;
             m.budget.goods = goods;
             m.budget.services = services;
@@ -2826,6 +2831,7 @@ impl System<GameWorld> for Week {
                 if let Some((_, sales)) = &mut book {
                     sales[mi][cg].paid += by_fund + by_state;
                 }
+                fund_note(mi, 2, -(d.private_cost + by_fund));
                 m.pool -= d.private_cost + by_fund;
                 m.treasury -= d.public_cost + by_state;
                 m.budget.works = d.public_cost + by_state;
@@ -2839,6 +2845,7 @@ impl System<GameWorld> for Week {
                     if let Some(d) = delivered.get_mut(mi) {
                         d[gi] = (bought / left).min(Fixed::ONE);
                     }
+                    fund_note(mi, 3, -(bought * m.price[gi]));
                     m.pool -= bought * m.price[gi];
                     if let Some((_, sales)) = &mut book {
                         sales[mi][gi].paid += bought * m.price[gi];
@@ -2846,6 +2853,11 @@ impl System<GameWorld> for Week {
                 }
             }
             for &(gi, q) in &changes.upkeep[mi] {
+                fund_note(
+                    mi,
+                    4,
+                    -(q * m.buy_ratio[gi as usize] * m.price[gi as usize]),
+                );
                 m.pool -= q * m.buy_ratio[gi as usize] * m.price[gi as usize];
             }
         }
@@ -2892,6 +2904,7 @@ impl System<GameWorld> for Week {
             if let Some(u) = &mut m.uncollected {
                 *u += s.uncollected;
             }
+            fund_note(usize::from(r.market), 5, s.pool);
             m.pool += s.pool;
             m.gdp_running += s.gdp;
             if let Some((had, sales)) = &mut book {
@@ -3931,3 +3944,26 @@ mod swap_tests {
 /// DIAG: the state's take of the profits by market, since the start.
 pub static TAKEN: [std::sync::atomic::AtomicI64; 400] =
     [const { std::sync::atomic::AtomicI64::new(0) }; 400];
+
+/// DIAG: what moved the investment fund, by market and kind, since the start.
+pub const FUND_KINDS: [&str; 12] = [
+    "trade",
+    "fees",
+    "works",
+    "goods",
+    "upkeep",
+    "settle",
+    "capital",
+    "interest_in",
+    "loans_in",
+    "none",
+    "none2",
+    "private_debt",
+];
+pub static FUND: [[std::sync::atomic::AtomicI64; 12]; 400] =
+    [const { [const { std::sync::atomic::AtomicI64::new(0) }; 12] }; 400];
+pub fn fund_note(mi: usize, kind: usize, v: Fixed) {
+    if let Some(m) = FUND.get(mi) {
+        m[kind].fetch_add(v.raw(), std::sync::atomic::Ordering::Relaxed);
+    }
+}
