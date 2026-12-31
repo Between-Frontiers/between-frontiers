@@ -112,13 +112,16 @@ fn why_a_peace_is_refused() {
     let support = &mut w.war.fighting.support;
     support.iter_mut().find(|s| s.country == foe).unwrap().value = 250;
     let both = ClauseKind::CedeStates {
-        states: vec!["ARG-PATAGONIA".into(), "ARG-LITORAL".into()],
+        states: vec!["ARG-BUENOS-AIRES".into(), "ARG-LITORAL".into()],
     };
     let payment = ClauseKind::Payment {
         amount: Fixed::from_int(100_000),
     };
     let land = ClauseKind::CedeStates {
         states: vec!["ARG-PATAGONIA".into()],
+    };
+    let rich = ClauseKind::CedeStates {
+        states: vec!["ARG-BUENOS-AIRES".into()],
     };
     let cases = [
         (
@@ -133,7 +136,7 @@ fn why_a_peace_is_refused() {
             "02-attacked-land",
             &invaded,
             "ARG",
-            Some(land.clone()),
+            Some(land),
             Stance::Holds,
             ["não cede", "refuses to give"],
         ),
@@ -141,7 +144,7 @@ fn why_a_peace_is_refused() {
             "04-worn-one",
             &worn,
             "ARG",
-            Some(land),
+            Some(rich),
             Stance::WantsOut,
             ["Não está ocupado", "neither occupied"],
         ),
@@ -187,6 +190,10 @@ fn why_a_peace_is_refused() {
             if let Some(kind) = asked {
                 let t = &mut game(&mut h).journal_window_mut().table;
                 let clauses = &mut t.draft.as_mut().unwrap().1.clauses;
+                // The land alone: with anything else in it the peace goes on without the land.
+                if case.ends_with("one") {
+                    clauses.clear();
+                }
                 clauses.push(clause(kind.clone(), Side::Junior, Side::Senior));
             }
             h.run_steps(2);
