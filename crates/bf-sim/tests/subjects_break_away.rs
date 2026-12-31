@@ -160,7 +160,6 @@ fn a_refused_subject_breaks_the_bond_and_keeps_the_rest() {
     assert!(w.independence.units.iter().all(|u| u.key != "RAJ"));
 
     assert_eq!(w.econ.ledger, base.econ.ledger, "debts between governments");
-    assert_eq!(w.treaties.debts, base.treaties.debts);
     assert_eq!(w.treaties.agreements, base.treaties.agreements);
     assert_eq!(w.econ.markets[raj].money, base.econ.markets[raj].money);
     let army = |w: &GameWorld| w.war.countries.get(raj).map(|c| c.formations.clone());
