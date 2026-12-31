@@ -1,0 +1,64 @@
+name: Budget classes century
+on:
+  push:
+    branches: [diag/budget-cem]
+permissions:
+  contents: read
+env:
+  REV: 1817b52e343dc530aa08e6546a1f8c3ce3d62cac
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: 'false'
+jobs:
+  rd1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      # The tested tree is this commit's parent; only this workflow is added to it.
+      - run: |
+          test "$(git rev-parse HEAD^)" = "$REV"
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/budget-cem.yml
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release --locked -p bf-bench
+      - run: |
+          for y in 10 101; do ./target/release/bf-bench --game --profile rd1 --years $y --out rd1-$y.json > log-$y & done; wait
+          tail -n 25 log-10 log-101
+          grep -oE '"final_hash": *"[0-9a-f]+' rd1-10.json rd1-101.json
+          grep -q 7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68 rd1-10.json
+          grep -q '"final_hash": *"5e00c221fd5afa18f3af4eff933d4a6651fe772a7fc1289ffee852eda099de5d' rd1-101.json
+  play:
+    needs: rd1
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        push: ['0', '4', '-4']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release --locked -p bf-bench
+      - name: The pair, without and with the switch
+        env:
+          BF_PERTURB_PERMILLE: ${{ matrix.push }}
+        run: |
+          mkdir out
+          run() { n=$1; shift; ./target/release/bf-bench --game --profile play --years 101 "$@" --out out/$n.json --history-out out/$n-history.json --events-out out/$n-events.json > out/$n.txt 2>&1; }
+          run off & a=$!
+          run on --rule budget_classes & b=$!
+          bad=0; wait $a || bad=1; wait $b || bad=1
+          tail -n 15 out/off.txt out/on.txt
+          grep -oE '"final_hash": *"[0-9a-f]+' out/off.json out/on.json
+          zstd -q --rm out/*-history.json out/*-events.json
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: play-${{ matrix.push }}
+          path: out
+          retention-days: 30
