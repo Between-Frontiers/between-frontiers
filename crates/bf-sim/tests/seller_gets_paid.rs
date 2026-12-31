@@ -10,7 +10,9 @@ use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
 use bf_sim::game::{Session, Switches};
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{
+    WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world, encode_world_postcard,
+};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
 use old_war::before_126;
@@ -136,7 +138,7 @@ fn no_building_buys_the_good_it_sells_apart() {
 #[test]
 fn a_save_of_111_opens() {
     let w = data().new_world();
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     for _ in 0..2 {

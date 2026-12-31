@@ -99,7 +99,9 @@ fn default_true() -> bool {
     true
 }
 
+/// Saved under a name of its own: the stage of a technology is a `Stage` too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename = "CrisisStage")]
 pub enum Stage {
     /// The deadline runs.
     Waiting,

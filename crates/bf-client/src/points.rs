@@ -192,10 +192,7 @@ fn write_meta(save: &Save, point: &Point) -> std::io::Result<()> {
     std::fs::create_dir_all(dir(save))?;
     let text = ron::ser::to_string_pretty(point, ron::ser::PrettyConfig::default())
         .map_err(std::io::Error::other)?;
-    let path = meta_path(save, &point.id);
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(tmp, path)
+    crate::whole_file::write(&meta_path(save, &point.id), text.as_bytes())
 }
 
 pub fn rename(save: &Save, id: &str, name: &str) -> std::io::Result<()> {
@@ -240,16 +237,16 @@ pub fn prune(save: &Save, limits: Limits) -> usize {
 }
 
 /// Makes `id` the campaign's state: copies its engine save over `world.lss` and moves the
-/// campaign's date to it. The other points stay.
+/// campaign's date to it. The other points stay. A save still being written ends first, or it would
+/// land over the point.
 pub fn restore(save: &mut Save, id: &str) -> std::io::Result<()> {
     let p = list(save)
         .into_iter()
         .find(|p| p.id == id)
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, id.to_owned()))?;
     let world = save.dir.join(WORLD_FILE);
-    let tmp = world.with_extension("tmp");
-    std::fs::copy(save_path(save, id), &tmp)?;
-    std::fs::rename(tmp, world)?;
+    crate::save_writer::settle(&save.dir)?;
+    crate::whole_file::write(&world, &std::fs::read(save_path(save, id))?)?;
     save.meta.date = p.date;
     save.meta.last_played = crate::saves::now();
     crate::saves::write(save)
@@ -281,9 +278,9 @@ pub fn last_size(saves: &[Save]) -> Option<u64> {
 }
 
 /// What a monthly automatic point costs, in percent of the time a month of simulation takes:
-/// measured in 2025 (`tests/save_cost.rs`, `docs/saves.pt-BR.md`). Longer intervals cost it
-/// divided by their months.
-pub const MONTHLY_COST_PERCENT: f64 = 5.5;
+/// measured in 2025 with the player's rules (`tests/save_cost.rs`, `docs/saves.pt-BR.md`). Longer
+/// intervals cost it divided by their months.
+pub const MONTHLY_COST_PERCENT: f64 = 1.4;
 
 /// Months between automatic points for `interval`; `None` when off.
 pub fn interval_months(interval: crate::settings::Autosave) -> Option<i32> {

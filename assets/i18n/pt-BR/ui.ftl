@@ -183,6 +183,12 @@ game-menu-save = Salvar
 game-menu-saved = Campanha salva
 game-menu-resume = Voltar ao jogo
 game-menu-exit = Sair para o menu principal
+game-unsaved-title = A campanha não foi salva
+game-unsaved-text = { $error }. Quem sair agora volta ao último salvamento que deu certo.
+game-unsaved-late = A gravação ainda não terminou
+game-unsaved-again = Tentar de novo
+game-unsaved-go = Sair sem salvar
+game-unsaved-stay = Ficar no jogo
 
 ## Barra superior
 

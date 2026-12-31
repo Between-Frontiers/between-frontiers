@@ -352,10 +352,12 @@ mod tests {
             log: log_since_snapshot,
             applied: Vec::new(),
             next_seq: original.next_seq(),
+            differences: Default::default(),
         };
         let bytes = save.encode().unwrap();
 
-        let loaded = SaveFile::<Order>::decode(&bytes, "test").unwrap();
+        let loaded =
+            SaveFile::<Order>::decode(&bytes, "test", &crate::named::Changes::NONE).unwrap();
         let world: Bank = decode_snapshot(&loaded.snapshot).unwrap();
         assert_eq!(hash_of(&world), loaded.header.state_hash);
         let mut schedule = Schedule::new(1);

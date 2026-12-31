@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,7 @@ use laplace_schelling::calendar::Date;
 
 use crate::journal::Journal;
 use crate::live::LiveFigures;
+use crate::save_writer::{InFlight, SaveWriter};
 
 /// Days per second at each speed, 1 to 5.
 const DAYS_PER_SECOND: [f64; 5] = [1.0, 3.0, 8.0, 20.0, 60.0];
@@ -251,11 +252,10 @@ pub enum Command {
     Issue(GameCommand),
     /// Cancels orders of forces, if the queue is still the one the player saw.
     CancelOrders(crate::orders_view::Cancel),
-    /// Writes the engine save to `path`; replies with the error text on failure.
+    /// Writes the engine save to the files of `flight`, the same bytes to each; replies with the
+    /// error text on failure.
     Save {
-        path: PathBuf,
-        /// More files that get the same bytes (a restore point beside the current state).
-        copies: Vec<PathBuf>,
+        flight: InFlight,
         label: String,
         reply: Sender<Result<(), String>>,
     },
@@ -1968,6 +1968,22 @@ fn local_view(session: &Session) -> Vec<[f32; 2]> {
     out
 }
 
+/// Why [`SimHandle::save`] cannot say that the campaign is on the disk.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotSaved {
+    Late,
+    Failed(String),
+}
+
+impl std::fmt::Display for NotSaved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Late => f.write_str("the save is still being written"),
+            Self::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
 impl SimHandle {
     pub fn start(
         session: Session,
@@ -2023,14 +2039,20 @@ impl SimHandle {
         let _ = self.commands.send(command);
     }
 
-    /// Asks the simulation thread to write a save and waits for it.
-    pub fn save(&self, path: PathBuf, label: String) -> Result<(), String> {
-        self.save_later(path, label)
+    /// Asks the simulation thread for a save and waits until it is on the disk. One that takes too
+    /// long goes on being written ([`crate::save_writer::settle`]), and is not a save yet.
+    pub fn save(&self, path: PathBuf, label: String) -> Result<(), NotSaved> {
+        match self
+            .save_later(path, label)
             .recv_timeout(Duration::from_secs(30))
-            .map_err(|e| e.to_string())?
+        {
+            Ok(written) => written.map_err(NotSaved::Failed),
+            Err(RecvTimeoutError::Timeout) => Err(NotSaved::Late),
+            Err(e) => Err(NotSaved::Failed(e.to_string())),
+        }
     }
 
-    /// Asks the simulation thread to write a save; the answer comes on the returned channel, so
+    /// Asks the simulation thread for a save; the answer comes on the returned channel, so
     /// the interface keeps drawing meanwhile.
     pub fn save_later(&self, path: PathBuf, label: String) -> Receiver<Result<(), String>> {
         self.save_to(path, Vec::new(), label)
@@ -2045,29 +2067,14 @@ impl SimHandle {
         label: String,
     ) -> Receiver<Result<(), String>> {
         let (reply, answer) = channel();
+        let paths = std::iter::once(path).chain(copies).collect();
         self.send(Command::Save {
-            path,
-            copies,
+            flight: InFlight::to(paths),
             label,
             reply,
         });
         answer
     }
-}
-
-fn write_save(session: &Session, paths: &[&std::path::Path], label: &str) -> Result<(), String> {
-    let bytes = session
-        .save(crate::saves::GAME_VERSION, label)
-        .map_err(|e| e.to_string())?;
-    for path in paths {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(tmp, path).map_err(|e| e.to_string())?;
-    }
-    Ok(())
 }
 
 /// The loop's state that commands change.
@@ -2086,6 +2093,7 @@ struct Control {
     draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal on the negotiation table, as the last `TreatyDraft` set it.
     treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    writer: SaveWriter,
 }
 
 /// The commands of a cancel, by the player's queue as it is now.
@@ -2143,16 +2151,10 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
             ctl.changed = true;
         }
         Command::Save {
-            path,
-            copies,
+            flight,
             label,
             reply,
-        } => {
-            let paths: Vec<&std::path::Path> = std::iter::once(path.as_path())
-                .chain(copies.iter().map(PathBuf::as_path))
-                .collect();
-            let _ = reply.send(write_save(session, &paths, &label));
-        }
+        } => ctl.writer.save(session, flight, &label, reply),
     }
 }
 
@@ -2185,6 +2187,7 @@ fn run(
         focus: extras.focus.clone(),
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
+        writer: SaveWriter::start(),
     };
     // The hash shown, and the tick it belongs to: computed only when a snapshot shows a new
     // one (on pause, and on the first of the month).
@@ -2205,8 +2208,8 @@ fn run(
         ctl.changed = false;
         match rx.recv_timeout(timeout) {
             Ok(c) => apply(&mut session, &mut ctl, c),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
         }
         if !drain(&mut session, &mut ctl, &rx) {
             return;

@@ -133,9 +133,7 @@ pub fn write(save: &Save) -> std::io::Result<()> {
     std::fs::create_dir_all(&save.dir)?;
     let text = ron::ser::to_string_pretty(&save.meta, ron::ser::PrettyConfig::default())
         .map_err(std::io::Error::other)?;
-    let tmp = save.dir.join(format!("{META}.tmp"));
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(tmp, save.dir.join(META))
+    crate::whole_file::write(&save.dir.join(META), text.as_bytes())
 }
 
 /// A new campaign with the starting rule of the game's files ([`create_with`]).
@@ -272,6 +270,8 @@ pub fn rename(save: &mut Save, name: &str) -> std::io::Result<()> {
 pub fn delete(save: &Save) -> std::io::Result<()> {
     // Only remove folders that hold a campaign file, never anything else.
     if save.dir.join(META).is_file() {
+        // One still being written would make the folder again.
+        crate::save_writer::settle(&save.dir)?;
         std::fs::remove_dir_all(&save.dir)
     } else {
         Ok(())

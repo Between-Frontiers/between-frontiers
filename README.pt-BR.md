@@ -47,3 +47,5 @@ do jogo estão sob [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0
 Exceção: os arquivos derivados do HYDE estão sob
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pt-br) (uso não comercial);
 a lista está em [`data/scenario/1925/LAND.md`](data/scenario/1925/LAND.md), "Licença do HYDE".
+
+Os avisos de código de terceiros estão em [THIRD_PARTY.md](THIRD_PARTY.md).

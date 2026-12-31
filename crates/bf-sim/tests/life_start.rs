@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use laplace_schelling::Date;
 use laplace_schelling::hash::hash_of;
 use old_war::before_126;
@@ -114,7 +114,7 @@ fn a_save_keeps_the_life_of_1925() {
     // What is kept only to be shown (110) is not empty: the armies of January.
     w.records = Default::default();
     let now = encode_world(&w, None).unwrap();
-    let mut b = before_126(&w, now.clone());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     // The empty productivity of industry and of services (107) and life of 1925 (103).
     assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 2]);
     let v = WORLD_MAGIC.len();
