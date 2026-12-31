@@ -1485,7 +1485,7 @@ Com a chave:
 
 As saídas por acordo continuam no dia da medida.
 
-### O súdito também pede (chave `subjects_break_away`, 2026-12-31, desligada)
+### O súdito também pede (chave `subjects_break_away`, 2026-12-31, ligada só no `play`)
 
 Em 1925 há 14 países sob um suserano. Sem esta regra, nenhum deles tem causa para sair: o movimento
 de independência só mede região colonial, e o súdito já é país.
@@ -1513,6 +1513,18 @@ de independência só mede região colonial, e o súdito já é país.
 
 **Limites:** a ruptura não gera guerra, porque a guerra colonial exige a união e devolveria o país
 como colônia. A Índia britânica sai inteira, sem partilha.
+
+**Medida** (`play`, 1925 a 1961, três rodadas com o dinheiro para investir de cada país mudado em 0, +4 e −4 por mil). Povo
+dependente em 1945: 796 milhões com o Raj, 373 milhões sem ele.
+
+| Caso | Saiu até 1961, com o Raj | Sem o Raj |
+|---|---|---|
+| Só com a chave | 0 % | 0 % |
+| Apoio imposto nos seis súditos em 1946, com a chave | 54 % | 1,7 a 1,9 % |
+| Apoio imposto, sem a chave | 0 % | 0 % |
+
+A regra só abre a porta: sem outro empurrão, o Raj chega a 1961 com 37 por mil do povo mobilizado, e
+a exigência começa em 80. Os seis domínios não tiveram causa em nenhum ano.
 
 ## 12. Apoio ao movimento por comunidade (para a guerra colonial; decisões CM1 a CM5 tomadas em 2026-12-01)
 
