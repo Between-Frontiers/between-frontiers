@@ -1319,15 +1319,19 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     // State firms: the ownership law's share of the owners' payout goes to the state, which
     // books part of it as revenue and reinvests the rest.
     let state_take = owners_industry * laws.state_ownership;
-    // DIAG: half of a planned economy's profit goes back to the investment fund.
-    static KEEP: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        std::env::var("BF_DIAG_PLAN").is_ok_and(|v| v.contains("keep"))
+    // DIAG: what the treasury keeps of a planned economy's profit, per mille.
+    static KEEP: std::sync::LazyLock<Option<i64>> = std::sync::LazyLock::new(|| {
+        std::env::var("BF_DIAG_KEEP").ok().and_then(|v| v.parse().ok())
     });
-    let to_treasury = if *KEEP && laws.state_ownership >= crate::foreign_stakes::PLANNED_OWNERSHIP {
-        laws.state_profit_to_treasury * milli(500)
-    } else {
-        laws.state_profit_to_treasury
+    let to_treasury = match *KEEP {
+        Some(k) if laws.state_ownership >= crate::foreign_stakes::PLANNED_OWNERSHIP => {
+            laws.state_profit_to_treasury * milli(k)
+        }
+        _ => laws.state_profit_to_treasury,
     };
+    if let Some(t) = TAKEN.get(r.market as usize) {
+        t.fetch_add(state_take.raw(), std::sync::atomic::Ordering::Relaxed);
+    }
     let state_revenue = state_take * to_treasury + state_firm_profit;
     owners_industry -= state_take;
     pool += state_take - state_revenue;
@@ -3923,3 +3927,7 @@ mod swap_tests {
         assert!(closed.iter().all(|(p, _)| *p != 2 && *p != 2 * n));
     }
 }
+
+/// DIAG: the state's take of the profits by market, since the start.
+pub static TAKEN: [std::sync::atomic::AtomicI64; 400] =
+    [const { std::sync::atomic::AtomicI64::new(0) }; 400];
