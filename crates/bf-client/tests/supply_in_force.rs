@@ -5,10 +5,10 @@
 
 mod common;
 use common::layout::*;
+#[path = "common/contract_case.rs"]
+mod contract_case;
 #[path = "common/rules_env.rs"]
 mod rules_env;
-#[path = "common/supply_case.rs"]
-mod supply_case;
 #[path = "common/treaty_drag_case.rs"]
 mod treaty_drag_case;
 
@@ -34,7 +34,7 @@ fn a_contract_in_force_tells_its_years_and_a_proposal_its_reason() {
     let env = rules_env::rules_env();
     env.set(&format!("{RULES},supply_contracts"));
     let d = bf_sim::data::GameData::load(&root()).expect("game data");
-    let s = supply_case::selling(&d, session(&d));
+    let s = contract_case::selling(&d, session(&d));
     let mut failures = Vec::new();
     for locale in ["pt-BR", "en"] {
         for (w, tall) in SIZES {
