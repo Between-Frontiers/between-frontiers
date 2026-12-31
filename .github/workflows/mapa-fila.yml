@@ -14,32 +14,35 @@ env:
 
 jobs:
   measure:
-    name: tariff / why no factory
+    name: tariff / without the full fear
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: de00e128af61dd617b0cdc89afbfc290b82f0dff
+          ref: 61113f78c723548076a8909651b6aa270358a12c
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: 'false'
-      - name: Build once, run four games
+      - name: Build once, run nine games
         shell: bash
         run: |
           set -euo pipefail
           cargo build -j 2 --release --locked -p bf-bench
           mkdir out
-          export BF_PROFILE=rd1 BF_DIAG_EXCHANGE=BRA:9 BF_DIAG_GOODS=BRA:clothes,textiles,coal
+          export BF_PROFILE=rd1 BF_DIAG_EXCHANGE=GBR,FRA,GER,USA,ARG,BRA,RAJ,JAP:9 BF_DIAG_GOODS=BRA:coal,clothes,steel
           go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
-          G=BF_DIAG_GATE=garment_factory; R=BF_RULES=arrival_price; T=BF_TARIFF=BRA:clothes=520
-          go zero $G & a=$!; go roupa $G $R $T & b=$!; wait $a; wait $b
-          go roupa_loop $G BF_RULES=arrival_price,construction_loop_fix $T & a=$!; go zero_loop $G BF_RULES=construction_loop_fix & b=$!; wait $a; wait $b
+          F=fear_leaves_some_works
+          for k in 0 4 -4; do
+            P=BF_PERTURB_PERMILLE=$k
+            go zero_$k $P BF_RULES=$F & a=$!; go D_$k $P BF_RULES=arrival_price,$F & b=$!; wait $a; wait $b
+            go roupa_$k $P BF_RULES=arrival_price,$F BF_TARIFF=BRA:clothes=520
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tarifa-causa
+          name: tarifa-medo
           path: out
           retention-days: 7
