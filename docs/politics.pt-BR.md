@@ -586,6 +586,51 @@ vigor depois de votada.
 - **Limites.** O jogador pode pular degraus do grupo, como antes.
 - **Save 123.** Os anteriores abrem sem proposta nenhuma.
 
+### Votos, coalizão e negociação (chave `laws_need_votes`, desligada)
+
+`crates/bf-sim/src/house.rs`, `data/politics/house.ron`, testes em `tests/laws_need_votes.rs`. Precisa de
+`who_governs` e `law_takes_time`. Vale só para o país de quem joga, e só onde há voto: sem jogador, ou num
+país em que ninguém vota, nada muda, e um teste compara o mundo inteiro com a chave ligada e desligada.
+Todo número é valor de desenho.
+
+- **A bancada:** um grupo não vota inteiro. Do grupo que governa, 90 % do peso senta com o governo; do que
+  está fora, 20 %. A parte que senta com o governo vota com a média entre a vontade do grupo e a do
+  governo; a outra vota como o grupo quer.
+- **O voto:** a favor com vontade de +20 ou mais, contra com −20 ou menos, abstenção no meio. No governo,
+  quem não tem posição acompanha o governo, na proporção da legitimidade, salvo se estiver descontente
+  (`governing.ron`) ou com uma promessa quebrada. Manifestantes que pedem a lei somam até 10 pontos.
+- **O que a lei precisa:** metade dos votos dados e 10 % da casa. Mudança profunda (a lista das pesadas do
+  prazo, ou dois passos ou mais dentro do assunto): 67 % dos votos dados e 33 % da casa. Com emergência
+  ligada ao assunto, metade dos votos dados basta. A proposta que tem menos da metade do que precisa cai
+  antes da votação, pela conta de meses sem saída do prazo das leis.
+- **Quem entra no governo:** no primeiro dia da campanha, um governo com menos de metade da casa já tem até
+  dois parceiros, os mais afins (a semelhança entre o que os dois querem das leis abertas, de 0,3 para
+  cima) com 3 % da casa ou mais. Governo formado depois começa só: o jogador chama parceiros ou governa em
+  minoria. País com fonte para as cadeiras de 1925 (`data/scenario/1925/house.ron`) começa com a parte da
+  casa que a fonte dá e sem parceiro, porque governava só; a conta muda quando um parceiro entra.
+- **A promessa** (`NegotiateLaw`): compra 30 pontos da vontade de um grupo para a proposta em curso. São
+  até duas por proposta e quatro ao mesmo tempo no país. Não há acordo com quem é contra por princípio
+  (−60 ou menos). O governo pode oferecer:
+  - **obras:** o peso de uma categoria sobe um passo e não desce por dois anos;
+  - **imposto:** a alíquota de uma classe não sobe por dois anos (só com a alíquota fixada pelo jogador);
+  - **lei:** propor em até 12 meses a lei que o grupo mais quer, e não a retirar;
+  - **lugar no governo.**
+- **Quando vale:** a oferta passa a obrigar no dia em que a proposta passa. Se ela cai ou é retirada, a
+  oferta some sem custo.
+- **O parceiro** (`SetPartner`) entra ao preço de uma promessa de obras, imposto ou lei. Tirado do governo
+  com a promessa aberta, conta como promessa quebrada.
+- **Promessa quebrada:** 5 pontos de legitimidade, que voltam aos poucos em cinco anos; nesse tempo o
+  grupo fica fora do governo e não negocia. Governo novo não responde pela palavra do anterior.
+- **O que fica de fora:** igreja, militares e funcionalismo não têm obra a pedir; os países sem jogador
+  seguem a regra de apoio; não há saída do parceiro por vontade própria, obstrução nem voto de confiança;
+  onde ninguém vota, vale o prazo das leis sem mudança.
+- **Risco conhecido:** das leis comuns que um governo legítimo e unido quer, 85 % ou mais deveriam passar
+  com concessões. Na prova fora do jogo (1927 e 1947, 83 países) passaram 85,5 %, só 0,5 ponto acima do
+  limite, e nos 12 países acompanhados de perto, 81,4 %. Medir de novo dentro do jogo antes de ligar a
+  chave num perfil.
+- **Tela:** a lei mostra a favor, abstenção e contra, o que falta e os grupos a convencer; a pasta Governo
+  mostra a parte da casa, os parceiros, o preço de cada candidato e as promessas em aberto.
+
 ### Lei presa a pesquisa (chave `law_needs_tech`, desligada)
 
 Uma lei pode pedir uma técnica num estágio (`requires` em `data/politics/laws.ron`). Vale a pesquisa do

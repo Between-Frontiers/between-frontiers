@@ -4,17 +4,24 @@
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::bills::{Emergency, Reading, WHOLE};
+use bf_sim::game::GameCommand;
 use bf_ui_kit::tokens::space;
 use egui::Ui;
 use laplace_schelling::calendar::Date;
 
 use crate::laws_view::LawsView;
 
-/// The term of `law`; nothing for one in force the next day.
-pub fn show(ui: &mut Ui, i18n: &I18n, view: &LawsView, law: usize, date: Date) {
-    let (Some(r), Some(vote)) = (view.term(law), view.vote(law, date)) else {
-        return;
-    };
+/// The term of `law`, nothing for one in force the next day, and what the player promised or took
+/// back for its votes.
+pub fn show(
+    ui: &mut Ui,
+    i18n: &I18n,
+    view: &LawsView,
+    law: usize,
+    date: Date,
+) -> Option<GameCommand> {
+    let (r, vote) = (view.term(law)?, view.vote(law, date)?);
+    let mut asked = None;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = space::XXS;
         bf_ui_kit::noted(ui, &i18n.tr("bill-title-tip"), |ui| {
@@ -33,33 +40,43 @@ pub fn show(ui: &mut Ui, i18n: &I18n, view: &LawsView, law: usize, date: Date) {
         }
         let vote = crate::text::month_year(i18n, vote);
         bf_ui_kit::stat_line(ui, &i18n.tr("bill-vote"), &vote, &i18n.tr("bill-vote-tip"));
-        let result = if r.passes() {
-            "bill-passes"
+        if r.vote.is_some() && view.house().is_some() {
+            asked = super::law_votes::show(ui, i18n, view, law, r);
         } else {
-            "bill-falls"
-        };
-        let sum = [("value", Arg::String(points(i18n, r.support + r.street)))];
-        let parts = [
-            ("groups", Arg::String(points(i18n, r.support))),
-            ("street", Arg::String(points(i18n, r.street))),
-        ];
-        let tip = if r.votes {
-            "bill-majority-tip"
-        } else {
-            "bill-majority-rulers-tip"
-        };
-        bf_ui_kit::stat_line(
-            ui,
-            &i18n.tr("bill-majority"),
-            &i18n.tr_args(result, &sum),
-            &i18n.tr_args(tip, &parts),
-        );
+            support(ui, i18n, r);
+        }
         bf_ui_kit::gap(ui, space::XXS);
         for [name, value, tip] in factors(i18n, view, r) {
             bf_ui_kit::stat_line(ui, &name, &value, &tip);
         }
     });
     bf_ui_kit::gap(ui, space::XS);
+    asked
+}
+
+/// How the law would fare where the support of the groups is weighed, with no house.
+fn support(ui: &mut Ui, i18n: &I18n, r: &Reading) {
+    let result = if r.passes() {
+        "bill-passes"
+    } else {
+        "bill-falls"
+    };
+    let sum = [("value", Arg::String(points(i18n, r.support + r.street)))];
+    let parts = [
+        ("groups", Arg::String(points(i18n, r.support))),
+        ("street", Arg::String(points(i18n, r.street))),
+    ];
+    let tip = if r.votes {
+        "bill-majority-tip"
+    } else {
+        "bill-majority-rulers-tip"
+    };
+    bf_ui_kit::stat_line(
+        ui,
+        &i18n.tr("bill-majority"),
+        &i18n.tr_args(result, &sum),
+        &i18n.tr_args(tip, &parts),
+    );
 }
 
 /// Name, value and tip of each factor of the term, and the term.
