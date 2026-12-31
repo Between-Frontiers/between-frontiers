@@ -1655,6 +1655,29 @@ impl System<GameWorld> for Investment {
         // What the switches that wait for power ask of a new plant, once the lines and plants
         // going up are counted (`econ::line_works`).
         let power_asked = super::line_works::unserved(cat, world);
+        // PROBE (BF_WORKS_BY_PEOPLE): the levels a kind of plant may start in each state this
+        // month, by its people over the mean of its country's states; what is under one waits.
+        let probe_lots: Option<Vec<i64>> = std::env::var_os("BF_WORKS_BY_PEOPLE").map(|_| {
+            let month = i64::from(ctx.date.year) * 12 + i64::from(ctx.date.month);
+            let mut of = vec![(0i64, 0i64); econ.markets.len()];
+            for r in &econ.regions {
+                let o = &mut of[usize::from(r.market)];
+                *o = (o.0 + r.population(), o.1 + 1);
+            }
+            (econ.regions.iter().enumerate())
+                .map(|(ri, r)| {
+                    let (people, states) = of[usize::from(r.market)];
+                    let due = |t: i64| {
+                        (i128::from(t) * i128::from(r.population()) * i128::from(states))
+                            .div_euclid(i128::from(people.max(1))) as i64
+                    };
+                    // States of one size do not all build in the same month.
+                    let t = month + ri as i64 % 12;
+                    // Rounded month by month at today's people.
+                    due(t + 1) - due(t)
+                })
+                .collect()
+        });
         // Candidates per market, ranked by yearly return.
         let mut by_market: Vec<Vec<(Fixed, Build)>> =
             (0..econ.markets.len()).map(|_| Vec::new()).collect();
@@ -1682,7 +1705,12 @@ impl System<GameWorld> for Investment {
                 });
                 let idle: i64 = idle_of(prof::PEASANT) + idle_of(prof::LABORER) + informal;
                 let mut out = Vec::new();
+                let lots = probe_lots.as_ref().map_or(1, |l| l[ri]);
                 for (kind, b) in cat.buildings.iter().enumerate() {
+                    // PROBE: a state gets works by its people; mines and farms go by the land.
+                    if lots <= 0 && b.farm.is_none() && b.resource.is_none() {
+                        continue;
+                    }
                     // A state firm (U2) is built only when the state asks for it.
                     if b.public || b.informal || b.state_firm || b.traditional {
                         continue;
@@ -2050,6 +2078,19 @@ impl System<GameWorld> for Investment {
                     }
                     if b.farm.is_some() {
                         *idle = (*idle - n * hands).max(0);
+                    }
+                }
+                if let Some(lots) = &probe_lots
+                    && build.for_waiting.is_none()
+                    && cat.buildings[usize::from(build.kind)].farm.is_none()
+                    && cat.buildings[usize::from(build.kind)].resource.is_none()
+                {
+                    for _ in 1..lots[build.region] {
+                        if build.cost > budget {
+                            break;
+                        }
+                        budget -= build.cost;
+                        builds.push(build.clone());
                     }
                 }
                 builds.push(build);

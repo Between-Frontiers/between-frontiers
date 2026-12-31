@@ -14,6 +14,7 @@ mod diag_exchange;
 mod diag_ports;
 mod events;
 mod game;
+mod growth;
 mod history;
 mod resave;
 mod sales;
