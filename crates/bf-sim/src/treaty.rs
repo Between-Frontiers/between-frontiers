@@ -1407,38 +1407,6 @@ pub(crate) fn ledger_before_obligations<'de, D: serde::Deserializer<'de>>(
     LedgerBeforeObligations::deserialize(d).map(Into::into)
 }
 
-impl LedgerBeforeObligations {
-    /// The old layout of an open ledger (for the tests that write old saves).
-    #[cfg(test)]
-    pub(crate) fn of(l: &Ledger) -> Self {
-        LedgerBeforeObligations {
-            debts: l
-                .debts
-                .iter()
-                .map(|d| DebtBeforeObligations {
-                    id: d.id,
-                    debtor: d.debtor,
-                    creditor: d.creditor,
-                    treaty: d.treaty.clone(),
-                    currency: d.currency,
-                    principal: d.principal,
-                    rate: d.rate,
-                    annuity: d.annuity,
-                    years_left: d.years_left,
-                    deferrable: d.deferrable,
-                    transfer_cap: d.transfer_cap,
-                    pledge: d.pledge,
-                    contingent: d.contingent,
-                    arrears: d.arrears,
-                    suspended_until: d.suspended_until,
-                })
-                .collect(),
-            next_id: l.next_id,
-            year: l.year,
-        }
-    }
-}
-
 /// The ledger: `GameWorld::treaties.debts` once in the tick.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ledger {
