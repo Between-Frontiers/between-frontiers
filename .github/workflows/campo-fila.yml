@@ -15,23 +15,14 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: sale
-            sha: '154c14ef58f7bdf227fe26d6d06ddc358112e792'
+          - branch: tech-orders-2
+            sha: '4822ffc488c0806a1525f3803329d29fc23c359b'
             part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test state_sales --test treasury_builds_own --test state_industry --test command_order --test wiki_reference --test profiles --test last_plant'
-          - branch: sale
-            sha: '154c14ef58f7bdf227fe26d6d06ddc358112e792'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test tech_orders'
+          - branch: tech-orders-2
+            sha: '4822ffc488c0806a1525f3803329d29fc23c359b'
             part: clippy
-            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: sale
-            sha: '154c14ef58f7bdf227fe26d6d06ddc358112e792'
-            part: client
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test player_commands --test i18n_keys'
-          - branch: sale
-            sha: '154c14ef58f7bdf227fe26d6d06ddc358112e792'
-            part: rd1-10
-            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
+            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim --tests -- -D warnings'
 
     env:
       CARGO_INCREMENTAL: '0'
