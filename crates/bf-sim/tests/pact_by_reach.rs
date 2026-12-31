@@ -18,8 +18,16 @@ use laplace_schelling::Date;
 
 const ON: &str = "war,crisis,forces,negotiation,ai_alliance,ai_agreements,pact_by_reach";
 
+fn root() -> PathBuf {
+    // `BF_ROOT`: the long report runs from a copy of the binary, on another worktree's data.
+    std::env::var_os("BF_ROOT").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."),
+        PathBuf::from,
+    )
+}
+
 fn load(rules: &str) -> (GameData, Arc<AllianceSetup>) {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root();
     let d = GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"));
     let setup = d.rules().ai_alliance.expect("the alliance system");
     (d, setup)
@@ -286,7 +294,7 @@ fn the_offer_says_who_promises_and_what_arrives() {
 #[test]
 #[ignore = "report: ten years of the player's profile"]
 fn ten_years_of_pacts() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root();
     let mut rules = GameData::profile(&root.join("data"), "play").unwrap();
     let off = std::env::var("BF_OFF").is_ok();
     if off {
