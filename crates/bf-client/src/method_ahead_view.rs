@@ -1,5 +1,5 @@
 //! What a change of production method comes to a year ahead, for the page of a method and the card
-//! of its symbol: the goods it uses or makes, the buildings that lose by it and its owners' profit.
+//! of its symbol: the goods it uses or makes, what runs short and which way prices go.
 //! The sums are the simulation's (`econ::method_ahead`), on the world as it stands; here they are
 //! gathered by good and written by the year. A screen asks ([`want`]) and finds the answer in a
 //! later frame ([`given`]).
@@ -18,8 +18,6 @@ const FULL: f64 = 0.95;
 const STILL: f64 = 0.05;
 const LITTLE: f64 = 0.25;
 const DOUBLE: f64 = 1.0;
-/// A building whose value falls by less than this share of itself is not among the losers.
-const LOSS: f64 = 0.01;
 const WEEKS: f64 = 52.0;
 
 /// The change asked about: every plant of `kind` on `method`, or only those of a state.
@@ -149,17 +147,6 @@ impl GoodLine {
     }
 }
 
-/// A building that earns less with the change, a year.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Loser {
-    pub kind: u16,
-    pub key: String,
-    /// Sales less inputs.
-    pub value: Figure,
-    /// Output at the usual prices.
-    pub made: Figure,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct AheadView {
     pub ask: Ask,
@@ -171,14 +158,6 @@ pub struct AheadView {
     pub states: usize,
     /// The worst first.
     pub goods: Vec<GoodLine>,
-    /// The one that loses most first.
-    pub losers: Vec<Loser>,
-    /// The building's own year: owners' profit, sales less inputs, output at the usual prices, and
-    /// the output lost for want of inputs.
-    pub profit: Figure,
-    pub value: Figure,
-    pub made: Figure,
-    pub lost: Figure,
 }
 
 impl AheadView {
@@ -190,11 +169,6 @@ impl AheadView {
     /// The good that gets much dearer, if any does.
     pub fn dear(&self) -> Option<&GoodLine> {
         self.goods.iter().find(|g| g.dear() > 0)
-    }
-
-    /// What the losers lose together, a year.
-    pub fn lost_elsewhere(&self) -> f64 {
-        self.losers.iter().map(|l| l.value.change()).sum()
     }
 }
 
@@ -229,29 +203,6 @@ pub fn read(
         rules.switches.wage_by_scarcity,
     );
     let goods = goods(world, ci, rules, ask, &shifts, &read);
-    let year = |p: Pair| Figure::of(p, WEEKS);
-    let own = read.kinds.iter().find(|k| k.kind == ask.kind);
-    let mut losers: Vec<Loser> = (read.kinds.iter())
-        .filter(|k| k.kind != ask.kind)
-        .filter_map(|k| {
-            let value = year(k.value);
-            (value.change() < 0.0 && value.share() < -LOSS).then(|| Loser {
-                kind: k.kind,
-                key: cat.buildings[usize::from(k.kind)].key.clone(),
-                value,
-                made: year(k.made),
-            })
-        })
-        .collect();
-    losers
-        .sort_by(|a, b| (a.value.change().total_cmp(&b.value.change())).then(a.kind.cmp(&b.kind)));
-    let lost = (read.uses.iter())
-        .filter(|u| u.kind == ask.kind)
-        .map(|u| year(u.lost))
-        .fold(Figure::default(), |a, b| Figure {
-            still: a.still + b.still,
-            then: a.then + b.then,
-        });
     let regions = world.econ.regions.iter();
     Some(Arc::new(AheadView {
         ask,
@@ -259,11 +210,6 @@ pub fn read(
         levels: shifts.iter().map(|s| s.levels).sum(),
         states: regions.filter(|r| usize::from(r.market) == ci).count(),
         goods,
-        losers,
-        profit: own.map_or_else(Figure::default, |k| year(k.profit)),
-        value: own.map_or_else(Figure::default, |k| year(k.value)),
-        made: own.map_or_else(Figure::default, |k| year(k.made)),
-        lost,
     }))
 }
 

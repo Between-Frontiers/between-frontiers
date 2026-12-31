@@ -68,16 +68,14 @@ fn fixed_method() {
             assert!(click_label(&mut h, see), "no {building} in {tag}");
             let label = format!("172-fixed-methods-{}-{name}", tag.to_lowercase());
             shot(&mut h, "methods", &label);
-            // The page of the other method, with its year ahead and then its account.
-            let (other, account) = match locale {
-                "en" => ("Department stores", "See the account"),
-                _ => ("Grandes lojas", "Ver conta"),
+            // The page of the other method, with its year ahead.
+            let other = match locale {
+                "en" => "Department stores",
+                _ => "Grandes lojas",
             };
             assert!(click_label(&mut h, other), "no {other} in {tag}");
             settle(&mut h);
             shot(&mut h, "methods", &format!("{label}-ahead"));
-            assert!(click_label(&mut h, account), "no {account} in {tag}");
-            shot(&mut h, "methods", &format!("{label}-account"));
         }
     }
     let _ = std::fs::remove_dir_all(&user);

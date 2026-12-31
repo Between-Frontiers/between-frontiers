@@ -68,15 +68,13 @@ fn method_icons() {
             shot(&mut h, "methods", &format!("171-card-{name}"));
             assert!(click_label(&mut h, see), "no word that opens the page");
             shot(&mut h, "methods", &format!("172-in-use-{name}"));
-            let (other, account) = match locale {
-                "en" => ("Department stores", "See the account"),
-                _ => ("Grandes lojas", "Ver conta"),
+            let other = match locale {
+                "en" => "Department stores",
+                _ => "Grandes lojas",
             };
             assert!(click_label(&mut h, other), "no {other}");
             settle(&mut h);
             shot(&mut h, "methods", &format!("172-ahead-{name}"));
-            assert!(click_label(&mut h, account), "no {account}");
-            shot(&mut h, "methods", &format!("172-account-{name}"));
             let numbers = if locale == "en" {
                 "See numbers"
             } else {

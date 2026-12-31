@@ -1,8 +1,11 @@
-//! The page of a production method, in the economy window: whether the switch pays, before it is
-//! ordered. At the top the answer and what solves what is in the way; then the goods it uses and
-//! makes, what runs short and what gets dearer, state by state where the good is local; who loses
-//! by it; and at the foot the owners' profit a year ahead, with the account behind it. The reading
-//! is the simulation's (`method_ahead_view`); the card of a symbol ([`brief`]) shows its short form.
+//! The page of a production method, in the economy window: what the switch leaves short, before it
+//! is ordered. At the top the answer and what solves what is in the way; then the goods it uses and
+//! makes, what runs short and what gets dearer, state by state where the good is local; and at the
+//! foot the owners' profit at today's prices. The reading is the simulation's
+//! (`method_ahead_view`); the card of a symbol ([`brief`]) shows its short form.
+//!
+//! The page does not foretell the profit nor who else loses: against the world run a year on, the
+//! sign was right in six switches of eleven (`tests/method_ahead.rs`).
 
 use bf_i18n::{Arg, I18n};
 use bf_ui_kit::ahead::{Line, Words, table};
@@ -18,19 +21,13 @@ use crate::text::{money_short, share_text};
 use crate::works_view::WorksView;
 use crate::world::World;
 
-/// Height of the foot, and of each line of the account it opens on.
+/// Height of the foot, and of that of a public service, which has no owners' profit.
 const FOOT: f32 = 62.0;
-const ACCOUNT_LINE: f32 = 20.0;
-const ACCOUNT: usize = 4;
+const PUBLIC_FOOT: f32 = 20.0;
 /// States shown under a good, the worst first.
 const STATES: usize = 8;
-/// Losers shown before the rest are gathered.
-const LOSERS: usize = 3;
 /// Goods on the card of a symbol.
 const BRIEF: usize = 3;
-/// A profit that moves less than this share of itself stays about the same.
-const SAME: f64 = 0.05;
-
 /// The page open: the change it is about, and what the player opened on it.
 #[derive(Clone, Debug)]
 pub struct Sheet {
@@ -38,18 +35,11 @@ pub struct Sheet {
     /// The good opened on its states; `None` until the player opens or closes one, while the
     /// first to run short shows its own.
     open: Option<Option<String>>,
-    all_losers: bool,
-    account: bool,
 }
 
 impl Sheet {
     pub fn new(ask: Ask) -> Self {
-        Self {
-            ask,
-            open: None,
-            all_losers: false,
-            account: false,
-        }
+        Self { ask, open: None }
     }
 }
 
@@ -131,12 +121,7 @@ pub fn show(ui: &mut Ui, r: &Read<'_>, sheet: &mut Sheet) -> Shown {
     let reading = read.as_deref();
     answer(ui, r, k, m, target, reading, &mut out);
     bf_ui_kit::divider(ui);
-    let account = sheet.account && !k.public && reading.is_some();
-    let foot = match (k.public, account) {
-        (true, _) => ACCOUNT_LINE,
-        (false, false) => FOOT,
-        (false, true) => FOOT + ACCOUNT as f32 * ACCOUNT_LINE,
-    };
+    let foot = if k.public { PUBLIC_FOOT } else { FOOT };
     let room = (ui.available_height() - foot - 2.0 * space::MD).max(80.0);
     egui::ScrollArea::vertical()
         .id_salt(("method-ahead", sheet.ask.kind, sheet.ask.method))
@@ -147,7 +132,6 @@ pub fn show(ui: &mut Ui, r: &Read<'_>, sheet: &mut Sheet) -> Shown {
             ui.spacing_mut().item_spacing.y = space::XS;
             if let Some(a) = reading {
                 goods(ui, r, sheet, a);
-                losers(ui, i18n, sheet, a);
             }
             bf_ui_kit::gap(ui, space::SM);
             bf_ui_kit::heading(ui, &i18n.tr("ahead-how"));
@@ -170,10 +154,8 @@ pub fn show(ui: &mut Ui, r: &Read<'_>, sheet: &mut Sheet) -> Shown {
             }
         });
     bf_ui_kit::divider(ui);
-    if !k.public
-        && let Some(a) = reading.filter(|a| a.levels > 0)
-    {
-        profit(ui, i18n, k, m, target, a, sheet);
+    if !k.public && reading.is_some_and(|a| a.levels > 0) {
+        profit(ui, i18n, k, m, target);
     }
     bf_ui_kit::small(ui, &i18n.tr("ahead-left-out"));
     out
@@ -200,7 +182,7 @@ fn choices(ui: &mut Ui, i18n: &I18n, k: &KindMethods, sheet: &mut Sheet) {
     });
 }
 
-/// Whether the switch pays, in one line.
+/// What the switch leaves short or makes dearer, in one line.
 struct Verdict {
     text: String,
     bad: bool,
@@ -236,31 +218,14 @@ fn verdict(i18n: &I18n, k: &KindMethods, a: &AheadView) -> Verdict {
             bad: false,
         };
     }
-    let change = a.profit.change();
-    let same = change.abs() <= a.profit.still.abs() * SAME;
-    let mut parts = Vec::new();
-    if !k.public {
-        let owners = methods::signed(i18n, change, money_short);
-        parts.push(match (same, change > 0.0) {
-            (true, _) => i18n.tr("ahead-owners-same"),
-            (false, true) => text(i18n, "ahead-owners-gain", &[("money", owners)]),
-            (false, false) => text(i18n, "ahead-owners-lose", &[("money", owners)]),
-        });
-    }
     let short = a.short();
-    match (short, a.dear()) {
-        (Some(g), _) => parts.push(trouble(i18n, g, true, a.states)),
-        (None, Some(g)) => parts.push(trouble(i18n, g, false, a.states)),
-        (None, None) => parts.push(i18n.tr("ahead-no-shortage")),
-    }
-    let others = a.lost_elsewhere();
-    if others < 0.0 {
-        let money = methods::signed(i18n, others, money_short);
-        parts.push(text(i18n, "ahead-others-lose", &[("money", money)]));
-    }
     Verdict {
-        text: parts.join(" · "),
-        bad: short.is_some() || (!k.public && !same && change < 0.0),
+        text: match (short, a.dear()) {
+            (Some(g), _) => trouble(i18n, g, true, a.states),
+            (None, Some(g)) => trouble(i18n, g, false, a.states),
+            (None, None) => i18n.tr("ahead-no-shortage"),
+        },
+        bad: short.is_some(),
     }
 }
 
@@ -481,76 +446,6 @@ fn goods(ui: &mut Ui, r: &Read<'_>, sheet: &mut Sheet, a: &AheadView) {
     }
 }
 
-fn losers(ui: &mut Ui, i18n: &I18n, sheet: &mut Sheet, a: &AheadView) {
-    if a.losers.is_empty() {
-        return;
-    }
-    bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::heading(ui, &i18n.tr("ahead-losers"));
-    let line = |name: String, value: f64, made: Figure, open: Option<bool>| {
-        let output = match made.share().abs() < 0.005 {
-            true => i18n.tr("ahead-output-same"),
-            false => {
-                let share = methods::signed(i18n, made.share(), |i, x| share_text(i, x, 0));
-                text(i18n, "ahead-output", &[("share", share)])
-            }
-        };
-        let money = methods::signed(i18n, value, money_short);
-        Line {
-            cells: [
-                Words::new(name, String::new()),
-                Words::new(text(i18n, "ahead-about", &[("n", money)]), String::new()).alarm(true),
-                Words::new(output, String::new()),
-            ],
-            open,
-            part: false,
-        }
-    };
-    let gathered = a.losers.len() > LOSERS + 1;
-    let shown = match gathered && !sheet.all_losers {
-        true => LOSERS,
-        false => a.losers.len(),
-    };
-    let mut lines: Vec<Line> = (a.losers.iter().take(shown))
-        .map(|l| {
-            let name = building_name(i18n, &l.key);
-            line(name, l.value.change(), l.made, None)
-        })
-        .collect();
-    if gathered {
-        let rest = &a.losers[LOSERS..];
-        let sum = |f: &dyn Fn(&ahead::Loser) -> f64| rest.iter().map(f).sum::<f64>();
-        let made = Figure {
-            still: sum(&|l| l.made.still),
-            then: sum(&|l| l.made.then),
-        };
-        let name = match sheet.all_losers {
-            true => i18n.tr("ahead-losers-fold"),
-            false => i18n.tr_args("ahead-losers-more", &[("n", Arg::Num(rest.len() as f64))]),
-        };
-        lines.push(line(
-            name,
-            sum(&|l| l.value.change()),
-            made,
-            Some(sheet.all_losers),
-        ));
-        if sheet.all_losers {
-            // The way back alone: its sum is in the lines above.
-            let last = lines.last_mut().expect("just pushed");
-            last.cells[1] = Words::default();
-            last.cells[2] = Words::default();
-        }
-    }
-    let heads = ["ahead-col-sector", "ahead-col-loss", "ahead-col-output"].map(|k| i18n.tr(k));
-    let drawn = table(ui, [&*heads[0], &*heads[1], &*heads[2]], &lines);
-    if gathered
-        && let Some(last) = drawn.last()
-        && (last.clicked() || keys::single(ui, "ahead.losers", 'O', last.rect))
-    {
-        sheet.all_losers = !sheet.all_losers;
-    }
-}
-
 /// Jobs the switch opens or closes.
 fn hands(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) {
     let hands = |m: &MethodRow| m.jobs.iter().map(|(_, n)| *n as f64).sum::<f64>();
@@ -567,16 +462,9 @@ fn hands(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Targe
     }
 }
 
-/// The owners' profit a year ahead, beside what it would be at today's prices, and the account.
-fn profit(
-    ui: &mut Ui,
-    i18n: &I18n,
-    k: &KindMethods,
-    m: &MethodRow,
-    target: Target<'_>,
-    a: &AheadView,
-    sheet: &mut Sheet,
-) {
+/// What the switch would earn the owners at the prices of today: the market answers it, and by how
+/// much is not foretold.
+fn profit(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) {
     let today: f64 = (k.runs.iter())
         .filter(|r| target.region().is_none_or(|x| x == r.region))
         .filter_map(|r| {
@@ -584,43 +472,14 @@ fn profit(
             Some((m.profit_at(r.tfp) - now.profit_at(r.tfp)) * r.levels as f64)
         })
         .sum();
-    let money = |x: f64| methods::signed(i18n, x, money_short);
     ui.horizontal(|ui| {
         bf_ui_kit::small(ui, &i18n.tr("ahead-profit"));
-        let about = text(i18n, "ahead-about", &[("n", money(a.profit.change()))]);
-        bf_ui_kit::title_beside(ui, &about);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let word = i18n.tr(match sheet.account {
-                true => "ahead-account-hide",
-                false => "ahead-account",
-            });
-            let link = bf_ui_kit::link(ui, &word);
-            if link.clicked() || keys::single(ui, "ahead.account", 'V', link.rect) {
-                sheet.account = !sheet.account;
-            }
-            let at = text(i18n, "ahead-profit-today", &[("money", money(today))]);
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                bf_ui_kit::small_in(ui, &at, 1);
-            });
+        let money = methods::signed(i18n, today, money_short);
+        bf_ui_kit::title_beside(ui, &money);
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+            bf_ui_kit::small_in(ui, &i18n.tr("ahead-profit-note"), 1);
         });
     });
-    if !sheet.account {
-        return;
-    }
-    let lines: [(&str, Figure); ACCOUNT] = [
-        ("ahead-account-made", a.made),
-        ("ahead-account-lost", a.lost),
-        ("ahead-account-value", a.value),
-        ("ahead-account-profit", a.profit),
-    ];
-    for (key, f) in lines {
-        let of = [
-            ("still", money_short(i18n, f.still)),
-            ("then", money_short(i18n, f.then)),
-        ];
-        let figure = text(i18n, "ahead-account-line", &of);
-        bf_ui_kit::stat_row(ui, &i18n.tr(key), &figure);
-    }
 }
 
 /// The short form, for the card of a symbol: the answer and the goods that move most.

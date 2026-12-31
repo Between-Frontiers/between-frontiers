@@ -42,7 +42,7 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
         session.sim.step();
     }
     let mut failures = Vec::new();
-    for (locale, find, university, see, fixed, public, [other, foot, account, release, up]) in [
+    for (locale, find, university, see, fixed, public, [other, foot, release, up]) in [
         (
             "pt-BR",
             "comércio",
@@ -52,8 +52,7 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
             "Serviços públicos",
             [
                 "Grandes lojas",
-                "Lucro dos donos por ano",
-                "Ver conta",
+                "Lucro dos donos por ano, aos preços de hoje",
                 "Devolver aos donos",
                 "Prédios",
             ],
@@ -67,8 +66,7 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
             "Public services",
             [
                 "Department stores",
-                "Owners' profit a year",
-                "See the account",
+                "Owners' profit a year, at today's prices",
                 "Hand back to the owners",
                 "Buildings",
             ],
@@ -140,8 +138,6 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
             "{locale}: the year ahead was not read"
         );
         fits(&mut h, "page of another method");
-        press(&mut h, account);
-        fits(&mut h, "the account");
         // The method fixed goes back from its own page, and Escape leads to the buildings.
         press(&mut h, up);
         assert!(sign(&h, fixed), "{locale}: not back at the buildings");

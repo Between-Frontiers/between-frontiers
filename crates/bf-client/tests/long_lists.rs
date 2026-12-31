@@ -172,13 +172,10 @@ const PAGES: &[Page] = &[
     page(
         "method_sheet.rs",
         1,
-        &[
-            (
-                "goods of the method",
-                Short("what one building takes and makes"),
-            ),
-            ("who loses", Short("cut in the code")),
-        ],
+        &[(
+            "goods of the method",
+            Short("what one building takes and makes"),
+        )],
     ),
     page("monuments.rs", 0, &[("monuments", Tools)]),
     page(

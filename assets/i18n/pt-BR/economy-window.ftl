@@ -94,15 +94,11 @@ ahead-back = Voltar aos prédios
 ahead-reading = Calculando um ano à frente…
 ahead-in-use = Já é o método em uso: nada muda.
 ahead-none-built = O país ainda não tem este prédio: nada muda.
-ahead-owners-gain = Compensa para os donos: ≈ { $money } por ano
-ahead-owners-lose = Não compensa hoje: donos ≈ { $money } por ano
-ahead-owners-same = O lucro dos donos fica quase igual
-ahead-others-lose = Outros setores ≈ { $money } por ano
-ahead-no-shortage = Não falta nem encarece muito nenhum bem
+ahead-no-shortage = Nenhuma falta ou alta grande à vista
 ahead-short-states = Passa a faltar { $good } em ≈ { $n } de { $states } estados
 ahead-short-country = Passa a faltar { $good } no país
-ahead-dear-states = { $good } encarece muito em ≈ { $n } de { $states } estados
-ahead-dear-country = { $good } encarece muito
+ahead-dear-states = { $good } tende a encarecer muito em ≈ { $n } de { $states } estados
+ahead-dear-country = { $good } tende a encarecer muito
 ahead-build = Construir: { $building }
 ahead-col-good = Bem · variação por ano
 ahead-col-left = Falta ou sobra por ano
@@ -125,35 +121,16 @@ ahead-more-states = e { $n ->
     [one] outro estado
    *[other] outros { $n } estados
 }
-ahead-falls-much = cai muito
-ahead-falls = cai pouco
+ahead-falls-much = tende a cair muito
+ahead-falls = tende a cair
 ahead-same = quase igual
-ahead-rises = sobe pouco
-ahead-rises-much = sobe muito
-ahead-doubles = mais que dobra
+ahead-rises = tende a subir
+ahead-rises-much = tende a subir muito
+ahead-doubles = tende a mais que dobrar
 ahead-price = { $still } → ≈ { $then } do normal
 ahead-brief = { $word } · { $still } → ≈ { $then }
-ahead-losers = Quem perde com a troca
-ahead-col-sector = Setor
-ahead-col-loss = Perda por ano
-ahead-col-output = Produção
-ahead-about = ≈ { $n }
-ahead-output = ≈ { $share }
-ahead-output-same = quase igual
-ahead-losers-more = { $n ->
-    [one] Outro setor
-   *[other] Outros { $n } setores
-}
-ahead-losers-fold = Mostrar só os três maiores
 ahead-how = Quem escolhe, quem paga e quando
 ahead-hands = Empregos com a troca completa: { $n }
-ahead-profit = Lucro dos donos por ano
-ahead-profit-today = { $money } aos preços de hoje, só como referência
-ahead-account = Ver conta
-ahead-account-hide = Fechar conta
-ahead-account-made = Produção, a preços normais
-ahead-account-lost = Produção perdida por falta de insumo
-ahead-account-value = Vendas menos insumos
-ahead-account-profit = Lucro depois dos salários
-ahead-account-line = { $still } → ≈ { $then }
-ahead-left-out = Um ano à frente, com a troca completa e o resto do país igual. Fora da conta: renda nova, novas fábricas e mudanças no exterior.
+ahead-profit = Lucro dos donos por ano, aos preços de hoje
+ahead-profit-note = A troca mexe nos preços, e o lucro muda com eles.
+ahead-left-out = Só o efeito direto desta troca, já completa, um ano à frente. O resto da economia e o exterior também movem os preços, e isso não entra na conta.

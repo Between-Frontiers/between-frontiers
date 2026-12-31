@@ -94,15 +94,11 @@ ahead-back = Back to the buildings
 ahead-reading = Reading a year ahead…
 ahead-in-use = It is the method in use already: nothing changes.
 ahead-none-built = The country has none of this building yet: nothing changes.
-ahead-owners-gain = It pays for the owners: ≈ { $money } a year
-ahead-owners-lose = It does not pay today: owners ≈ { $money } a year
-ahead-owners-same = The owners' profit stays about the same
-ahead-others-lose = Other sectors ≈ { $money } a year
-ahead-no-shortage = No good runs short or gets much dearer
+ahead-no-shortage = No shortage or steep rise in sight
 ahead-short-states = { $good } runs short in ≈ { $n } of { $states } states
 ahead-short-country = { $good } runs short in the country
-ahead-dear-states = { $good } gets much dearer in ≈ { $n } of { $states } states
-ahead-dear-country = { $good } gets much dearer
+ahead-dear-states = { $good } tends to get much dearer in ≈ { $n } of { $states } states
+ahead-dear-country = { $good } tends to get much dearer
 ahead-build = Build: { $building }
 ahead-col-good = Good · change a year
 ahead-col-left = Missing or left over, a year
@@ -125,35 +121,16 @@ ahead-more-states = and { $n ->
     [one] another state
    *[other] { $n } other states
 }
-ahead-falls-much = falls a lot
-ahead-falls = falls a little
+ahead-falls-much = tends to fall a lot
+ahead-falls = tends to fall
 ahead-same = about the same
-ahead-rises = rises a little
-ahead-rises-much = rises a lot
-ahead-doubles = more than doubles
+ahead-rises = tends to rise
+ahead-rises-much = tends to rise a lot
+ahead-doubles = tends to more than double
 ahead-price = { $still } → ≈ { $then } of usual
 ahead-brief = { $word } · { $still } → ≈ { $then }
-ahead-losers = Who loses by the switch
-ahead-col-sector = Sector
-ahead-col-loss = Loss a year
-ahead-col-output = Output
-ahead-about = ≈ { $n }
-ahead-output = ≈ { $share }
-ahead-output-same = about the same
-ahead-losers-more = { $n ->
-    [one] Another sector
-   *[other] { $n } other sectors
-}
-ahead-losers-fold = Show only the three largest
 ahead-how = Who picks, who pays and when
 ahead-hands = Jobs with the switch complete: { $n }
-ahead-profit = Owners' profit a year
-ahead-profit-today = { $money } at today's prices, for reference only
-ahead-account = See the account
-ahead-account-hide = Close the account
-ahead-account-made = Output, at usual prices
-ahead-account-lost = Output lost for want of inputs
-ahead-account-value = Sales less inputs
-ahead-account-profit = Profit after wages
-ahead-account-line = { $still } → ≈ { $then }
-ahead-left-out = A year ahead, with the switch complete and the rest of the country as it is. Left out: new income, new factories and changes abroad.
+ahead-profit = Owners' profit a year, at today's prices
+ahead-profit-note = The switch moves prices, and the profit with them.
+ahead-left-out = Only the direct effect of this switch, complete, a year ahead. The rest of the economy and the world abroad move prices too, and that is not counted.
