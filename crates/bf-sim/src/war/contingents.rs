@@ -21,6 +21,7 @@ use laplace_schelling::Fixed;
 use laplace_schelling::hash::{HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
+use super::calc::ArmyFire;
 use super::catalogue::{Domain, Military, Mobility};
 use super::fronts::{CountryFronts, FrontForce, FrontRules, Kind, Place, rail_weeks};
 use super::moves::{March, MoveSetup, Net};
@@ -1085,12 +1086,16 @@ pub fn forces(
 ) -> BTreeMap<u32, FrontForce> {
     // Fire, men, elements, and elements times training of each stock.
     let mut of: BTreeMap<Stock, (Fixed, i64, Fixed, Fixed)> = BTreeMap::new();
+    // The part of that fire that needs cover (`ArmyFire`).
+    let mut behind: BTreeMap<Stock, ArmyFire> = BTreeMap::new();
     for f in &cw.formations {
         if mil.types[f.unit as usize].domain != Domain::Land {
             continue;
         }
         let e = of.entry(Stock::of(f)).or_default();
         e.0 += mil.land_fire(&f.equipment);
+        let own = behind.entry(Stock::of(f)).or_default();
+        own.add(mil, f.unit, super::state::men(mil, f), &f.equipment);
         e.1 += super::state::men(mil, f);
         e.2 += f.elements;
         e.3 += f.training * f.elements;
@@ -1099,7 +1104,7 @@ pub fn forces(
     let mut used: BTreeMap<Stock, Fixed> = BTreeMap::new();
     let mut out = BTreeMap::new();
     for (front, list) in cc.on_line() {
-        let (mut men, mut fire) = (0i64, Fixed::ZERO);
+        let (mut men, mut fire) = (0i64, ArmyFire::default());
         let (mut elements, mut trained) = (Fixed::ZERO, Fixed::ZERO);
         let mut by_class: BTreeMap<Mobility, i64> = BTreeMap::new();
         for c in list {
@@ -1119,7 +1124,14 @@ pub fn forces(
                 };
                 let m = share(sm);
                 men += m;
-                fire += Fixed::from_raw(share(sf.raw()));
+                let sb = behind.get(s).map_or(Fixed::ZERO, ArmyFire::behind);
+                fire.add_fire(
+                    mil,
+                    s.kind.unit,
+                    Fixed::from_int(m),
+                    Fixed::from_raw(share(sf.raw())),
+                    Fixed::from_raw(share(sb.raw())),
+                );
                 elements += to - from;
                 trained += Fixed::from_raw(share(st.raw())) * c.cohesion;
                 *by_class
@@ -1135,7 +1147,7 @@ pub fn forces(
             front,
             FrontForce {
                 men: men.max(0) as u64,
-                fire,
+                fire: fire.total(mil),
                 mobility,
                 training: elements.is_positive().then(|| trained / elements),
             },

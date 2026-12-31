@@ -30,6 +30,7 @@ use laplace_schelling::Fixed;
 use laplace_schelling::hash::{HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
+use super::calc::ArmyFire;
 use super::catalogue::{Domain, Military, Mobility};
 use super::fight::Fighting;
 use super::state::{CountryWar, Formation};
@@ -808,6 +809,8 @@ pub fn forces(
 ) -> BTreeMap<u32, FrontForce> {
     // Fire, men and elements of each kind.
     let mut kind: BTreeMap<Kind, (Fixed, i64, Fixed)> = BTreeMap::new();
+    // The part of that fire that needs cover (`ArmyFire`).
+    let mut behind: BTreeMap<Kind, ArmyFire> = BTreeMap::new();
     for f in &cw.formations {
         if mil.types[f.unit as usize].domain != Domain::Land || f.colonial {
             continue;
@@ -816,6 +819,8 @@ pub fn forces(
             .entry(Kind::of(f))
             .or_insert((Fixed::ZERO, 0, Fixed::ZERO));
         e.0 += mil.land_fire(&f.equipment);
+        let own = behind.entry(Kind::of(f)).or_default();
+        own.add(mil, f.unit, super::state::men(mil, f), &f.equipment);
         e.1 += super::state::men(mil, f);
         e.2 += f.elements;
     }
@@ -828,7 +833,7 @@ pub fn forces(
             }
             ds = sum.into_iter().collect();
         }
-        let (mut men, mut fire) = (0i64, Fixed::ZERO);
+        let (mut men, mut fire) = (0i64, ArmyFire::default());
         let mut by_class: BTreeMap<Mobility, i64> = BTreeMap::new();
         for (k, el) in ds {
             let Some(&(kf, km, ke)) = kind.get(&k) else {
@@ -837,16 +842,18 @@ pub fn forces(
             if !ke.is_positive() {
                 continue;
             }
-            let (m, f) = if exact {
-                let (el, ke) = (el.min(ke).raw(), ke.raw());
-                (Fixed::from_int(km).mul_ratio(el, ke), kf.mul_ratio(el, ke))
-            } else {
-                let part = (el / ke).min(Fixed::ONE);
-                (Fixed::from_int(km) * part, kf * part)
+            let kb = behind.get(&k).map_or(Fixed::ZERO, ArmyFire::behind);
+            let part = |x: Fixed| {
+                if exact {
+                    x.mul_ratio(el.min(ke).raw(), ke.raw())
+                } else {
+                    x * (el / ke).min(Fixed::ONE)
+                }
             };
+            let m = part(Fixed::from_int(km));
+            fire.add_fire(mil, k.unit, m, part(kf), part(kb));
             let m = m.to_int_round();
             men += m;
-            fire += f;
             *by_class
                 .entry(mil.spec(k.unit, k.generation as usize).mobility)
                 .or_default() += m;
@@ -859,7 +866,7 @@ pub fn forces(
             front,
             FrontForce {
                 men: men.max(0) as u64,
-                fire,
+                fire: fire.total(mil),
                 mobility,
                 training: None,
             },

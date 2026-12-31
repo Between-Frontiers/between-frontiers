@@ -3671,6 +3671,10 @@ pub struct Switches {
     /// `war`. Off: the division among the segments drops the remainder, so a country with fewer
     /// aircraft of a kind than segments has none of them in the air.
     pub exact_air_share: bool,
+    /// The guns, the tanks and the anti-aircraft arm need men of the line in front of them
+    /// (`war::calc::ArmyFire`, `cover` in `data/military/rules.ron`), with `war`: those nobody
+    /// covers fight with their light arms alone. Off: an army's fire is the sum of what each holds.
+    pub infantry_cover: bool,
     /// 3b, the refill by the class (`war::ByClassRule::refill`, with `peace_army_by_class`): the
     /// men a January brings in, the class that leaves and the growth together, are at most the
     /// share of the class the law takes. Off: 1a's step bounds only the net change, and an army
@@ -4497,6 +4501,7 @@ impl Switches {
         "exact_front_fire",
         "exact_front_share",
         "exact_air_share",
+        "infantry_cover",
         "contingent_moves",
         "theatre_goals",
         "expedition_by_contingent",
@@ -4921,6 +4926,7 @@ impl Switches {
             "exact_front_fire" => self.exact_front_fire = true,
             "exact_front_share" => self.exact_front_share = true,
             "exact_air_share" => self.exact_air_share = true,
+            "infantry_cover" => self.infantry_cover = true,
             "peace_refill_by_class" => self.peace_refill_by_class = true,
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,

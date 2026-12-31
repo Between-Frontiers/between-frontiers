@@ -885,6 +885,11 @@
     // fix. Off: the division among the segments drops the remainder, so a country with fewer
     // aircraft of a kind than segments has none of them in the air.
     exact_air_share: false,
+    // The guns and the tanks need a line in front of them (`data/military/rules.ron`, cover): a
+    // thousand men of the line cover 500 behind it, and those nobody covers fight with their light
+    // arms alone. Needs `war`. Off: an army's fire is the sum of what each holds, and an army of
+    // artillery alone has 5.7 times the fire of one of infantry.
+    infantry_cover: false,
     // 3b, the refill by the class (`data/military/peace.ron`, by_class): with
     // peace_army_by_class, the men a January brings in are at most the share of the class the
     // law takes, the class that leaves first. Off: 1a's step bounds the net change only.

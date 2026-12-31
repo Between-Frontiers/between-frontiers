@@ -15,8 +15,8 @@ use laplace_schelling::hash::{HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
 use super::calc::{
-    AirGroup, AirSide, LandField, LandSide, Posture, Segment, TerrainMix, air_step, apportion,
-    land_step, pursuit_km, whole_share,
+    AirGroup, AirSide, ArmyFire, LandField, LandSide, Posture, Segment, TerrainMix, air_step,
+    apportion, land_step, pursuit_km, whole_share,
 };
 use super::catalogue::{Domain, Military, Mobility, Terrain};
 use super::doctrine::Generation;
@@ -350,6 +350,10 @@ fn strength(mil: &Military, c: &CountryWar) -> Strength {
         .collect();
     let men_total: i64 = land.iter().map(|f| men(mil, f)).sum();
     let equipment: Vec<(u16, Fixed)> = land.iter().flat_map(|f| f.equipment.clone()).collect();
+    let mut fire = ArmyFire::default();
+    for f in &land {
+        fire.add(mil, f.unit, men(mil, f), &f.equipment);
+    }
     let elements: Fixed = land.iter().map(|f| f.elements).sum();
     let training = if elements.is_positive() {
         land.iter().map(|f| f.training * f.elements).sum::<Fixed>() / elements
@@ -358,7 +362,7 @@ fn strength(mil: &Military, c: &CountryWar) -> Strength {
     };
     Strength {
         men: men_total.max(0) as u64,
-        fire: mil.land_fire(&equipment),
+        fire: fire.total(mil),
         protection: mil.protection(&equipment),
         training,
         mobility: majority_mobility(mil, &c.formations),
