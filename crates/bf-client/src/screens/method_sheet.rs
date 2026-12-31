@@ -543,10 +543,11 @@ fn losers(ui: &mut Ui, i18n: &I18n, sheet: &mut Sheet, a: &AheadView) {
     }
     let heads = ["ahead-col-sector", "ahead-col-loss", "ahead-col-output"].map(|k| i18n.tr(k));
     let drawn = table(ui, [&*heads[0], &*heads[1], &*heads[2]], &lines);
-    if gathered && let Some(last) = drawn.last() {
-        if last.clicked() || keys::single(ui, "ahead.losers", 'O', last.rect) {
-            sheet.all_losers = !sheet.all_losers;
-        }
+    if gathered
+        && let Some(last) = drawn.last()
+        && (last.clicked() || keys::single(ui, "ahead.losers", 'O', last.rect))
+    {
+        sheet.all_losers = !sheet.all_losers;
     }
 }
 
