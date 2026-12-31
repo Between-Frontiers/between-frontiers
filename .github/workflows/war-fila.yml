@@ -15,49 +15,100 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: front-follows
-            sha: 'f9c4c8558ba09362e28495b3a96257cdbcf18a2e'
-            part: sim
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test contingents --test war_fronts --test war_support --test war_colonial --test trade_by_pair'
-          - branch: front-follows
-            sha: 'f9c4c8558ba09362e28495b3a96257cdbcf18a2e'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: loan-worth
-            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
-            part: check
-            args: 'check -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
-          - branch: loan-worth
-            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
-            part: client
-            args: 'test -j 1 -p bf-client --no-fail-fast --test loan_on_table --test empty_clause_on_table --test counter_own_offer --test treaty_drag --test i18n_keys --test one_panel --test drawing_ratchet'
-          - branch: loan-worth
-            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
-            part: lib
-            args: 'test -j 1 -p bf-client --lib treat'
-          - branch: loan-worth
-            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: ships-by-number
-            sha: '96693366b2890fca2bd965e2e9caa9e71b05ef63'
-            part: sim
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test fleet_missions --test ai_fleet --test war_sea --test sea_zones --test fleet_fuel --test wiki_reference'
-          - branch: ships-by-number
-            sha: '96693366b2890fca2bd965e2e9caa9e71b05ef63'
-            part: client
-            args: 'test -j 1 -p bf-client --no-fail-fast --test fleet_layout --test map_menu --test map_pick_places --test i18n_keys --test player_commands --test drawing_ratchet --test one_panel'
-          - branch: ships-by-number
-            sha: '96693366b2890fca2bd965e2e9caa9e71b05ef63'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
           - branch: exact-air-share
-            sha: '6ccfd0620be893f05e2fbee5f0e67d04a5ee64c6'
+            sha: '0e9d7835c258b93d62d08f2a52bc00640b4049a9'
+            part: why
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test exact_air_share'
+          - branch: exact-air-share
+            sha: '812eae4818128aa3ff1070ffe620a66887c52a5e'
             part: sim
             args: 'test -j 1 -p bf-sim --no-fail-fast --lib --test exact_air_share --test war_sea --test wiki_reference --test command_order --test trade_by_pair --test war_fronts'
           - branch: exact-air-share
-            sha: '6ccfd0620be893f05e2fbee5f0e67d04a5ee64c6'
+            sha: '812eae4818128aa3ff1070ffe620a66887c52a5e'
             part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: march-to-the-line
+            sha: '883d5f3e0cf2627f84389b61a52dbaa858c19d20'
+            part: client-1241
+            args: 'test -j 1 -p bf-client --no-fail-fast --test war_decisions --test crisis_ai_layout --test i18n_keys --test one_panel --test drawing_ratchet'
+          - branch: march-to-the-line
+            sha: '883d5f3e0cf2627f84389b61a52dbaa858c19d20'
+            part: sim-1249
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test march_to_the_line --test contingents --test war_fronts --test war_colonial --test wiki_reference --test command_order --test trade_by_pair --test profiles -- --nocapture'
+          - branch: march-to-the-line
+            sha: '883d5f3e0cf2627f84389b61a52dbaa858c19d20'
+            part: hash-1242
+            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: march-to-the-line
+            sha: '883d5f3e0cf2627f84389b61a52dbaa858c19d20'
+            part: clippy-1243
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: battles
+            sha: 'e02899962dd564a14a9817167f9dfa210b7b5b39'
+            part: sim-1251
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test battles --test contingents --test war_fronts --test war_land --test front_pace --test march_to_the_line --test wiki_reference --test command_order --test world_schema --test trade_by_pair --test profiles -- --nocapture'
+          - branch: battles
+            sha: 'e02899962dd564a14a9817167f9dfa210b7b5b39'
+            part: lib-1252
+            args: 'test -j 1 -p bf-sim --lib war::'
+          - branch: battles
+            sha: 'e02899962dd564a14a9817167f9dfa210b7b5b39'
+            part: hash-1253
+            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: battles
+            sha: 'e02899962dd564a14a9817167f9dfa210b7b5b39'
+            part: clippy-1254
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: infantry-cover
+            sha: 'c5bd22db9cf1e97a9e3758c649592fa34ad0c8fb'
+            part: sim-311
+            args: 'test -j 1 -p bf-sim --no-fail-fast --lib --test infantry_cover --test wiki_reference --test command_order --test trade_by_pair --test war_fronts --test contingents --test war_1925'
+          - branch: infantry-cover
+            sha: 'c5bd22db9cf1e97a9e3758c649592fa34ad0c8fb'
+            part: hash-312
+            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: infantry-cover
+            sha: 'c5bd22db9cf1e97a9e3758c649592fa34ad0c8fb'
+            part: clippy-313
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: peace-answer-why
+            sha: '214a92eca1dd0a5c560283de9f0da47a081b8ffe'
+            part: lib-105
+            args: 'test -j 1 -p bf-client --lib treaty_'
+          - branch: peace-answer-why
+            sha: '214a92eca1dd0a5c560283de9f0da47a081b8ffe'
+            part: client-107-110
+            args: 'test -j 1 -p bf-client --no-fail-fast --test peace_table --test treaty_drag --test i18n_keys --test one_panel --test drawing_ratchet'
+          - branch: peace-answer-why
+            sha: '214a92eca1dd0a5c560283de9f0da47a081b8ffe'
+            part: texts-108
+            args: 'test -j 1 -p bf-i18n -p bf-sim --test parity --test wiki_reference --no-fail-fast'
+          - branch: peace-answer-why
+            sha: '214a92eca1dd0a5c560283de9f0da47a081b8ffe'
+            part: clippy-109
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: peace-request-stays
+            sha: 'c7bd2528af524f9a5fb204209ce7ffa44559a171'
+            part: sim-1369
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test peace_request_stays --test even_peace'
+          - branch: peace-more-land
+            sha: '583f060e812f3efee2b8c947d17e4df11a20c7a2'
+            part: report-1333
+            args: 'test -j 1 -p bf-sim --test peace_more_land -- --ignored --nocapture'
+          - branch: nuclear-reach
+            sha: '0387ba3aa2d57bc0bad916a5a6f15db00a304a20'
+            part: client-8-10
+            args: 'test -j 1 -p bf-client --no-fail-fast --test strike_reach --test nuclear_panel --test nuclear_reach_layout --test player_commands --test i18n_keys --test one_panel --test drawing_ratchet'
+          - branch: nuclear-reach
+            sha: '0387ba3aa2d57bc0bad916a5a6f15db00a304a20'
+            part: texts-11
+            args: 'test -j 1 -p bf-i18n -p bf-sim --test parity --test wiki_reference --test war_launcher_range --no-fail-fast'
+          - branch: nuclear-reach
+            sha: '0387ba3aa2d57bc0bad916a5a6f15db00a304a20'
+            part: clippy-12
             args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
 
     env:
@@ -116,7 +167,7 @@ jobs:
             echo "cargo $ARGS"
             echo "status: ${{ job.status }}"
             if [[ -f "$RUNNER_TEMP/full.log" ]]; then
-              grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 80 || true
+              grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 200 || true
               tail -n 100 "$RUNNER_TEMP/full.log"
             fi
           } > "$RUNNER_TEMP/result.log"
