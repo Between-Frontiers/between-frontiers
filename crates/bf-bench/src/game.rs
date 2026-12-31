@@ -1599,8 +1599,10 @@ fn confidence_changes(w: &bf_sim::game::GameWorld, d: Date, seen: &mut Vec<(bool
             && let (Some(c), Some(m)) = (w.confidence.markets.get(mi), w.econ.markets.get(mi))
         {
             println!(
-                "CONF {} {}-{:02} inv {} bank {} house {} run {} insured {} loss {:?} contagion {} effects {:?} pool {} treasury {} gdp {} own {}",
-                x.tag, d.year, d.month, c.investor, c.bank, c.household, c.run, c.insured,
+                "CONF {} {}-{:02} taken {} inv {} bank {} house {} run {} insured {} loss {:?} contagion {} effects {:?} pool {} treasury {} gdp {} own {}",
+                x.tag, d.year, d.month,
+                bf_sim::econ::week::TAKEN[mi].load(std::sync::atomic::Ordering::Relaxed),
+                c.investor, c.bank, c.household, c.run, c.insured,
                 c.loss, c.contagion, c.effects, m.pool, m.treasury, m.gdp_last_year,
                 m.laws.effects[0].state_ownership,
             );
