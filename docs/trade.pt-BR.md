@@ -720,6 +720,34 @@ mundial +0,4 a +1,5 % (até +3,1σ em 2025; +1,6σ em 1935); população +0,1 a 
 faixa da população tem desvio de poucos milhões). Desligada: hash de 10 anos e série de 101 anos
 idênticos aos do `main`.
 
+## 17. O primeiro ano (chave `first_year_trade`, desligada)
+
+O fluxo por par só vira "último ano" em 1º de janeiro (`TradeState::roll_year`). Em 1925 nenhum ano
+fechou, e a diplomacia errava de dois jeitos: quem lia só o último ano via comércio zero, e quem lia
+o ano corrente dividia algumas semanas de comércio pelo PIB de um ano inteiro. Em 9 de janeiro de
+1925, a Pasta do Comércio do Brasil sobretaxava o Reino Unido, um dos seus maiores fornecedores.
+
+Com a chave, enquanto nenhum ano fechou:
+
+- **Partes do comércio** (a dependência da EP1, `pressure`, e o agravo do neutro,
+  `war::grievance`): lidas nas semanas já corridas. A parte não precisa de escala.
+- **Comércio sobre o PIB** (o termo do comércio na hostilidade, `relations`, e o canal do comércio na
+  influência, `influence`): as semanas de comércio sobre a produção das mesmas semanas
+  (`gdp_running`), que cresce no mesmo passo.
+- **Valor por ano** (o preço de uma cláusula de tarifa, `preference`): o ano corrente no ritmo da
+  produção do vendedor (`Economy::exports_so_far`).
+- **Nada comprado ainda:** o país não sabe de quem depende e não mexe em tarifa nem em embargo.
+
+Desligada, tudo segue como antes. Nada novo no save. O valor da quebra de uma cláusula de tarifa, que
+só o comando do jogador provoca, usa a mesma conta com ou sem a chave.
+
+**Por que não encher o último ano na abertura:** o jogo passaria a tratar uma estimativa como o ano
+de 1924 fechado: a influência deixaria de ler o ano corrente, e as telas de comércio, tarifa e guerra
+mostrariam a estimativa como dado.
+
+**O que fica de fora:** o país nascido durante a partida também passa até um ano sem último ano
+fechado, e a chave não o cobre.
+
 ## Fontes
 
 - Clemens, M. A.; Williamson, J. G. "Why did the tariff–growth correlation change after 1950?".

@@ -1555,7 +1555,7 @@ fn fix_in_country(world: &mut GameWorld, ci: usize, kind: u16, method: Option<u8
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
 /// `by` breaks every tariff clause it gives `partner` in the agreements in force (CT2): worth the
-/// points on last year's imports from the partner, a test failed.
+/// points on a year's imports from the partner (`Economy::yearly_exports`), a test failed.
 fn break_tariff_clauses(
     world: &mut GameWorld,
     date: Date,
@@ -1564,13 +1564,7 @@ fn break_tariff_clauses(
     per_mille: Option<i16>,
 ) {
     use crate::treaty::ClauseKind;
-    let t = &world.econ.trade;
-    let n = usize::from(t.n);
-    let bought = t
-        .last_year
-        .get(pi * n + bi)
-        .copied()
-        .unwrap_or(laplace_schelling::Fixed::ZERO);
+    let bought = world.econ.yearly_exports(pi, bi);
     let value =
         bought * laplace_schelling::Fixed::from_ratio(i64::from(per_mille.unwrap_or(0)), 1000);
     let clauses: Vec<(u32, usize)> = world
@@ -3738,6 +3732,12 @@ pub struct Switches {
     /// power lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`.
     /// Off: at −1000 the fund opens nothing.
     pub fear_leaves_some_works: bool,
+    /// The first year's trade in diplomacy (`docs/trade.pt-BR.md`, "O primeiro ano"): while no
+    /// year has closed, the dependence the AI's tariffs read, the hostility's trade, the influence's
+    /// trade channel, the neutrals' grievance and the price of a tariff clause read the year so far,
+    /// against the output of the same weeks. Off: until 1 January 1926 some of them see no
+    /// trade at all, and the others weigh some weeks of trade against a whole year's output.
+    pub first_year_trade: bool,
     /// Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     /// (docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found of the
     /// whole basket, so that a shortage of banking or of services kills as hunger does.
@@ -4582,6 +4582,7 @@ impl Switches {
         "farm_levels_put_back",
         "hand_farms_last",
         "first_levels_by_remainder",
+        "first_year_trade",
         "tractor_pace_by_gain",
         "trades_by_census",
         "port_needs_coast",
@@ -4780,6 +4781,7 @@ impl Switches {
             "farm_levels_put_back" => self.farm_levels_put_back = true,
             "hand_farms_last" => self.hand_farms_last = true,
             "first_levels_by_remainder" => self.first_levels_by_remainder = true,
+            "first_year_trade" => self.first_year_trade = true,
             "tractor_pace_by_gain" => self.tractor_pace_by_gain = true,
             "trades_by_census" => self.trades_by_census = true,
             "port_needs_coast" => self.port_needs_coast = true,

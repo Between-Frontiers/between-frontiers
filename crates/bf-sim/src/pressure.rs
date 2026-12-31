@@ -38,6 +38,10 @@ pub struct PressureRules {
     pub dependence_max: u32,
     /// A seller above this share of the favourite (65,535ths) counts as a substitute.
     pub substitute_min: u16,
+    /// `Switches::first_year_trade`: while no year has closed, the dependence is read in the
+    /// year so far. Set from the switch, not from the data.
+    #[serde(default)]
+    pub first_year: bool,
 }
 
 /// What the system reads.
@@ -67,20 +71,22 @@ pub enum Move {
 /// The share of `a`'s imports that `b` sells it, last year, per mille.
 pub fn dependence(world: &GameWorld, a: usize, b: usize) -> u32 {
     let t = &world.econ.trade;
-    let k = usize::from(t.n);
+    share_bought(&t.last_year, usize::from(t.n), a, b).unwrap_or(0)
+}
+
+/// The share of `a`'s imports in `flows` that `b` sells it, per mille; `None` if it bought
+/// nothing abroad.
+fn share_bought(flows: &[laplace_schelling::Fixed], k: usize, a: usize, b: usize) -> Option<u32> {
     if a >= k || b >= k {
-        return 0;
+        return None;
     }
     let bought = |s: usize| {
-        t.last_year
+        flows
             .get(s * k + a)
             .map_or(0, |v| i128::from(v.raw().max(0)))
     };
     let all: i128 = (0..k).filter(|&s| s != a).map(bought).sum();
-    if all <= 0 {
-        return 0;
-    }
-    (bought(b) * 1000 / all).clamp(0, 1000) as u32
+    (all > 0).then(|| (bought(b) * 1000 / all).clamp(0, 1000) as u32)
 }
 
 /// Whether `b` is, in some building group, the only seller `a` leans toward above `min`.
@@ -136,10 +142,18 @@ pub fn moves_of(
     a: usize,
 ) -> Vec<(Move, Motive)> {
     let mut out = Vec::new();
+    let trade = &world.econ.trade;
+    let flows = trade.flows(rules.first_year);
+    // With `first_year`, imports not seen yet are not imports the country can do without.
+    let unknown = rules.first_year && trade.first_year();
     for b in (0..world.countries.len()).filter(|&b| b != a) {
         let (ai, bi) = (a as u16, b as u16);
         let hostility = rel.pair(ai, bi).map_or(0, |p| p.hostility);
-        let sold = dependence(world, a, b);
+        let bought = share_bought(flows, usize::from(trade.n), a, b);
+        if bought.is_none() && unknown {
+            continue;
+        }
+        let sold = bought.unwrap_or(0);
         // What keeps the country from pressing this partner, if anything.
         let held = if sold > rules.dependence_max {
             Some(Motive::Dependence(sold as u16))

@@ -364,6 +364,12 @@
     // lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`. Off: at
     // −1000 the fund opens nothing.
     fear_leaves_some_works: false,
+    // The first year's trade in diplomacy (`docs/trade.pt-BR.md`, "O primeiro ano"): while no
+    // year has closed, the dependence the AI's tariffs read, the hostility's trade, the influence's
+    // trade channel, the neutrals' grievance and the price of a tariff clause read the year so far,
+    // against the output of the same weeks. Off: until 1 January 1926 some of them see no
+    // trade at all, and the others weigh some weeks of trade against a whole year's output.
+    first_year_trade: false,
     // Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     // (`econ::week`, docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found
     // of the whole basket, so that a shortage of banking or of services kills as hunger does.
