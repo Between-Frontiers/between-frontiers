@@ -55,7 +55,9 @@ fn it_measures_every_state_and_changes_nothing_else() {
 
 #[test]
 fn the_opening_and_the_colonies_are_read() {
-    let d = load(true);
+    let mut d = load(true);
+    // The colonial units exist only with the movements that measure them.
+    d.switches.independence = true;
     let s = session(&d, Date::new(1925, 1, 1));
     assert!(
         s.world().tension.is_empty(),
