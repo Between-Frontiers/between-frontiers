@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-Between-Frontiers
 """Re-download and re-render the 1925 country flags from Wikimedia Commons.
 
 Run from the repository root:

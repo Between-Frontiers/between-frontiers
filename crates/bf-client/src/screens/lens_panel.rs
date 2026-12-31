@@ -496,7 +496,7 @@ pub fn show(
         // The key tips stand on the tabs' upper edge, a little above the region.
         ui.set_clip_rect(lay.frame.intersect(ui.ctx().content_rect()));
         let mut f = fam;
-        let options = vec![
+        let mut options = vec![
             (Family::Political, i18n.tr("lens-political")),
             (Family::Resources, i18n.tr("lens-resources")),
             (Family::Climate, i18n.tr("lens-climate")),
@@ -518,8 +518,12 @@ pub fn show(
             Tip::Command(id::MODE_STATES),
             Tip::Command(id::MODE_TRADE),
         ];
+        // The lens of trade reads a campaign: the choice of the country has none yet.
+        if pinned.is_none() {
+            options.retain(|(f, _)| *f != Family::Trade);
+        }
         // The keys of these commands are read by the game screen, folded or not.
-        let changed = keys::segmented(&mut ui, &mut f, &options, &tips);
+        let changed = keys::segmented(&mut ui, &mut f, &options, &tips[..options.len()]);
         let used = ui.min_rect().height();
         ui.ctx().data_mut(|d| d.insert_temp(families_id(), used));
         if changed {
