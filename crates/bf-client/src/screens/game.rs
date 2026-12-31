@@ -2592,6 +2592,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if res.open_forces {
             state.open(Folder::Government(Tab::Forces));
         }
+        if let Some(unit) = &res.open_unit {
+            state.war = None;
+            super::forces::open_unit(ui.ctx(), unit);
+            open_forces(state);
+        }
         // Peace goes through the negotiation table, in the Agendas, with the enemy fixed.
         if let (Some(enemy), Some(me)) = (res.peace, snap.player.clone()) {
             let table = snap.treaty_table.as_deref();

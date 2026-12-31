@@ -955,6 +955,7 @@ programme-note = Os núcleos vêm das usinas de núcleos do país e do mercado. 
 
 programme-test = Testar a arma
 programme-test-note = O teste torna o arsenal conhecido de todos: até ele, os outros contam metade das suas ogivas. Ele é ouvido no mundo inteiro e não se desfaz.
+programme-test-whole = O teste pede uma ogiva inteira, e a primeira ainda está sendo montada. O botão abre quando ela ficar pronta.
 programme-test-asked = Teste marcado: acontece na semana que vem.
 programme-tested = Arma testada: o arsenal é conhecido de todos.
 
@@ -965,6 +966,17 @@ strike-countervalue = Contravalor
 strike-warheads = Ogivas
 strike-warheads-tip = Quantas ogivas lançar, até as que os lançadores carregam
 strike-ready = Ogivas prontas nos lançadores
+strike-reaching = Delas, alcançam { $capital }
+strike-none-reaches = Nenhum lançador alcança { $capital }: { $n ->
+    [one] a ogiva pronta não tem como sair
+   *[other] as { $ready } ogivas prontas não têm como sair
+}.
+strike-short = { $launcher }: alcance de { $range } km. { $capital } fica a { $away } km do ponto de lançamento mais próximo.
+strike-short-sea = { $launcher }: alcance de { $range } km. { $capital } fica a { $away } km da costa mais próxima.
+strike-would-reach = Chegariam ao alvo:
+strike-would = Ver { $launcher } (alcance de { $range } km)
+strike-would-anywhere = Ver { $launcher } (alcança qualquer lugar)
+strike-base-would = Uma base cedida por acordo a até { $range } km de { $capital } também resolve, com os lançadores que você já tem.
 strike-dead = Mortos estimados, se todas chegarem
 strike-men = Homens das forças de terra do inimigo postos fora da guerra
 strike-stain = A reputação de segurança perde o equivalente a { $years } anos do custo das nossas forças.
@@ -980,6 +992,10 @@ strike-confirm-line = { $n ->
     [one] { $warheads } ogiva
    *[other] { $warheads } ogivas
 } sobre { ART($country) }, cerca de { $dead } mortos. Não se desfaz. Um ponto de restauração é gravado antes.
+strike-confirm-part = { $n ->
+    [one] Sai { $warheads }
+   *[other] Saem { $warheads }
+} das { $ready } ogivas prontas: só { $reaching } alcançam o alvo.
 
 # A precipitação (N8)
 war-fallout = Precipitação nuclear

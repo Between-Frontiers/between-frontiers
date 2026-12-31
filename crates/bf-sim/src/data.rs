@@ -2300,7 +2300,6 @@ impl GameData {
                                         military: Arc::new(w.military.clone()),
                                     })
                                 });
-                            c.request_stays = switches.peace_request_stays;
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
                                     Some(debts) if switches.annuity_steps => {

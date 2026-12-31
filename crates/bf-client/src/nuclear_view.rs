@@ -94,12 +94,85 @@ pub fn add_escalation(
     }
 }
 
+/// FN3: one generation of a launcher and its range.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Launcher {
+    pub unit: String,
+    /// From 1, as the screens number them.
+    pub generation: u8,
+    /// Its range, km; `None` when it reaches anywhere.
+    pub km: Option<u32>,
+}
+
+/// FN3: a launcher the player holds that does not reach the target.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShortLauncher {
+    pub launcher: Launcher,
+    /// How far the target lies, km: from the nearest state it launches from, or from the coast.
+    pub away: u32,
+    /// It launches from the sea.
+    pub sea: bool,
+}
+
+/// The launchers `me` holds that do not reach `other`, and the first generation of each type
+/// that would; both empty with the ranges off.
+fn short_of(
+    world: &GameWorld,
+    mil: &Military,
+    me: u16,
+    other: u16,
+) -> (Vec<ShortLauncher>, Vec<Launcher>) {
+    let Some(range) = mil.range.as_deref() else {
+        return Default::default();
+    };
+    let (Some(c), Some(target)) = (
+        world.war.countries.get(usize::from(me)),
+        range.target(world, other),
+    ) else {
+        return Default::default();
+    };
+    let from = range.launch_states(world, me);
+    let launcher = |ty: u16, g: u8| Launcher {
+        unit: mil.types[usize::from(ty)].key.clone(),
+        generation: g + 1,
+        km: range.km(ty, g),
+    };
+    let mut held: Vec<(u16, u8)> = (c.formations.iter())
+        .filter(|f| f.elements >= laplace_schelling::Fixed::ONE)
+        .map(|f| (f.unit, f.generation))
+        .collect();
+    held.sort_unstable();
+    held.dedup();
+    let short = (held.into_iter())
+        .filter(|&(ty, g)| !range.reaches(ty, g, &from, target))
+        .filter_map(|(ty, g)| {
+            Some(ShortLauncher {
+                launcher: launcher(ty, g),
+                away: range.km_to(ty, &from, target)?,
+                sea: Some(ty) == range.submarine,
+            })
+        })
+        .collect();
+    let mut would: Vec<(u16, u8)> = (range.ranges.keys().copied())
+        .filter(|&(ty, g)| range.reaches(ty, g, &from, target))
+        .collect();
+    would.dedup_by_key(|(ty, _)| *ty);
+    let would = would.into_iter().map(|(ty, g)| launcher(ty, g)).collect();
+    (short, would)
+}
+
 /// What the player reads before a use (step 4; N5–N7).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StrikeView {
     pub target: String,
-    /// Warheads on launchers, ready to go.
+    /// Warheads on launchers, ready to go, and of them those whose launchers reach the target:
+    /// a use launches no more than these (`nuclear_use::deliverable_on`).
+    pub ready: u64,
     pub deliverable: u64,
+    /// Launchers held that do not reach the target, by type and generation.
+    pub short: Vec<ShortLauncher>,
+    /// With none that reaches: the first generation of each type that would.
+    pub would: Vec<Launcher>,
     /// Dead a warhead that arrives makes, on the cities and on the forces.
     pub per_countervalue: u64,
     pub per_counterforce: u64,
@@ -114,7 +187,8 @@ pub struct StrikeView {
     pub years_since: Option<i64>,
 }
 
-/// The use `me` could make on `other`, `days` into the calendar.
+/// The use `me` could make on `other`, `days` into the calendar; `None` without a warhead on a
+/// launcher.
 pub fn strike_view(
     world: &GameWorld,
     mil: &Military,
@@ -123,10 +197,12 @@ pub fn strike_view(
     days: i64,
 ) -> Option<StrikeView> {
     let c = world.war.countries.get(usize::from(me))?;
-    let deliverable = bf_sim::war::nuclear_use::deliverable(mil, c);
-    if deliverable == 0 {
+    let ready = bf_sim::war::nuclear_use::deliverable(mil, c);
+    if ready == 0 {
         return None;
     }
+    let deliverable = bf_sim::war::nuclear_use::deliverable_on(mil, world, me, other);
+    let (short, would) = short_of(world, mil, me, other);
     let n = &mil.rules.nuclear;
     let nuc = &world.war.nuclear;
     // U3: the dead of one of our warheads, at their mean equivalent megatons.
@@ -148,7 +224,10 @@ pub fn strike_view(
             .iter()
             .nth(usize::from(other))
             .map_or_else(String::new, |(_, c)| c.tag.clone()),
+        ready,
         deliverable,
+        short,
+        would,
         per_countervalue: per,
         per_counterforce: per * u64::from(n.counterforce_civilians) / 1000,
         counterforce_men: u64::from(n.counterforce_men),
