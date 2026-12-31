@@ -899,6 +899,20 @@ Com a chave (`war::ceded`), que precisa de `war_will` e `land_price`:
 - **A contraproposta** tira os estados mais baratos que bastam para fechar a conta e mantém o resto.
 - **A própria oferta** segue valendo: o país assina o que ele mesmo propôs.
 - **A exigência da guerra** não livra a terra do preço: senão bastaria exigir o país inteiro ao declarar.
+- **Medida** (`land_in_war`, relatórios `--ignored`; perfil `play`, mundo de 1925, sem nada ocupado nem reivindicado).
+  Parte da terra do país, em valor, que o governo que quer sair cede só pelo fim da guerra:
+
+  | quem cede (a quem) | primeira semana e 60 % de apoio | 29,9 % | 20 % | 11 % | caído |
+  |---|---|---|---|---|---|
+  | Brasil (Uruguai) | 0 | 5,8 % | 9,2 % | 11,4 % | tudo |
+  | Bolívia (Paraguai), um estado só | 0 | 0 | 0 | 0 | tudo |
+  | França (Alemanha) | 0 | 8,5 % | 9,4 % | 12,6 % | tudo |
+  | Polônia (União Soviética) | 0 | 4,7 % | 7,4 % | 10,4 % | tudo |
+  | China (Japão) | 0 | 5,4 % | 7,7 % | 10,1 % | tudo |
+  | Estados Unidos (México) | 0 | 6,8 % | 10,0 % | 13,2 % | tudo |
+
+  Com um quarto da população ocupado, a parte cedida além do ocupado fica igual ou sobe até 3 pontos. As mesmas seis
+  guerras entre países da IA acabam no mesmo dia e com a mesma terra com e sem a chave.
 - **Para a tela:** `war::ceded::priced` dá cada estado com o preço; a mesa diz qual ele não cede, que não está ocupado
   nem reivindicado, e quanto é o apoio à guerra.
 
