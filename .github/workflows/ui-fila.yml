@@ -15,59 +15,18 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: tropas
-            sha: 'd3b4b0e1a17ce1a0154fa59d461ab3faaafe5cb0'
-            part: clippy
-            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
-          - branch: tropas
-            sha: 'd3b4b0e1a17ce1a0154fa59d461ab3faaafe5cb0'
-            part: cliente1
-            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test troops_screen --test front_lines --test fronts_view --test map_menu --test map_pick --test war_tabs --test peace_opens_ready --test agendas_war --test fleet_layout'
-          - branch: tropas
-            sha: 'd3b4b0e1a17ce1a0154fa59d461ab3faaafe5cb0'
-            part: cliente2
-            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test generation_choice_screen --test trade_lens_clicks --test build_lens_clicks --test shortcuts --test window_bar --test notice_stands --test exit_layout --test defence_tabs_layout --test folder_defence_layout --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
-          - branch: lente2
-            sha: '00a881dcb73344545fefea612b21c08ec1265689'
-            part: cliente1
-            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test trade_lens_clicks --test occupied_land --test notice_stands --test status_layout --test folder_trade_layout --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
-          - branch: divida
-            sha: '8851b335956150abd04fb461aab233ec67471f30'
-            part: clippy
-            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
-          - branch: divida
-            sha: '8851b335956150abd04fb461aab233ec67471f30'
-            part: cliente2
-            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test screen_figures --test notice_stands --test first_month --test bar_links --test status_layout --test shortcuts --test tariff_goods --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
-          - branch: folha
-            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
-            part: clippy
-            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
-          - branch: folha
-            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
-            part: cliente1
-            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test payroll_page --test methods_layout --test method_icons --test folder_treasury_layout --test folder_works_layout --test goods_tab --test levers_by_folder --test exit_layout'
-          - branch: folha
-            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
-            part: cliente2
-            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test first_month --test tax_orders --test state_metrics --test works_truth --test screen_figures --test notice_stands --test build_lens_clicks --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
-          - branch: folha
-            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
-            part: sim
-            args: 'test --locked -j 2 -p bf-sim --no-fail-fast --test method_ahead --test payroll_ahead --test wiki_reference --test world_schema'
           - branch: medida
-            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
-            part: metodo
-            args: 'test --locked --release -j 2 -p bf-sim --test method_ahead -- --ignored --nocapture'
-            profile: play
+            sha: '2b687c88924eb4792bb23c5ba2238dbccd632fc7'
+            part: clique-antes
+            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
           - branch: medida
-            sha: '1b42d5a0c01e2e22a9e25a57ce2f2125be3c3c20'
-            part: madeira
-            args: 'test --locked --release -j 2 -p bf-client --test probe_timber -- --ignored --nocapture'
-          - branch: medida
-            sha: '8851b335956150abd04fb461aab233ec67471f30'
-            part: pastas
-            args: 'test --locked --release -j 2 -p bf-client --test measure_folders -- --ignored --nocapture'
+            sha: '4f840c0a01a0d1e41389af5949cdc97d8afab10b'
+            part: clique-depois
+            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
+          - branch: clique
+            sha: 'e011c8261160191a54f2e1a4ac67da5728ddd0a4'
+            part: inteiro
+            args: 'test --locked -j 2 -p bf-client --test tax_orders --test folder_money_layout --test first_month --test layout_matrix --test levers_by_folder --test folder_treasury_layout --test government_folder --no-fail-fast -- --nocapture'
 
     env:
       CARGO_INCREMENTAL: '0'
