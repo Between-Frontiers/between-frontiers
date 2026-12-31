@@ -121,28 +121,19 @@ pub fn read(
             .nth(i)
             .map_or_else(|| "?".into(), |(_, c)| c.tag.clone())
     };
-    let year = date.year;
-    let mut over: Vec<Pair> = bf_sim::influence::influence_over(world, setup, me, year)
-        .into_iter()
-        .filter(|(b, _)| usize::from(*b) != me)
-        .map(|(b, _)| {
-            let b = usize::from(b);
-            pair(
-                &bf_sim::influence::channels(world, setup, me, b, year),
-                tag_of(b),
-            )
-        })
+    let readings = bf_sim::influence::Readings::new(world, setup, date.year);
+    let pairs = readings.pairs();
+    let pair_of = |a: u16, b: u16, other: u16| {
+        let reading = readings.pair(usize::from(a), usize::from(b));
+        pair(&reading, tag_of(usize::from(other)))
+    };
+    let mut over: Vec<Pair> = (pairs.iter())
+        .filter(|(a, _)| usize::from(*a) == me)
+        .map(|&(a, b)| pair_of(a, b, b))
         .collect();
-    let mut on: Vec<Pair> = bf_sim::influence::influence_on(world, setup, me, year)
-        .into_iter()
-        .filter(|(a, _)| usize::from(*a) != me)
-        .map(|(a, _)| {
-            let a = usize::from(a);
-            pair(
-                &bf_sim::influence::channels(world, setup, a, me, year),
-                tag_of(a),
-            )
-        })
+    let mut on: Vec<Pair> = (pairs.iter())
+        .filter(|(_, b)| usize::from(*b) == me)
+        .map(|&(a, b)| pair_of(a, b, a))
         .collect();
     let by_top = |a: &Pair, b: &Pair| b.top().total_cmp(&a.top()).then(a.other.cmp(&b.other));
     over.sort_by(by_top);

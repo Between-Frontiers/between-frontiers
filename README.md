@@ -1,3 +1,5 @@
+<img src="assets/brand/icon-256.png" alt="Between Frontiers" width="128">
+
 # Between Frontiers
 
 [Português](README.pt-BR.md)

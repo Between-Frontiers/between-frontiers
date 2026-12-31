@@ -86,6 +86,9 @@ pub struct CountryLine {
     pub imports: f64,
     /// Its balance of each good of [`LensView::goods`], in their order, as [`GoodLine::balance`].
     pub balance: Vec<f64>,
+    /// What it brings in of each of them (above zero) or sends out (below), from and to everyone,
+    /// at the same pace and prices.
+    pub net_import: Vec<f64>,
     /// The mean rate it charges on the player's goods, and the player on its goods, each good
     /// weighing the same.
     pub charges_us: Fixed,
@@ -228,16 +231,25 @@ pub fn fresh(last: &LensView, world: &GameWorld, tag: &str, date: Date, ask: &As
         && held(world, ci, date) == last.held
 }
 
-/// What a market makes of a good less what it asks for, in dollars at base prices over a year.
+/// What a market makes of a good less what it asks for, met or not, in dollars at base prices over
+/// a year.
 fn balance(m: &bf_sim::econ::Market, cat: &Catalogue, g: u16) -> f64 {
     let at = |v: &[Fixed]| v.get(usize::from(g)).copied().unwrap_or(Fixed::ZERO);
     // The supply counts what came in, and the demand what went out.
-    let net = at(&m.supply) - at(&m.demand) - at(&m.net_import);
-    let base = cat
-        .goods
-        .get(usize::from(g))
-        .map_or(Fixed::ZERO, |d| d.base_price);
-    net.to_f64_lossy() * base.to_f64_lossy() * WEEKS
+    a_year(at(&m.supply) - at(&m.demand) - at(&m.net_import), cat, g)
+}
+
+/// What a market brought in of a good last week (below zero, sent out), as [`balance`].
+fn net_import(m: &bf_sim::econ::Market, cat: &Catalogue, g: u16) -> f64 {
+    let net = m.net_import.get(usize::from(g)).copied();
+    a_year(net.unwrap_or(Fixed::ZERO), cat, g)
+}
+
+/// A week's quantity of a good, in dollars at base prices over a year.
+fn a_year(week: Fixed, cat: &Catalogue, g: u16) -> f64 {
+    let good = cat.goods.get(usize::from(g));
+    let base = good.map_or(Fixed::ZERO, |d| d.base_price);
+    week.to_f64_lossy() * base.to_f64_lossy() * WEEKS
 }
 
 /// The view; `None` without a player, an economy or trade by pair.
@@ -344,6 +356,7 @@ pub fn read(
                 exports: flow(ci, c),
                 imports: flow(c, ci),
                 balance: traded.iter().map(|&g| balance(m, cat, g)).collect(),
+                net_import: traded.iter().map(|&g| net_import(m, cat, g)).collect(),
                 charges_us: mean(&theirs),
                 we_charge: mean(&ours),
                 charges_us_on: theirs,

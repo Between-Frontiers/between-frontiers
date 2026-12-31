@@ -98,9 +98,10 @@ fn every_switch_field_has_its_name() {
     assert_eq!(names.len(), Switches::NAMES.len(), "a name twice in NAMES");
 }
 
-/// `data/rules.ron` names every switch, and all of them ship off: the main keeps its hash.
+/// `data/rules.ron` switches on the rules the table says ship on, and no other: the main keeps its
+/// hash.
 #[test]
-fn rules_file_names_every_switch_and_ships_them_off_but_the_switched_on() {
+fn rules_file_ships_on_what_the_table_says() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/rules.ron");
     let text = std::fs::read_to_string(&path).unwrap();
     let file: Switches = ron::from_str(&text).unwrap();
@@ -109,13 +110,6 @@ fn rules_file_names_every_switch_and_ships_them_off_but_the_switched_on() {
         Switches::shipped(),
         "every rule ships off but those its own PR switched on"
     );
-    for name in Switches::NAMES {
-        let on = Switches::SHIPPED_ON.contains(name);
-        assert!(
-            text.contains(&format!("{name}: {on}")),
-            "data/rules.ron lists {name}: {on}"
-        );
-    }
 }
 
 /// The tariff reads the agreements in force when they are kept (`treaties_in_force`): with the

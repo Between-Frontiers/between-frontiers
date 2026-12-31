@@ -18,7 +18,7 @@ pub const SPILL: Fixed = milli(500);
 /// freight it could not get: without a railway, the mine's ore stays at the mine.
 pub const ACCESS_WEIGHT: Fixed = milli(350);
 /// Local prices swing less than the market's: 30%–300% of base.
-const PRICES: PriceBand = PriceBand {
+pub(super) const PRICES: PriceBand = PriceBand {
     floor: milli(300),
     ceiling: milli(3000),
 };

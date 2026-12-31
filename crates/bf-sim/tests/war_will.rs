@@ -280,7 +280,7 @@ fn land_is_not_given_while_the_government_stands() {
 }
 
 /// The other side of it: Uruguay declared, and asks Brazil, who does not want out, for a state.
-/// Refused by the land, whatever is paid for it; given by who wants out. And to Uruguay, land out
+/// Refused by the land, whatever is paid for it; given by who wants out once Uruguay holds it. And to Uruguay, land out
 /// of its demand is something for its war.
 #[test]
 fn who_was_attacked_does_not_give_a_state() {
@@ -297,7 +297,10 @@ fn who_was_attacked_does_not_give_a_state() {
         Stance::Fights
     );
     assert_eq!(reply(&w, "BRA", "URY", &p).0, ProposalAnswer::Accept);
+    // Who wants out keeps a state so large while it holds it (`land_price_in_war`).
     support(&mut w, "BRA", |s| s.value = 299);
+    assert_eq!(reply(&w, "URY", "BRA", &p), refused);
+    hold(&mut w, "BRA-RS", "URY", 3);
     assert_eq!(reply(&w, "URY", "BRA", &p).0, ProposalAnswer::Accept);
 }
 
@@ -322,7 +325,7 @@ fn a_colony_is_given_for_its_price() {
         reply(&w, "URY", "GBR", &ask(twice)).0,
         ProposalAnswer::Accept
     );
-    // Who wants out gives it as before: at war it has no price.
+    // Who wants out gives it for the end of the war, that pays for so small a colony.
     support(&mut w, "GBR", |s| s.value = 299);
     let given = reply(&w, "URY", "GBR", &ask(Fixed::ZERO)).0;
     assert_eq!(given, ProposalAnswer::Accept);

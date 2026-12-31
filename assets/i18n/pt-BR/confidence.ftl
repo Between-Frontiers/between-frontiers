@@ -1,4 +1,4 @@
-# C3: a confiança, na aba Moeda e dívida, com a leitura do mês (C1).
+# C3: a confiança, na pasta Moeda, com a leitura do mês (C1).
 conf-heading = Confiança
 conf-mood-panic = pânico
 conf-mood-fear = medo
@@ -75,7 +75,7 @@ conf-tip-price-level = O índice de preços ao consumidor, 1925 = 100.
 conf-reserves = Reservas
 conf-tip-reserves = Ouro e divisas em reserva. Zero enquanto o acerto dos pagamentos externos está desligado.
 
-# O humor do mercado de ações (chave market_mood), recolhido na aba Moeda e dívida.
+# O humor do mercado de ações (chave market_mood), recolhido na pasta Moeda.
 mood-heading = Humor do mercado de ações
 mood-tip = Quantos compradores de ações têm esperança e quantos têm medo: de −100 (todos com medo) a +100 (todos com esperança). O humor empurra o preço das ações; a confiança dos investidores sente a perda quando o preço cai. Clique para ver o gráfico.
 mood-point = Em { $date }: humor { $mood }; ação a { $price } do valor

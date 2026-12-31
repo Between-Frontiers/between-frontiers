@@ -51,8 +51,14 @@ notices-go-war = Abrir a Guerra
 notices-go-fleet = Abrir a Marinha
 notices-go-supplies = Ver os suprimentos
 notices-go-mobilize = Ver a mobilização
-notices-go-money = Ver Moeda e dívida
+notices-go-money = Ver Moeda
+notices-go-debt = Ver Dívida
 notices-go-budget = Ver o Orçamento
+notices-go-payroll = Ver a folha
+notices-payroll-late = Folha do Estado atrasada
+notices-payroll-late-line = O caixa está baixo: o Estado paga { $share } dos salários. O resto se perde.
+notices-payroll-paid = Folha do Estado em dia
+notices-payroll-paid-line = O Estado voltou a pagar os salários inteiros.
 notices-go-history = Ver o trilho histórico
 notices-go-research = Abrir a Pesquisa
 notices-go-tech = Ver a tecnologia
@@ -169,5 +175,8 @@ notices-resistance = { $n ->
     [1] Resistência crescendo em { $state }
    *[other] Resistência crescendo em { $n } estados
 }
-notices-resistance-line = { $state }: { $level }, subindo { $step } ponto por semana.
+notices-resistance-line = { $state }: { $level }, subindo { $step } { $many ->
+    [yes] pontos
+   *[no] ponto
+} por semana.
 notices-resistance-why = Cresce com o que se tira da terra e com a falta de guarnição.

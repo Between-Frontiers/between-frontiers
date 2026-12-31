@@ -121,9 +121,8 @@ pub struct Fighting {
     /// kept from month to month because it moves up and down with a gap (`doctrine.up`,
     /// `doctrine.down`), with the weeks of war behind it.
     pub doctrine: Vec<ArmyDoctrine>,
-    /// The battles on the stretches (`Switches::battles`). NOT SAVED YET: waits for the save by
-    /// field name.
-    #[serde(skip)]
+    /// The battles on the stretches (`Switches::battles`).
+    #[serde(default)]
     pub battles: super::battles::Battles,
 }
 

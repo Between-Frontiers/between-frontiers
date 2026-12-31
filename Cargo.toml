@@ -7,7 +7,7 @@ version = "0.0.1"
 edition = "2024"
 rust-version = "1.90"
 license-file = "LICENSE"
-repository = "https://github.com/userNanni/between-frontiers"
+repository = "https://github.com/Between-Frontiers/between-frontiers"
 
 [workspace.dependencies]
 laplace-schelling = { path = "crates/laplace-schelling" }

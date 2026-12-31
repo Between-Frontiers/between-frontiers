@@ -16,8 +16,8 @@ use egui_kittest::kittest::Queryable;
 /// The icons of the rack, and the folder each opens; the budget is last, open at the start.
 const FOLDERS: [(&str, Tab); 8] = [
     ("Works", Tab::Works),
-    ("Money and debt", Tab::Money),
-    ("Debts between governments", Tab::Ledger),
+    ("Money", Tab::Money),
+    ("Debt", Tab::Ledger),
     ("Trade", Tab::Trade),
     ("Laws", Tab::Laws),
     ("Government", Tab::Governing),

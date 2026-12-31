@@ -342,12 +342,7 @@ const PT: Labels = Labels {
     settings: "Configurações",
     keys: "Editar atalhos",
     done: "Concluir",
-    tabs: [
-        "Orçamento",
-        "Moeda e dívida",
-        "Dívidas entre governos",
-        "Leis",
-    ],
+    tabs: ["Orçamento", "Moeda", "Dívida", "Leis"],
     edit_tiles: "Editar os números do país",
     lens_button: "Modo do mapa:",
     trade_zone: "Zona comercial",
@@ -358,12 +353,7 @@ const EN: Labels = Labels {
     settings: "Settings",
     keys: "Edit shortcuts",
     done: "Done",
-    tabs: [
-        "Budget",
-        "Money and debt",
-        "Debts between governments",
-        "Laws",
-    ],
+    tabs: ["Budget", "Money", "Debt", "Laws"],
     edit_tiles: "Edit the country figures",
     lens_button: "Map mode:",
     trade_zone: "Trade zone",
@@ -712,7 +702,8 @@ fn close_on_the_sheet(
         out.push(format!("{case}: close {:?} not at the corner", x.rect));
     }
     for t in &tabs {
-        if t.rect.bottom() > x.rect.top() {
+        // A choice on the sheet itself, under the title's line, is no tab.
+        if t.rect.bottom() > x.rect.top() && t.rect.top() < x.rect.bottom() && !t.scrolled {
             out.push(format!(
                 "{case}: close {:?} beside tab {:?}",
                 x.rect, t.label

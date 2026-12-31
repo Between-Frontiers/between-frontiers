@@ -586,7 +586,7 @@ vigor depois de votada.
 - **Limites.** O jogador pode pular degraus do grupo, como antes.
 - **Save 123.** Os anteriores abrem sem proposta nenhuma.
 
-### Votos, coalizão e negociação (chave `laws_need_votes`, desligada)
+### Votos, coalizão e negociação (chave `laws_need_votes`, ligada no perfil `play`, desligada no `rd1`)
 
 `crates/bf-sim/src/house.rs`, `data/politics/house.ron`, testes em `tests/laws_need_votes.rs`. Precisa de
 `who_governs` e `law_takes_time`. Vale só para o país de quem joga, e só onde há voto: sem jogador, ou num
@@ -624,10 +624,11 @@ Todo número é valor de desenho.
 - **O que fica de fora:** igreja, militares e funcionalismo não têm obra a pedir; os países sem jogador
   seguem a regra de apoio; não há saída do parceiro por vontade própria, obstrução nem voto de confiança;
   onde ninguém vota, vale o prazo das leis sem mudança.
-- **Risco conhecido:** das leis comuns que um governo legítimo e unido quer, 85 % ou mais deveriam passar
-  com concessões. Na prova fora do jogo (1927 e 1947, 83 países) passaram 85,5 %, só 0,5 ponto acima do
-  limite, e nos 12 países acompanhados de perto, 81,4 %. Medir de novo dentro do jogo antes de ligar a
-  chave num perfil.
+- **Medida dentro do jogo, com as ofertas que ele de fato permite:** das leis comuns que um governo
+  legítimo e unido quer, 85,1 % passam em 1927 e 1947 e 86,3 % em 1928 e 1938, para um limite de 85 %.
+- **Risco conhecido:** a folga é pequena, e nos 12 países acompanhados de perto a parte é menor: 79,3 % e
+  81,7 %. Neles o jogador vai ver mais lei boa cair do que na média. Mudança em `house.ron` ou nas ofertas
+  pede a medida de novo.
 - **Tela:** a lei mostra a favor, abstenção e contra, o que falta e os grupos a convencer; a pasta Governo
   mostra a parte da casa, os parceiros, o preço de cada candidato e as promessas em aberto.
 

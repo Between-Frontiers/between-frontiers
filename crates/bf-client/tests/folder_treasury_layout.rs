@@ -129,8 +129,6 @@ fn the_treasury_levers_are_taken_and_handed_back_and_the_moves_say_their_cost() 
             "Assumir a pasta",
             "Devolver a pasta",
             [
-                "Folha do Estado",
-                "Salário público",
                 "Reserva do Tesouro",
                 "Teto de déficit",
                 "Compras do Estado",
@@ -152,8 +150,6 @@ fn the_treasury_levers_are_taken_and_handed_back_and_the_moves_say_their_cost() 
             "Take the folder",
             "Hand the folder back",
             [
-                "State payroll",
-                "Public pay",
                 "Treasury reserve",
                 "Deficit cap",
                 "State purchases",
@@ -190,11 +186,11 @@ fn the_treasury_levers_are_taken_and_handed_back_and_the_moves_say_their_cost() 
         if failures.is_empty() {
             top(&mut h);
             fits(&mut h, &format!("{locale} delegated"), &mut failures);
-            let [payroll, _, _, cap, ..] = levers;
+            let [reserve, cap, ..] = levers;
             click(&mut h, &format!("{take}: {cap}"));
             if !shows(&h, &format!("{back}: {cap}"))
                 || !shows(&h, step)
-                || shows(&h, &format!("{back}: {payroll}"))
+                || shows(&h, &format!("{back}: {reserve}"))
             {
                 failures.push(format!("{locale}: taking the cap did not take it alone"));
             }

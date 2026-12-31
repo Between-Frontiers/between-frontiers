@@ -13,6 +13,7 @@ pub enum Open {
     Budget,
     Works,
     Money,
+    Debt,
     Governing,
     Research,
     /// The country's own panel, which lists its area, its ranks and its subjects.
@@ -31,6 +32,7 @@ impl Open {
             Self::Budget => "tile-open-budget",
             Self::Works => "tile-open-works",
             Self::Money => "tile-open-money",
+            Self::Debt => "tile-open-debt",
             Self::Governing => "tile-open-governing",
             Self::Research => "tile-open-research",
             Self::Country => "tile-open-country",
@@ -124,7 +126,7 @@ pub const TILES: [TileDef; 26] = [
     t("primary", Icon::Budget, "tile-primary", Some(Open::Budget)),
     t("balance", Icon::Coins, "tile-balance", Some(Open::Budget)),
     t("taxes", Icon::Coins, "tile-taxes", Some(Open::Budget)),
-    t("debt", Icon::Chart, "tile-debt", Some(Open::Money)),
+    t("debt", Icon::Chart, "tile-debt", Some(Open::Debt)),
     t(
         "inflation",
         Icon::Chart,

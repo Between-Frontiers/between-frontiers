@@ -259,6 +259,52 @@ pub struct Weighed {
     pub standing: Option<crate::war_view::Standing>,
     /// `Switches::war_will`: how the other side stands in the war between the two.
     pub will: Option<Will>,
+    /// `Switches::land_price_in_war`: the land the peace does not pay for.
+    pub kept: Option<KeptLand>,
+}
+
+/// The land a government that wants out of the war does not give in a draft it would otherwise
+/// sign (`war::ceded`), and what lowers its price, per mille.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptLand {
+    pub clause: usize,
+    pub states: Vec<String>,
+    pub support: i32,
+    pub occupied: i32,
+}
+
+/// The states of `p` the other side leaves out: the ones its counterproposal `without` takes away,
+/// or all that have a price, when it refuses and `margin` (its balance over the line where it
+/// signs) would be enough without them.
+fn kept_land(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+    without: Option<&Proposal>,
+    margin: f64,
+) -> Option<KeptLand> {
+    let mut land = bf_sim::war::ceded::priced(world, cat, p, party);
+    let price: f64 = land.iter().map(|s| s.price.to_f64_lossy()).sum();
+    if let Some(q) = without {
+        let still = |key: &String| {
+            q.clauses.iter().any(
+                |c| matches!(&c.kind, ClauseKind::CedeStates { states } if states.contains(key)),
+            )
+        };
+        land.retain(|s| !still(&s.state));
+    } else if margin + price < 0.0 {
+        return None;
+    }
+    let clause = land.first()?.clause;
+    Some(KeptLand {
+        clause,
+        states: (land.into_iter().filter(|s| s.clause == clause))
+            .map(|s| s.state)
+            .collect(),
+        support: will::reading(world, cat, p, party)?.support,
+        occupied: bf_sim::war::ceded::occupied_share(world, index_of(world, party)?),
+    })
 }
 
 /// What a proposal of the enemy's offers, when signing it ends the war.
@@ -659,9 +705,19 @@ pub fn weigh(
             ),
         }
     });
+    let kept = match &likely {
+        Some(Likely::Refuse(_)) if bar.is_none() => {
+            let line = own.as_ref().map_or(0.0, |o| o.balance.min(0.0));
+            let margin = other_account.total + war_end.to_f64_lossy() - line;
+            kept_land(world, cat, proposal, other, None, margin)
+        }
+        Some(Likely::Counter(q)) => kept_land(world, cat, proposal, other, Some(q), 0.0),
+        _ => None,
+    };
     Weighed {
         other: other.to_owned(),
         gone,
+        kept,
         cannot,
         me: Account::of(&treaty_table::account(world, cat, proposal, me), n),
         other_account,

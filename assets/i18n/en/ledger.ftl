@@ -1,8 +1,9 @@
-# Government tab: debts between governments.
+# Debt folder: what the state owes, the loans and the debts between governments.
 
-cmd-gov-tab-ledger = Government: debts between governments
-    .short = Debts abroad
-gov-tab-ledger = Debts between governments
+cmd-gov-tab-ledger = Government: debt
+    .short = Debt
+gov-tab-ledger = Debt
+ledger-title = With other governments
 ledger-basis = Treaty debts last month · 2011 US$ at 1925 prices
 ledger-none = No debt between this government and another.
 ledger-nothing = None.
@@ -35,7 +36,7 @@ ledger-annuity = Due each year
 ledger-years = Years left
 ledger-left = Still to pay at this rate
 ledger-arrears = In arrears
-ledger-terms = Terms
+ledger-terms = Terms · { $country }
 ledger-currency = Currency
 ledger-currency-gold = gold value
 ledger-currency-debtor = the debtor's currency
@@ -53,3 +54,44 @@ ledger-history-last = Last agreement on the debt: { $treaty }.
 ledger-renegotiate = Renegotiate
 ledger-renegotiate-tip = With the negotiation table on, opens the table in the Agendas with this debt's revision.
 ledger-renegotiate-open = Opens the negotiation table in the Agendas with this debt's revision, from today's terms.
+
+# The top of the folder
+debt-top-owed = What I owe
+debt-top-cost = Cost per year
+debt-top-room = May still borrow
+debt-top-risk = Risk of default
+debt-top-of-gdp = { $share } of GDP
+debt-top-of-revenue = { $share } of revenue
+debt-top-cost-tip = Interest on bonds: { $interest } a year. Paid to other governments, interest and principal: { $governments } a year. Last week × 52.
+debt-top-room-tip = The rule's limit on purchases with a deficit in a year: a cap of { $cap } of GDP, which shrinks as the debt nears { $limit } of GDP (today { $debt }) and as the rate of the bonds nears 15% (today { $rate }). Works have funds of their own. The limit does not promise buyers for the bonds.
+debt-top-risk-value = { $share } of the limit
+debt-top-risk-of = { $what }: { $now }, limit { $limit }
+debt-top-risk-tip = The nearest way into a default. The others are under "Default and credit".
+debt-credit = Default and credit
+debt-way-value = { $now } · limit { $limit }
+debt-way-interest = Interest over revenue
+debt-way-interest-row = Interest over revenue
+debt-way-interest-tip = Interest on bonds and service to other governments, as a share of the year's revenue. Above the limit the country defaults.
+debt-way-abroad = Service abroad
+debt-way-abroad-row = Service abroad over revenue
+debt-way-abroad-tip = Interest and a tenth of the principal of the dollar debt, plus the service to other governments, as a share of the year's revenue. Above the limit the country defaults.
+debt-way-arrears = Treasury overdrawn
+debt-way-arrears-row = Treasury overdrawn over revenue
+debt-way-arrears-tip = What the treasury is short of, as a share of the year's revenue. Above the limit a country that owes abroad defaults.
+
+# New loans between governments
+loan-lend = Lend to a country
+loan-borrow = Ask for a loan
+loan-lend-tip = Lists the governments short of cash. Picking one opens the negotiation table with the loan filled in.
+loan-borrow-tip = Lists the governments with cash to lend. Picking one opens the negotiation table with the request filled in.
+loan-off = The negotiation table is off in the rules of this campaign.
+loan-nobody = No government in that position today.
+loan-lend-note = Governments with less than { $weeks } weeks of revenue in cash: below that the state pays out less than it should spend.
+loan-borrow-note = Governments with more than { $weeks } weeks of revenue in cash.
+loan-no-defaults = Never defaulted
+loan-weeks = { $n } wk
+loan-col-cash = Cash in weeks of revenue
+loan-col-lacks = Short of
+loan-col-has = Can pay at sight
+loan-col-debt = Debt over GDP
+loan-col-defaults = Defaults

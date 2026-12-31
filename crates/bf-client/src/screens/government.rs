@@ -29,7 +29,8 @@ pub enum Tab {
     Laws,
     /// Who governs, and what the consent to it is made of.
     Governing,
-    /// Debts between governments.
+    /// The debt: what is owed, what it costs, what may still be issued, and the debts between
+    /// governments.
     Ledger,
     Forces,
     /// The public works' queue (D8).
@@ -193,6 +194,15 @@ pub struct Window {
     pub works: super::works::WorksUi,
     /// The trade tab's open category and partners picked by name.
     pub tariffs: super::tariffs::TariffUi,
+    /// The budget's page of the state's payroll.
+    pub payroll: super::payroll::PayrollUi,
+}
+
+impl Window {
+    /// Escape goes up from a page of a folder to the folder; false when there is none.
+    pub fn escape(&mut self) -> bool {
+        self.tab == Tab::Budget && std::mem::take(&mut self.payroll.open)
+    }
 }
 
 impl TabContext<'_> {
@@ -224,9 +234,10 @@ pub struct TabContext<'a> {
     pub orders: &'a mut super::forces::OrdersUi,
     pub works: &'a mut super::works::WorksUi,
     pub tariffs: &'a mut super::tariffs::TariffUi,
+    pub payroll: &'a mut super::payroll::PayrollUi,
     /// The principal each 1925 debt was signed with.
     pub signed: &'a crate::ledger_view::Signed,
-    /// The debts tab asked to renegotiate a debt: the other party and the proposal to put on
+    /// The debt folder asked to renegotiate a debt or to lend: the other party and the proposal to put on
     /// the negotiation table.
     pub renegotiate: &'a mut Option<(String, bf_sim::treaty::Proposal)>,
     /// A link to another tab was pressed.
@@ -237,8 +248,8 @@ pub struct TabContext<'a> {
     pub open_technology: &'a mut Option<String>,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
-    /// The link to the orders of the fronts, in the "Fronts" tab of the war window, was pressed.
-    pub open_fronts: &'a mut bool,
+    /// The link to the troops' screen, over the map, was pressed.
+    pub open_troops: &'a mut bool,
     /// The link to the war's support, at the top of the war window, was pressed.
     pub open_war: &'a mut bool,
     /// A link to the entry of the forces in the Agendas was pressed.
@@ -267,8 +278,8 @@ pub struct GovernmentResponse {
     pub open_technology: Option<String>,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
-    /// Open the war window at its "Fronts" tab, where the orders are given.
-    pub open_fronts: bool,
+    /// Open the troops' screen, over the map.
+    pub open_troops: bool,
     /// Open the war window at the top, on the support.
     pub open_war: bool,
     /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
@@ -380,6 +391,7 @@ pub fn show(
         orders,
         works,
         tariffs,
+        payroll,
     } = window;
     let shown = *tab;
     dossier::icon_tab(ui, folder.tabs, shown.icon());
@@ -432,13 +444,14 @@ pub fn show(
             orders,
             works,
             tariffs,
+            payroll,
             signed,
             renegotiate: &mut out.renegotiate,
             goto: &mut goto,
             open_research: &mut out.open_research,
             open_technology: &mut out.open_technology,
             open_routes: &mut out.open_routes,
-            open_fronts: &mut out.open_fronts,
+            open_troops: &mut out.open_troops,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,
@@ -448,13 +461,10 @@ pub fn show(
         };
         // What stays while the tab scrolls.
         match *tab {
+            Tab::Budget if super::payroll::is_open(&cx) => super::payroll::head(ui, &mut cx),
             Tab::Budget => super::budget::head(ui, &mut cx),
             Tab::Governing => super::governing::head(ui, &mut cx),
             Tab::Forces => super::forces::head(ui, &mut cx),
-            Tab::Ledger => {
-                super::ledger::show(ui, &mut cx);
-                return;
-            }
             _ => {}
         }
         // Each tab keeps its own place.
@@ -468,10 +478,13 @@ pub fn show(
                 (cx.orders.page as u8, cx.orders.step as u8 + part)
             }
             Tab::Forces => (cx.orders.page as u8, 0),
+            Tab::Budget if super::payroll::is_open(&cx) => (1, 0),
             _ => (0, 0),
         };
         // What stays at the bottom: the total of the forces' table.
+        let on_payroll = shown == Tab::Budget && super::payroll::is_open(&cx);
         foot = match *tab {
+            Tab::Budget if on_payroll => super::payroll::FOOT_H,
             Tab::Forces => super::forces::foot_height(&cx),
             Tab::Governing => super::governing::foot_height(ui, &cx),
             _ => 0.0,
@@ -489,11 +502,12 @@ pub fn show(
             ui.set_max_width(width);
             super::scroll_keys(ui);
             match *tab {
+                Tab::Budget if on_payroll => super::payroll::show(ui, &mut cx),
                 Tab::Budget => super::budget::show(ui, &mut cx),
                 Tab::Money => super::money::show(ui, &mut cx),
                 Tab::Laws => super::laws::show(ui, &mut cx),
                 Tab::Governing => super::governing::show(ui, &mut cx),
-                Tab::Ledger => {}
+                Tab::Ledger => super::debt::show(ui, &mut cx),
                 Tab::Forces => super::forces::show(ui, &mut cx),
                 Tab::Works => super::works::show(ui, &mut cx),
                 Tab::Trade => super::tariffs::show(ui, &mut cx),
@@ -502,6 +516,7 @@ pub fn show(
         if foot > 0.0 {
             under.max.x -= SCROLL_GUTTER;
             region(ui, under, |ui| match shown {
+                Tab::Budget => super::payroll::foot(ui, &mut cx),
                 Tab::Governing => super::governing::foot(ui, &mut cx),
                 _ => super::forces::foot(ui, &mut cx),
             });

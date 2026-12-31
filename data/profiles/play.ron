@@ -56,7 +56,7 @@
         "method_by_input_loss", "migration_to_vacancy", "mothers_schooling_step", "negotiation",
         "new_level_family_hours", "occupation_resistance", "occupied_works", "occupier_works",
         "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
-        "payment_within_cash", "country_not_for_sale", "even_peace", "gone_countries_leave", "pact_by_reach", "war_will", "payments_settle", "peace_army_by_class", "peace_army_budget",
+        "payment_within_cash", "country_not_for_sale", "even_peace", "gone_countries_leave", "pact_by_reach", "war_will", "land_price_in_war", "payments_settle", "peace_army_by_class", "peace_army_budget",
         "peace_ask_wait", "peace_request_stays", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
         "law_needs_tech", "nuclear_capital", "tariff_offers", "peace_of_the_war", "mobilization_levels",
         "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
@@ -74,19 +74,15 @@
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
         "generation_choice", "first_year_trade", "march_to_the_line",
-        "laws_take_hold", "state_sales", "orders_on_monday", "state_levels_obey",
+        "laws_take_hold", "laws_need_votes", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
     ],
     left_out: {
         "supply_contracts":
             "over 101 years the world's product ends 8.3% lower on the mean of three pairs (13.3, 3.5 and 7.9), beyond the 7.0% three runs without it differ by; on once the cause is found (docs/trade.pt-BR.md, \"Contratos de fornecimento\")",
-        "battles":
-            "a campaign that reloads would not go on the same: the save does not keep the open battles yet (docs/war.pt-BR.md, \"Batalhas\")",
         "colony_pace":
             "off until measured over 101 years (docs/borders.pt-BR.md, \"Ritmo das colônias\")",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
-        "laws_need_votes":
-            "the share of the common laws a united government gets through is to be measured inside the game first (docs/politics.pt-BR.md, \"Votos, coalizão e negociação\")",
         "no_army_no_purchases":
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "civil_war_any":

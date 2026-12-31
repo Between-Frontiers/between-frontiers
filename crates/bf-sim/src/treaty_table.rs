@@ -429,6 +429,16 @@ pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &s
         });
         v.total += value;
     }
+    // The land asked of who wants out of a war (`Switches::land_price_in_war`).
+    for (clause, value) in crate::war::ceded::lines(world, cat, p, party) {
+        v.lines.push(ValueLine {
+            clause,
+            term: ValueTerm::Territory,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
     // What a tariff clause moves in the trade between them (`Switches::tariff_offers`).
     for (clause, value) in crate::preference::lines(world, cat, p, party, discount()) {
         v.lines.push(ValueLine {
@@ -1280,6 +1290,19 @@ fn respond_from(
     let refuse = (ProposalAnswer::Refuse, worst_term(&v));
     if !may_counter {
         return refuse;
+    }
+    // `Switches::land_price_in_war`: it signs without the states the peace does not pay for.
+    let short = |q: &Proposal| {
+        let total = account(world, cat, q, party).total;
+        let even = total == Fixed::ZERO && at_zero(world, cat, q, party) && ends_war(world, q);
+        if total > Fixed::ZERO || even {
+            Fixed::ZERO
+        } else {
+            Fixed::EPSILON - total
+        }
+    };
+    if let Some(q) = crate::war::ceded::trimmed(world, cat, p, party, own, short) {
+        return (ProposalAnswer::Counter(q), None);
     }
     // RV3, step 2: who sells land asks for its price; it does not drop the land from the treaty.
     if land_lines(world, cat, p, party)

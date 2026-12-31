@@ -568,6 +568,8 @@ pub enum Opened {
     War(war::Window),
     Government(government::Window),
     Journal(journal::Window),
+    /// The troops' screen, over the map.
+    Troops(super::troops::Lens),
     /// The country's panel, or the state's with one.
     Select {
         country: usize,
@@ -665,20 +667,14 @@ pub fn open(line: Line, place: Place, snap: &Snapshot, world: &World) -> Option<
             Opened::Journal(w)
         }
         Line::FrontAdd | Line::FrontRemove => {
-            let mut w = war::Window {
-                tab: war::Tab::Fronts,
-                ..Default::default()
-            };
-            w.fronts.draft = Some(front_draft(snap, id)?);
-            Opened::War(w)
+            let mut lens = super::troops::Lens::default();
+            lens.drawn(front_draft(snap, id)?);
+            Opened::Troops(lens)
         }
         Line::Objective => {
-            let mut w = war::Window {
-                tab: war::Tab::Fronts,
-                ..Default::default()
-            };
-            w.fronts.objective = Some((front_aiming(snap, id)?, id));
-            Opened::War(w)
+            let mut lens = super::troops::Lens::default();
+            lens.aimed(front_aiming(snap, id)?, id);
+            Opened::Troops(lens)
         }
         // The task force goes to a zone, never to a state.
         Line::Fleet => return None,

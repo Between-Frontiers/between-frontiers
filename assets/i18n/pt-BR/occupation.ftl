@@ -20,8 +20,14 @@ occupation-from = { $posts } de formações de guarnição, { $field } tirados d
 occupation-posts = De formações de guarnição
 occupation-field = Tirados do exército de campo
 occupation-resistance = { $level }, { $way ->
-    [up] subindo { $step } ponto por semana
-    [down] caindo { $step } ponto por semana
+    [up] subindo { $step } { $many ->
+        [yes] pontos
+       *[no] ponto
+    } por semana
+    [down] caindo { $step } { $many ->
+        [yes] pontos
+       *[no] ponto
+    } por semana
    *[flat] estável
 }
 occupation-resistance-name = Resistência
