@@ -782,7 +782,9 @@ câmbio) entra no preço do bem, e o produtor nacional recebe a parte dele. Só 
 | o produtor nacional recebe na venda interna | `p × (1 + a·(λ − s) ÷ (1 − s))` |
 
 `p` é o preço de mercado e `s` a parte importada do que o país compra. `λ` é quanto do acréscimo chega ao preço:
-`max(s, min(1, s° ÷ 0,20))`, com `s°` a parte que o país precisa trazer (importação menos exportação).
+`max(s, min(1, s° ÷ 0,20))`, com `s°` a parte que o país precisa trazer (importação menos exportação), na média das
+últimas 26 semanas (`customs.needed_weeks`): os contratos duram meses, e sem a média uma semana de muita compra
+subiria o preço e a seguinte o derrubaria. A tarifa cobrada continua a da semana.
 
 - **Precisa importar 20 % ou mais:** o acréscimo entra inteiro, e nacional e importado têm um preço só.
 - **Menos de 20 %:** entra aos poucos, sem degrau.
@@ -806,7 +808,8 @@ sentida))^σ`; o resto do grupo fica na regra. A tarifa sentida anda um passo po
 
 **O que fica de fora.** O frete; e os bens que fecham preço por estado ou por parte do país (`local`, `split`).
 
-**Save.** `GameWorld::exchange.arrival`: as margens da semana, o que cruzou a fronteira por bem e as tarifas sentidas; vazio com a chave desligada.
+**Save.** `GameWorld::exchange.arrival`: as margens da semana, o que cruzou a fronteira por bem, a média de `s°`
+e as tarifas sentidas; vazio com a chave desligada.
 
 ## 19. O primeiro ano (chave `first_year_trade`, desligada)
 
