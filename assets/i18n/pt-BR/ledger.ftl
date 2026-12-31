@@ -1,8 +1,9 @@
-# Aba do Governo: dívidas entre governos.
+# Pasta Dívida: o que o Estado deve, os empréstimos e as dívidas entre governos.
 
-cmd-gov-tab-ledger = Governo: dívidas entre governos
-    .short = Dívidas externas
-gov-tab-ledger = Dívidas entre governos
+cmd-gov-tab-ledger = Governo: dívida
+    .short = Dívida
+gov-tab-ledger = Dívida
+ledger-title = Com outros governos
 ledger-basis = Dívidas por tratado no mês passado · US$ de 2011 a preços de 1925
 ledger-none = Nenhuma dívida entre este governo e outro.
 ledger-nothing = Nenhuma.
@@ -35,7 +36,7 @@ ledger-annuity = Devido por ano
 ledger-years = Anos restantes
 ledger-left = Ainda a pagar neste ritmo
 ledger-arrears = Em atraso
-ledger-terms = Condições
+ledger-terms = Condições · { $country }
 ledger-currency = Moeda
 ledger-currency-gold = valor em ouro
 ledger-currency-debtor = moeda do devedor
@@ -53,3 +54,44 @@ ledger-history-last = Último acordo sobre a dívida: { $treaty }.
 ledger-renegotiate = Renegociar
 ledger-renegotiate-tip = Com a mesa de negociação ligada, abre a mesa nas Agendas com a revisão desta dívida.
 ledger-renegotiate-open = Abre a mesa de negociação nas Agendas com a revisão desta dívida, a partir dos termos de hoje.
+
+# O alto da pasta
+debt-top-owed = Quanto devo
+debt-top-cost = Custo por ano
+debt-top-room = Ainda posso emitir
+debt-top-risk = Risco de calote
+debt-top-of-gdp = { $share } do PIB
+debt-top-of-revenue = { $share } da receita
+debt-top-cost-tip = Juros dos títulos: { $interest } por ano. Pago a outros governos, juros e principal: { $governments } por ano. Última semana × 52.
+debt-top-room-tip = Limite da regra para compras com déficit em um ano: teto de { $cap } do PIB, que diminui quando a dívida se aproxima de { $limit } do PIB (hoje { $debt }) e quando o juro do título se aproxima de 15 % (hoje { $rate }). As obras têm verba própria. O limite não garante comprador para os títulos.
+debt-top-risk-value = { $share } do limite
+debt-top-risk-of = { $what }: { $now }, limite { $limit }
+debt-top-risk-tip = O caminho mais próximo do calote. Os outros estão em "Calote e crédito".
+debt-credit = Calote e crédito
+debt-way-value = { $now } · limite { $limit }
+debt-way-interest = Juros sobre a receita
+debt-way-interest-row = Juros sobre a receita
+debt-way-interest-tip = Juros dos títulos e serviço a outros governos, em parte da receita do ano. Acima do limite, o país dá calote.
+debt-way-abroad = Serviço no exterior
+debt-way-abroad-row = Serviço no exterior sobre a receita
+debt-way-abroad-tip = Juros e um décimo do principal da dívida em dólar, mais o serviço a outros governos, em parte da receita do ano. Acima do limite, o país dá calote.
+debt-way-arrears = Caixa no vermelho
+debt-way-arrears-row = Caixa no vermelho sobre a receita
+debt-way-arrears-tip = Quanto falta no Tesouro, em parte da receita do ano. Acima do limite, um país que deve ao exterior dá calote.
+
+# Empréstimos novos entre governos
+loan-lend = Emprestar a um país
+loan-borrow = Pedir empréstimo
+loan-lend-tip = Lista os governos com falta de caixa. Escolher um abre a mesa de negociação com o empréstimo preenchido.
+loan-borrow-tip = Lista os governos com caixa para emprestar. Escolher um abre a mesa de negociação com o pedido preenchido.
+loan-off = A mesa de negociação está desligada nas regras desta campanha.
+loan-nobody = Nenhum governo nessa situação hoje.
+loan-lend-note = Governos com menos de { $weeks } semanas de receita em caixa: abaixo disso o Estado paga menos do que deve gastar.
+loan-borrow-note = Governos com mais de { $weeks } semanas de receita em caixa.
+loan-no-defaults = Sem calote
+loan-weeks = { $n } sem.
+loan-col-cash = Caixa em semanas de receita
+loan-col-lacks = Falta
+loan-col-has = Pode pagar à vista
+loan-col-debt = Dívida sobre o PIB
+loan-col-defaults = Calotes

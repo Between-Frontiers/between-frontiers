@@ -1405,7 +1405,7 @@ do fluxo comum, `wiki/o-que-o-jogador-decide.md`). Teclado primeiro, os dois idi
 | Responder a uma proposta recebida | Decisões → "{país} propõe um acordo" (com prazo, em semanas) → a mesa, só leitura do lado dele | `AnswerProposal { id, answer: Accept \| Refuse \| Counter(proposal) }` | não |
 | Honrar ou não uma chamada de defesa | Decisões → "{aliado} chama: {agressor} o atacou" → as duas saídas e o preço de cada uma | `AnswerCall { war, agreement, clause, honour }` | sim (motivo "guerra") |
 | Denunciar um acordo | Diplomacia → acordos em vigor → "Denunciar…" (pelo prazo de aviso; fora dele é quebra, e a tela diz) | `Denounce { agreement }` | sim |
-| Renegociar uma dívida | Governo → Dívidas entre governos → "Renegociar" abre a mesa já com a cláusula `revise_debt` | `ProposeTreaty` | não |
+| Renegociar uma dívida | Governo → Dívida → "Com outros governos" → "Renegociar" abre a mesa já com a cláusula `revise_debt` | `ProposeTreaty` | não |
 
 Fora das decisões, a seção **Diplomacia** das Agendas lista os acordos do país: em vigor (com as
 cláusulas contínuas e o teste de cada uma), propostos (com o prazo) e encerrados, e as quebras

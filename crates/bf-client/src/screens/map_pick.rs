@@ -436,15 +436,15 @@ pub fn liberation_option(snap: &Snapshot, state_key: &str) -> Option<usize> {
 /// The open windows a choice is asked from and goes back to.
 pub struct Windows<'a> {
     pub war: Option<&'a mut super::war::Window>,
+    pub troops: Option<&'a mut super::troops::Lens>,
     pub government: Option<&'a mut super::government::Window>,
     pub journal: Option<&'a mut super::journal::Window>,
 }
 
 /// Takes the choice a window asked for this frame, if any.
 pub fn asked(w: Windows<'_>) -> Option<Request> {
-    let war = w
-        .war
-        .and_then(|w| w.fronts.pick.take().or_else(|| w.fleet.pick.take()));
+    let war = (w.war.and_then(|w| w.fleet.pick.take()))
+        .or_else(|| w.troops.and_then(|w| w.fronts.pick.take()));
     let government = w
         .government
         .and_then(|w| w.works.pick.take().or_else(|| w.tariffs.pick.take()));
@@ -473,9 +473,8 @@ pub fn conclude(pick: Pick, snap: &Snapshot, world: &World, w: Windows<'_>) {
     };
     match pick.purpose {
         Purpose::FrontStates { front, enemy } => {
-            if let Some(w) = w.war {
-                w.tab = super::war::Tab::Fronts;
-                w.fronts.draft = Some(super::fronts::Draft {
+            if let Some(w) = w.troops {
+                w.drawn(super::fronts::Draft {
                     front,
                     enemy,
                     states,
@@ -483,9 +482,8 @@ pub fn conclude(pick: Pick, snap: &Snapshot, world: &World, w: Windows<'_>) {
             }
         }
         Purpose::FrontObjective(front) => {
-            if let (Some(w), Some(s)) = (w.war, states.first()) {
-                w.tab = super::war::Tab::Fronts;
-                w.fronts.objective = Some((front, *s));
+            if let (Some(w), Some(s)) = (w.troops, states.first()) {
+                w.aimed(front, *s);
             }
         }
         Purpose::Work { kind, factories } => {

@@ -69,6 +69,7 @@ fn check_open(h: &Harness<'_, App>, open: Open) -> Result<(), String> {
         Open::Budget => tab(Tab::Budget),
         Open::Works => tab(Tab::Works),
         Open::Money => tab(Tab::Money),
+        Open::Debt => tab(Tab::Ledger),
         Open::Governing => tab(Tab::Governing),
         Open::Research => nodes(h)
             .iter()

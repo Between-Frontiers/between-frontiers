@@ -26,14 +26,14 @@ fn foreign_capital_section() {
             "pt-BR",
             egui::vec2(1600.0, 900.0),
             "pt",
-            "Moeda e dívida",
+            "Moeda",
             "CAPITAL ESTRANGEIRO",
         ),
         (
             "en",
             egui::vec2(1280.0, 720.0),
             "en-1280",
-            "Money and debt",
+            "Money",
             "FOREIGN CAPITAL",
         ),
     ] {

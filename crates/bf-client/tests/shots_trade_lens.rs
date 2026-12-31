@@ -60,6 +60,11 @@ fn walk(h: &mut H, end: &str) {
     };
     assert!(until(h, weighed), "no offers");
     settle(h);
+    let brings = egui_kittest::kittest::by().label_contains("importa hoje, de todos");
+    assert!(
+        h.query_all(brings).next().is_some(),
+        "what it already imports of the good is not beside what it asks for"
+    );
     shot(h, THEME, &format!("c-country-{end}"));
     for _ in 0..2 {
         let more = egui_kittest::kittest::by().label("+");

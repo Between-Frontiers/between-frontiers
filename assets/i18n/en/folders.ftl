@@ -1,6 +1,7 @@
 # The government's folders: who decides each lever (switch folder_delegation)
 
 folder-money = Money folder
+folder-money-bonds = Where to issue the debt is in Debt
 folder-all-delegated = The folder decides every lever it has.
 folder-all-yours = Every lever of the folder is yours.
 folder-yours-count = { $n ->

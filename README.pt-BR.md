@@ -1,3 +1,5 @@
+<img src="assets/brand/icon-256.png" alt="Entre Fronteiras" width="128">
+
 # Entre Fronteiras
 
 [English](README.md)

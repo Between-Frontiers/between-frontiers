@@ -9,7 +9,6 @@ defence-signs-reported = Reported: { $reported } · { $callable } can still be c
 defence-signs-reported-all = Reported: { $reported } · whole reserve called up
 defence-signs-tip = What weighs for arms in the government. The military share of state purchases shows only when you fix it, in the Budget.
 defence-page-strength = Strength
-defence-page-contingents = Contingents
 defence-page-people = Personnel
 defence-page-supplies = Supplies
 defence-page-doctrine = Doctrine and models
@@ -621,9 +620,6 @@ war-fronts-basis = One front per enemy country, read from the last week of comba
 war-front = Front with { ART($country) }
 war-posture = Posture:
 war-posture-mixed = Mixed order: { $n } of { $m } fronts attacking
-war-posture-link = Change in Fronts
-war-attacking = Attacking
-war-holding = Holding
 war-hold = Hold
 war-attack = Attack
 war-hold-note = Holding: the troops defend and fight only if the enemy attacks.
@@ -1125,50 +1121,11 @@ school-pace = Costs { $cost } per week; the year's class comes out { $speed }× 
 school-none = Nothing in the school: no new class; the corps stays as it is.
 school-note = The class learns what the school teaches: the new doctrine once armored warfare reaches the industrial stage, the tradition until then. An army without a recorded tradition that pays for the school founds one, from the corps it has.
 
-# The Defence folder, the army by theatre (switch `contingents`).
-contingents-by-type = By type
-contingents-by-theatre = By theatre
-contingents-col-theatre = Theatre
-contingents-col-count = Contingents
-contingents-col-state = Standing
-contingents-fighting = { $men } on a front
-contingents-moving = { $men } on the way
-contingents-stationed = Stationed
-contingents-cohesion = { $place } · cohesion { $share }
-contingents-cohesion-tip = Cohesion: how much of the training counts in combat. It falls when others join and comes back in about { $weeks } weeks.
-contingents-marked-in = { $n ->
-    [one] 1 marked
-   *[other] { $n } marked
-}
-contingents-mark-all = Mark all: { $theatre }
 contingents-none = No contingent on land.
-contingents-total = { $n ->
-    [one] Total: 1 contingent
-   *[other] Total: { $n } contingents
-} · { $men } men
-contingents-hint = Mark contingents to join, split or name them. With Shift, marks up to the last one clicked.
-contingents-chosen = { $n ->
-    [one] 1 marked
-   *[other] { $n } marked
-} · { $men } men
-contingents-merge = Join
-contingents-merge-said = Together in { $into }, with cohesion { $share }.
-contingents-merge-tip = They become one contingent, with the number and the name of the largest.
-contingents-split = Split in { $parts }
-contingents-split-short = In { $parts }
-contingents-split-tip = { $n ->
-    [one] { $parts } contingents of { $men } men each. The cohesion does not change.
-   *[other] Each one marked becomes { $parts } equal ones. The cohesion does not change.
-}
-contingents-name = Name
-contingents-name-tip = The name comes before the number. Empty takes it off.
-contingents-name-one = Mark only one to name it.
 contingents-name-field = Name of the contingent
 contingents-name-help = Up to { $most } letters. Enter saves, Esc gives up, empty takes the name off.
 contingents-name-save = Save
 contingents-name-cancel = Give up
-contingents-clear = Clear
-contingents-to-fronts = Orders in the Fronts tab ›
 contingents-no-front = Those on a front are not joined or split: send them to the reserve first.
 contingents-no-moving = Those on the way are not joined or split: wait until they arrive.
 contingents-no-apart = To join, mark contingents of the same theatre and standing.

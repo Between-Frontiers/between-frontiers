@@ -64,7 +64,6 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
-    page("contingents.rs", 0, &[("contingents", Tools)]),
     page("country_find.rs", 1, &[("countries", Own)]),
     page("crisis.rs", 1, &[("demand-states", Tools)]),
     page("defence_table.rs", 0, &[("force-types", Tools)]),
@@ -77,12 +76,8 @@ const PAGES: &[Page] = &[
     ),
     page(
         "fronts.rs",
-        2,
-        &[
-            ("front-divisions", Tools),
-            ("front-states", Tools),
-            ("front-objective", Tools),
-        ],
+        1,
+        &[("front-states", Tools), ("front-objective", Tools)],
     ),
     page(
         "game.rs",
@@ -156,7 +151,7 @@ const PAGES: &[Page] = &[
             Short("a law has fewer than ten options"),
         )],
     ),
-    page("ledger.rs", 1, &[("ledger", Tools)]),
+    page("ledger.rs", 0, &[("ledger", Tools)]),
     page(
         "lens_panel.rs",
         2,
@@ -169,6 +164,19 @@ const PAGES: &[Page] = &[
         ],
     ),
     page("liberate.rs", 2, &[("liberate", Tools)]),
+    page(
+        "loans.rs",
+        0,
+        &[("loan-lend", Tools), ("loan-borrow", Tools)],
+    ),
+    page(
+        "method_sheet.rs",
+        1,
+        &[(
+            "goods of the method",
+            Short("what one building takes and makes"),
+        )],
+    ),
     page("monuments.rs", 0, &[("monuments", Tools)]),
     page(
         "mood_chart.rs",
@@ -276,8 +284,23 @@ const PAGES: &[Page] = &[
         ],
     ),
     page(
-        "war.rs",
+        "troops.rs",
         5,
+        &[
+            ("the divisions of a group", Own),
+            (
+                "places, destinations and those on their way",
+                Short("a line for each front, home and the reserve"),
+            ),
+            (
+                "the orders to confirm and the sheet of a place",
+                Short("a handful of figures and groups"),
+            ),
+        ],
+    ),
+    page(
+        "war.rs",
+        4,
         &[
             (
                 "wars ended",
@@ -313,6 +336,7 @@ const NO_LONG_LIST: &[&str] = &[
     "budget.rs",
     "campaign.rs",
     "country_panel.rs",
+    "debt.rs",
     "defence_folder.rs",
     "defence_strip.rs",
     "demand.rs",
@@ -345,6 +369,7 @@ const NO_LONG_LIST: &[&str] = &[
     "money_folder.rs",
     "nuclear.rs",
     "occupation.rs",
+    "payroll.rs",
     "pen.rs",
     "primary.rs",
     "propaganda.rs",

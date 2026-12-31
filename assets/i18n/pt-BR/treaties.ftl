@@ -167,6 +167,7 @@ bundle-satellite = Satélite
 
 ## A mesa de negociação (Agendas): propor, responder, contrapropor
 table-title = Propor acordo…
+table-loan-title = Empréstimo entre governos
 table-propose-to = Propor acordo { A($country) }…
 table-counter-title = Contraproposta
 table-off = A mesa de negociação está desligada nesta partida.

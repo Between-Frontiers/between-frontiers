@@ -346,10 +346,9 @@ fn labour_region(
         }
         // Above a fixed payroll, the excess leaves gradually (retirements, frozen posts,
         // lay-offs) and joins the town's labourers.
-        if gap < 0 && fixed.is_some() {
-            let n = (-gap / super::levers::PAYROLL_CUT_PER_MONTH)
-                .max(1)
-                .min(pops[pi].0);
+        let step = super::payroll::month_step(gap, fixed.is_some());
+        if step < 0 {
+            let n = (-step).min(pops[pi].0);
             purse.carry(pi, prof::LABORER, n, pops[pi].0);
             pops[pi].0 -= n;
             pops[prof::LABORER].0 += n;
@@ -363,12 +362,8 @@ fn labour_region(
             pops[prof::PEASANT].0 += n;
         }
         if gap > 0 {
-            let src = if pops[prof::PEASANT].0 > gap {
-                prof::PEASANT
-            } else {
-                prof::LABORER
-            };
-            let n = if whole { gap } else { (gap / 10).max(1) }.min(pops[src].0);
+            let src = super::payroll::hired_from(pops[prof::PEASANT].0, gap);
+            let n = if whole { gap } else { step }.min(pops[src].0);
             purse.carry(src, pi, n, pops[src].0);
             pops[src].0 -= n;
             pops[pi].0 += n;

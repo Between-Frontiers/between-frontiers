@@ -121,17 +121,47 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "MergeContingents",
         command: id::TAB_FORCES,
-        files: &["screens/contingents.rs"],
+        files: &["screens/troops.rs"],
     },
     Surface {
         variant: "SplitContingents",
         command: id::TAB_FORCES,
-        files: &["screens/contingents.rs"],
+        files: &["screens/troops.rs"],
     },
     Surface {
         variant: "NameContingent",
         command: id::TAB_FORCES,
-        files: &["screens/contingents.rs"],
+        files: &["screens/troops.rs"],
+    },
+    Surface {
+        variant: "RegroupContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/troops.rs"],
+    },
+    Surface {
+        variant: "DisbandContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/troops.rs"],
+    },
+    Surface {
+        variant: "MoveContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/troops.rs"],
+    },
+    Surface {
+        variant: "SetTheatreGoal",
+        command: id::TAB_FORCES,
+        files: &["screens/troops.rs"],
+    },
+    Surface {
+        variant: "PinContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/troops.rs"],
+    },
+    Surface {
+        variant: "SetContingentSize",
+        command: id::TAB_FORCES,
+        files: &["screens/troops.rs"],
     },
     Surface {
         variant: "DisbandForces",
@@ -216,7 +246,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "SendDivisions",
         command: id::WAR,
-        files: &["screens/fronts.rs"],
+        files: &["screens/troops.rs"],
     },
     Surface {
         variant: "SetFrontObjective",
@@ -226,7 +256,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "SetFrontPosture",
         command: id::WAR,
-        files: &["screens/fronts.rs"],
+        files: &["screens/troops.rs"],
     },
     Surface {
         variant: "SetMethod",
@@ -260,7 +290,7 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "SetIssuance",
-        command: id::TAB_MONEY,
+        command: id::TAB_LEDGER,
         files: &["screens/issuance.rs"],
     },
     Surface {
@@ -296,7 +326,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "SetPosture",
         command: id::WAR,
-        files: &["screens/war.rs", "screens/fronts.rs"],
+        files: &["screens/war.rs"],
     },
     Surface {
         variant: "SetExpedition",
@@ -432,30 +462,6 @@ const PLAYER: &[Surface] = &[
 
 /// Variants the player does not give from a screen with a key, and why.
 const EXCEPTIONS: &[(&str, &str)] = &[
-    (
-        "RegroupContingents",
-        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "DisbandContingents",
-        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "MoveContingents",
-        "the rule `contingent_moves` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "SetTheatreGoal",
-        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "PinContingents",
-        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "SetContingentSize",
-        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
-    ),
     (
         "AnswerStrike",
         "the rule `peace_strikes` is off and its screen, in the Agendas, comes in a PR of its own",

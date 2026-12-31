@@ -1,5 +1,5 @@
 //! A war to show the war screens with: the Soviet Union, played, at war with Poland and its
-//! allies (`tests/fronts_tab.rs`, `tests/shots_fronts.rs`); and the game the player opens
+//! allies (`tests/fronts_view.rs`, `tests/shots_troops.rs`); and the game the player opens
 //! ([`played`]), Brazil at war with Uruguay.
 
 use bf_sim::game::{GameCommand, Session};
