@@ -805,6 +805,7 @@ impl HouseSetup {
 
     /// What may be promised to `group` of `country` on `date`, the law it wants most first. `bill`:
     /// the law whose votes it buys, whose subject no promise may touch. `kin`: [`Self::kinship`].
+    #[allow(clippy::too_many_arguments)]
     pub fn offers(
         &self,
         bills: &BillsSetup,
