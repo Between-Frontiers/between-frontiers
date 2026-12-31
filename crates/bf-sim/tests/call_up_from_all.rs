@@ -12,7 +12,7 @@ use bf_sim::data::GameData;
 use bf_sim::econ::monthly::Labour;
 use bf_sim::econ::{prof, workers};
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world_postcard};
 use bf_sim::war::place_soldiers;
 use laplace_schelling::schedule::{System, TickCtx};
 use laplace_schelling::{Date, Fixed};
@@ -190,7 +190,7 @@ fn a_save_of_81_opens() {
     let d = data("war,forces");
     let w = d.new_world();
     assert!(w.called.is_empty());
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     // The empty folders of the government (101, five bytes), pace of the tractor (100), monuments (99), land of the farms (98), custom of small families (97), rivalry (96), training (95), land's pay (94), rearmament (93), tension (92), claim memory (91), remainders (90), mood (89), shares (88), livings (87), switches (86), years of the drive (84), farms (83) and

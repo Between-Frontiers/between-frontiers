@@ -13,7 +13,9 @@ use bf_sim::econ::line_works::{Asked, Offer, Short, order, prospects, unserved};
 use bf_sim::econ::power_lines::{Line, LineRequest, LineWork, live};
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::research::Stage;
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{
+    WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world, encode_world_postcard,
+};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
 use old_war::before_126;
@@ -205,7 +207,7 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
 #[test]
 fn saves_of_113_to_128_open() {
     let w = off().new_world();
-    let mut b = encode_world(&w, None).unwrap();
+    let mut b = encode_world_postcard(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     // 128 lacks the technologies ordered, 127 the methods fixed by state, 126 the laws taking hold.
@@ -214,7 +216,7 @@ fn saves_of_113_to_128_open() {
         b[at..at + 4].copy_from_slice(&old.to_le_bytes());
         assert_eq!(decode_world(&b).unwrap(), w);
     }
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     for (old, zeros) in [
         (125u32, 0),
         (124, 4),

@@ -14,7 +14,7 @@ use bf_sim::delegation::{FolderWeek, LOG_MAX, Lever, Motive, RareAct, taken, tra
 use bf_sim::econ::gold::{Change, GoldChoice, Regime};
 use bf_sim::game::{GameCommand, GameWorld, Session, Switches};
 use bf_sim::pressure::{Move, moves, moves_of};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use laplace_schelling::{Command, Date, Fixed, System, TickCtx};
 use old_war::before_126;
 
@@ -342,7 +342,7 @@ fn the_folders_survive_a_save() {
     // Nor does it have what is kept only to be shown (110).
     w.records = Default::default();
     let new = encode_world(&w, None).unwrap();
-    let mut old = before_126(&w, new.clone());
+    let mut old = before_126(&w, encode_world_postcard(&w, None).unwrap());
     assert_eq!(old[old.len() - 5..], [0; 5]);
     old.truncate(old.len() - 5);
     let at = WORLD_MAGIC.len();
