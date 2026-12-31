@@ -165,16 +165,16 @@ pub fn section(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks) {
         })
         .collect();
     summary(ui, &stats);
-    if let Some(mark) = short_after_interest(i18n, w) {
-        ui.label(
-            egui::RichText::new(mark)
-                .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
-                .color(ink(ui).danger),
-        );
-    }
     chart(ui, i18n, weeks, 56.0, true);
-    if let Some(note) = short_record(i18n, weeks) {
-        bf_ui_kit::small(ui, &note);
-    }
+    // One line, always kept: a week that has something to say must not push the levers under it
+    // from below the pointer.
+    let mark = short_after_interest(i18n, w);
+    let (text, color) = match (mark, short_record(i18n, weeks)) {
+        (Some(mark), _) => (mark, ink(ui).danger),
+        (None, note) => (note.unwrap_or_default(), ink(ui).text_muted),
+    };
+    let font = bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL);
+    let line = egui::RichText::new(text).font(font).color(color);
+    ui.add(egui::Label::new(line).truncate());
     bf_ui_kit::gap(ui, space::SM);
 }
