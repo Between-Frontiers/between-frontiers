@@ -6,113 +6,43 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: ${{ matrix.branch }} / ${{ matrix.part }}
+  weeks:
+    name: austria / weeks 1925-1927
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        include:
-          - branch: cinco
-            sha: 'eb52c6c9943906bc2aa35f39f5bce6505d60b10b'
-            part: antiga_0
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cinco
-            sha: 'eb52c6c9943906bc2aa35f39f5bce6505d60b10b'
-            part: antiga_4
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cinco
-            sha: 'eb52c6c9943906bc2aa35f39f5bce6505d60b10b'
-            part: antiga_-4
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=-4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cambio-b
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: hash
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
-
+    timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
-      CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_RELEASE_DEBUG: 'false'
       CARGO_PROFILE_RELEASE_STRIP: debuginfo
       RUSTUP_TOOLCHAIN: '1.100.0'
-      REV: ${{ matrix.sha }}
-      ARGS: ${{ matrix.args }}
-      VARS: ${{ matrix.vars || '' }}
-      BLESS: ${{ matrix.bless || '' }}
-      EXPECTED: ${{ matrix.expected || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ matrix.sha }}
+          ref: eb52c6c9943906bc2aa35f39f5bce6505d60b10b
           persist-credentials: false
-      - name: Verify revision
-        run: test "$(git rev-parse HEAD)" = "$REV"
-      - name: Install client libraries
-        if: contains(matrix.args, 'bf-client') || contains(matrix.args, '--workspace')
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
       - uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: 'false'
-      - name: Run queue command
+      - name: Build once, run six short games
         shell: bash
         run: |
           set -euo pipefail
-          # Writes the generated files first; what changed goes out as a patch.
-          if [[ -n "$BLESS" ]]; then
-            read -ra bless <<< "$BLESS"
-            BF_BLESS=1 cargo "${bless[@]}" > "$RUNNER_TEMP/bless.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/bless.log"; exit 1; }
-            git add -A && git diff --cached --binary > "$RUNNER_TEMP/bless.patch"
-          fi
-          if [[ -n "$VARS" ]]; then read -ra vars <<< "$VARS"; export "${vars[@]}"; fi
-          read -ra args <<< "$ARGS"
-          echo "cargo $ARGS"
-          rc=0
-          cargo "${args[@]}" > "$RUNNER_TEMP/full.log" 2>&1 || rc=$?
-          tail -n 120 "$RUNNER_TEMP/full.log"
-          if ((rc != 0)); then
-            grep -A 12 '^error' "$RUNNER_TEMP/full.log" || true
-            exit "$rc"
-          fi
-          if [[ -n "$EXPECTED" ]]; then
-            grep -Fx "final hash $EXPECTED" "$RUNNER_TEMP/full.log" || {
-              echo "::error::Expected final hash $EXPECTED"
-              exit 1
-            }
-          fi
-      - name: Keep a short diagnostic
-        if: always()
-        shell: bash
-        run: |
-          {
-            echo "$REV"
-            echo "cargo $ARGS"
-            echo "status: ${{ job.status }}"
-            if [[ -f "$RUNNER_TEMP/full.log" ]]; then
-              grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 80 || true
-              tail -n 100 "$RUNNER_TEMP/full.log"
-            fi
-          } > "$RUNNER_TEMP/result.log"
+          cargo build -j 2 --release --locked -p bf-bench
+          export BF_PROFILE=play BF_DIAG_EXCHANGE=ALL:3 BF_DIAG_WEEKS=1925-1927
+          mkdir out
+          for k in 0 4 -4; do
+            BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/base_$k.log 2>&1 &
+            a=$!
+            BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/antiga_$k.log 2>&1 &
+            b=$!
+            wait $a; wait $b
+          done
+          wc -l out/*
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.branch }}-${{ matrix.part }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/result.log
-            ${{ runner.temp }}/full.log
-            ${{ runner.temp }}/bless.log
-            ${{ runner.temp }}/bless.patch
+          name: austria-weeks
+          path: out
           retention-days: 7
-          if-no-files-found: error
