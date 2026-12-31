@@ -94,6 +94,9 @@ pub fn austerity(m: &Market) -> Fixed {
 /// the treasury no longer covers. Steep enough that the cash settles above zero, interest
 /// included.
 pub fn pay_share(m: &Market) -> Fixed {
+    if let Some(pay) = m.budget.class_pay {
+        return pay;
+    }
     let reserve = m.budget.revenue_avg * PAY_RESERVE_WEEKS;
     if m.treasury >= reserve || m.budget.revenue_avg <= Fixed::ZERO {
         return Fixed::ONE;

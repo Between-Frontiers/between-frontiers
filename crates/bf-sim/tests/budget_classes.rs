@@ -1,0 +1,170 @@
+//! A short replay check and the opt-in paired measurements for the spending rule.
+use bf_sim::{
+    data::GameData,
+    econ::public,
+    game::{GameCommand, Session},
+};
+use laplace_schelling::{Date, Fixed, Weekday};
+use std::io::{BufWriter, Write};
+use std::path::Path;
+
+fn play(on: bool) -> GameData {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let profile = GameData::profile(&root.join("data"), "play").unwrap();
+    let rules = profile
+        .split(',')
+        .filter(|&name| on || name != "budget_classes")
+        .collect::<Vec<_>>()
+        .join(",");
+    let data = GameData::load_with(&root, &rules).unwrap();
+    assert_eq!(
+        data.switches.budget_classes, on,
+        "unset BF_PROFILE and BF_RULES"
+    );
+    data
+}
+
+#[test]
+fn a_weekly_appropriation_survives_a_reload_on_another_thread_count() {
+    let data = play(true);
+    let mut s = Session::new(
+        data.new_world(),
+        1925,
+        Date::new(1925, 1, 1),
+        1,
+        Some(data.rules()),
+    );
+    s.sim.run_until(Date::new(1925, 1, 20));
+    let w = s.world();
+    assert_eq!(w.econ.markets.len(), w.budget_classes.countries.len());
+    for (a, m) in w.budget_classes.countries.iter().zip(&w.econ.markets) {
+        assert_eq!(a.pay, public::pay_share(m));
+        if a.pay < Fixed::ONE {
+            assert_eq!(a.discretionary + a.starts + m.budget.works, Fixed::ZERO);
+        }
+    }
+    let bytes = s.save("test", "budget").unwrap();
+    let mut loaded = Session::load(&bytes, 2, Some(data.rules())).unwrap();
+    for session in [&mut s, &mut loaded] {
+        session.sim.run_until(Date::new(1925, 2, 12));
+    }
+    assert_eq!(s.state_hash(), loaded.state_hash());
+}
+
+#[test]
+fn missing_forecast_keeps_the_previous_budget_and_hash() {
+    let data = play(false);
+    let mut s = Session::new(
+        data.new_world(),
+        1925,
+        Date::new(1925, 1, 1),
+        1,
+        Some(data.rules()),
+    );
+    s.sim.run_until(Date::new(1925, 1, 8));
+    assert!(s.world().budget_classes.countries.is_empty());
+    let mut snapshot = bf_sim::save_format::encode_world(s.world(), None).unwrap();
+    let suffix = laplace_schelling::save::encode_snapshot(&s.world().budget_classes).unwrap();
+    assert!(snapshot.ends_with(&suffix));
+    snapshot.truncate(snapshot.len() - suffix.len());
+    snapshot[4..8].copy_from_slice(&128u32.to_le_bytes());
+    let before = bf_sim::game::decode_world(&snapshot).unwrap();
+    assert!(before.budget_classes.countries.is_empty());
+    assert_eq!(laplace_schelling::hash::hash_of(&before), s.state_hash());
+}
+
+/// Per-country weekly panel. Money is in thousandths. GDP is the year's running sum,
+/// so the final Monday supplies the annual observation. No save is overwritten.
+#[test]
+#[ignore = "long paired campaigns, scheduled separately"]
+fn measure_budget_classes() {
+    use std::env::var;
+    let on = var("BF_CLASSES").as_deref() != Ok("0");
+    let data = play(on);
+    let mut s = if let Ok(path) = var("BF_SAVE") {
+        Session::load(&std::fs::read(path).unwrap(), 1, Some(data.rules())).unwrap()
+    } else {
+        let mut w = data.new_world();
+        let n = var("BF_PERTURB_PERMILLE").map_or(0, |s| s.parse::<i64>().unwrap());
+        for m in &mut w.econ.markets {
+            m.pool = m.pool.mul_ratio(1000 + n, 1000);
+        }
+        Session::new(w, 1925, Date::new(1925, 1, 1), 1, Some(data.rules()))
+    };
+    if let Ok(tag) = var("BF_PLAYER") {
+        s.submit(GameCommand::ChoosePlayer { tag: tag.clone() });
+        let cap = var("BF_CAP").unwrap().parse::<u16>().unwrap();
+        s.submit(GameCommand::SetDeficitCap {
+            tag,
+            per_mille_gdp: Some(cap),
+        });
+    }
+    let start = s.clock().date;
+    let years = var("BF_YEARS").unwrap().parse::<i32>().unwrap();
+    let end = Date::new(
+        start.year + years,
+        start.month,
+        start
+            .day
+            .min(Date::days_in_month(start.year + years, start.month)),
+    );
+    let mut out = BufWriter::new(std::fs::File::create_new(var("BF_BUDGET_CSV").unwrap()).unwrap());
+    writeln!(out,"year,month,day,tag,population,gdp,cash,debt,revenue,smoothed,interest,payroll,services,goods,works,pay_mille,room,discretionary,crisis,school,hospital,railway").unwrap();
+    let kinds =
+        ["school", "hospital", "railway"].map(|name| data.catalogue.building(name).unwrap() as u16);
+    while s.clock().date < end {
+        let date = s.clock().date;
+        let before: Vec<_> = if !on && date.weekday() == Weekday::Monday {
+            s.world()
+                .econ
+                .markets
+                .iter()
+                .map(public::pay_share)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        s.sim.step();
+        if date.weekday() != Weekday::Monday {
+            continue;
+        }
+        let w = s.world();
+        let mut totals = vec![[0i64; 4]; w.econ.markets.len()];
+        for r in &w.econ.regions {
+            let row = &mut totals[r.market as usize];
+            row[0] += r.population();
+            for (i, k) in kinds.iter().enumerate() {
+                row[i + 1] += r.levels_of(*k);
+            }
+        }
+        for (i, ((_, c), m)) in w.countries.iter().zip(&w.econ.markets).enumerate() {
+            let b = &m.budget;
+            let [pop, schools, hospitals, rail] = totals[i];
+            let (pay, room, optional) = if let Some(a) = w.budget_classes.countries.get(i) {
+                (
+                    a.pay,
+                    a.room.raw().to_string(),
+                    a.discretionary.raw().to_string(),
+                )
+            } else {
+                (before[i], String::new(), String::new())
+            };
+            writeln!(out,"{},{},{},{},{pop},{},{},{},{},{},{},{},{},{},{},{},{room},{optional},{},{schools},{hospitals},{rail}",
+                date.year,date.month,date.day,c.tag,m.gdp_running.raw(),m.treasury.raw(),b.debt.raw(),b.revenue.raw(),b.revenue_avg.raw(),b.interest.raw(),b.payroll.raw(),b.services.raw(),b.goods.raw(),b.works.raw(),pay.raw(),w.crisis_orders.of(i).works).unwrap();
+        }
+    }
+    out.flush().unwrap();
+    for system in s
+        .sim
+        .schedule()
+        .stats()
+        .iter()
+        .filter(|x| x.name == "economy-week")
+    {
+        println!(
+            "economy-week {:?}, {} weeks",
+            system.compute + system.apply,
+            system.runs
+        );
+    }
+}

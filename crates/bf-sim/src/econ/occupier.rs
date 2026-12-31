@@ -150,7 +150,17 @@ pub fn works(
                 .map(|p| p.left * price)
                 .sum::<Fixed>();
         let reserve = m.budget.revenue_avg * m.levers.reserve_weeks();
-        let mut money = m.treasury - reserve - committed + super::money::borrowing_room(m);
+        let mut money = match world.budget_classes.countries.get(mi) {
+            Some(a) => {
+                a.unpromised(m, price)
+                    - home
+                        .iter()
+                        .filter(|p| usize::from(econ.regions[p.region as usize].market) == mi)
+                        .map(|p| p.left * price)
+                        .sum::<Fixed>()
+            }
+            None => m.treasury - reserve - committed + super::money::borrowing_room(m),
+        };
         if money <= Fixed::ZERO {
             continue;
         }

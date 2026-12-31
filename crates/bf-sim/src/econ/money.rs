@@ -204,6 +204,15 @@ const BORROWING_RATE_LIMIT: Fixed = pct(150);
 /// Deficit the state runs on purchases, as a share of GDP, while debt is below 150 % of GDP and
 /// the rate below 15 % (the room shrinks linearly to both limits).
 pub const DEFICIT_TARGET: Fixed = milli(50);
+/// The previous purchases and works allowances combined, per mille of GDP.
+pub const COMBINED_CAP: u16 = 70;
+pub fn target(m: &Market) -> Fixed {
+    if m.budget.class_pay.is_some() {
+        milli(i64::from(COMBINED_CAP))
+    } else {
+        DEFICIT_TARGET
+    }
+}
 pub const DEBT_LIMIT: Fixed = milli(1500);
 /// Savers buy bonds at home at the square of the country's income against twice the world's
 /// (capped at 1), and at least this: thin markets and few banks in poor countries.
@@ -599,6 +608,11 @@ pub fn deficit_room(m: &Market) -> Fixed {
 
 /// [`deficit_room`] with the levers `l` in place of the market's.
 pub fn deficit_room_with(m: &Market, l: &super::levers::Levers) -> Fixed {
+    if l.deficit_cap.is_none() && m.budget.class_pay.is_some() {
+        let mut combined = *l;
+        combined.deficit_cap = Some(COMBINED_CAP);
+        return deficit_room_of(m.gdp_last_year, &m.money, &combined);
+    }
     deficit_room_of(m.gdp_last_year, &m.money, l)
 }
 
