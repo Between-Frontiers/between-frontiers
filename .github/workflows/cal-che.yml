@@ -1,0 +1,30 @@
+name: Calibration opening by switch
+on:
+  push:
+    branches: [diag/cal-che]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: 'd1c8ee179d0cda1d0b8e435802278455e6cb65b8', persist-credentials: false }
+      - uses: actions/checkout@v5
+        with: { path: ci, sparse-checkout: .github, persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: '52970465045'
+          name: book-bin-1
+          github-token: ${{ github.token }}
+          path: bin
+      - run: python3 ci/.github/workflows/cal-che.py ${{ matrix.part }} 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'che-${{ matrix.part }}', path: out, retention-days: 7 }
