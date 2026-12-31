@@ -16,17 +16,21 @@ jobs:
       matrix:
         include:
           - branch: medida
-            sha: '2b687c88924eb4792bb23c5ba2238dbccd632fc7'
-            part: clique-antes
+            sha: '8aba3507c446786b65de4908631cfb080871bfea'
+            part: clique1-antes
             args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
           - branch: medida
-            sha: '4f840c0a01a0d1e41389af5949cdc97d8afab10b'
-            part: clique-depois
+            sha: '754d504ab7e3a06ae3439d1849504e9019204aa0'
+            part: clique1-depois
             args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
-          - branch: clique
-            sha: 'e011c8261160191a54f2e1a4ac67da5728ddd0a4'
-            part: inteiro
-            args: 'test --locked -j 2 -p bf-client --test tax_orders --test folder_money_layout --test first_month --test layout_matrix --test levers_by_folder --test folder_treasury_layout --test government_folder --no-fail-fast -- --nocapture'
+          - branch: medida
+            sha: '8aba3507c446786b65de4908631cfb080871bfea'
+            part: clique2-antes
+            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
+          - branch: medida
+            sha: '754d504ab7e3a06ae3439d1849504e9019204aa0'
+            part: clique2-depois
+            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
 
     env:
       CARGO_INCREMENTAL: '0'
