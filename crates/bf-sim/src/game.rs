@@ -3948,6 +3948,11 @@ pub struct Switches {
     /// and at the end it is voted. The form of government and the countries without a player stay
     /// as they are. Needs `who_governs`. Off: a law is in force the next day.
     pub law_takes_time: bool,
+    /// The metropole's legitimacy counts only the movements of its own people
+    /// (docs/politics.pt-BR.md, "Legitimidade em casa"): what the colonies mobilize no longer adds,
+    /// per mille by per mille, to what the metropole does, whatever their people. The movements of
+    /// the colonies grow, ask and break away as before. Off: every movement counts alike.
+    pub legitimacy_at_home: bool,
     /// What the government can do about an open crisis (`crate::slump::Orders`,
     /// docs/confidence.pt-BR.md, "Obra contra o desemprego"): public works beyond the rule, up to 2 %
     /// of GDP a year on the debt, and no tax rise in January, by the player's order and only while the
@@ -4470,6 +4475,7 @@ impl Switches {
         "who_governs",
         "economic_crisis",
         "law_takes_time",
+        "legitimacy_at_home",
         "crisis_works",
         "rule_by_decree",
         "generation_choice",
@@ -4759,6 +4765,7 @@ impl Switches {
             "who_governs" => self.who_governs = true,
             "economic_crisis" => self.economic_crisis = true,
             "law_takes_time" => self.law_takes_time = true,
+            "legitimacy_at_home" => self.legitimacy_at_home = true,
             "crisis_works" => self.crisis_works = true,
             "rule_by_decree" => self.rule_by_decree = true,
             "generation_choice" => self.generation_choice = true,
@@ -5060,6 +5067,7 @@ pub fn schedule_with_diag(
                     .with_lost_territory(lost_territory.clone())
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
+                    .with_legitimacy_at_home(switches.legitimacy_at_home)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())
                     .with_strikes(strikes.clone())
