@@ -191,7 +191,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "CancelWork",
         command: id::TAB_WORKS,
-        files: &["screens/works.rs"],
+        files: &["screens/works_queue.rs"],
     },
     Surface {
         variant: "BuildLine",
