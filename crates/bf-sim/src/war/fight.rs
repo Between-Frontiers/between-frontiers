@@ -1790,7 +1790,7 @@ impl From<FightingBeforeDoctrine> for Fighting {
             support: f.support,
             occupied: f.occupied,
             wrecks: f.wrecks,
-            doctrine: Vec::new(),
+            ..Default::default()
         }
     }
 }
