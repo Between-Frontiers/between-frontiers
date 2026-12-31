@@ -32,9 +32,9 @@ fn settle(h: &mut H) {
 fn press(h: &mut H, part: &str) {
     let find = |h: &H, act: fn(&egui_kittest::Node<'_>)| {
         let starts = |n: &egui_kittest::Node<'_>| {
-            n.accesskit_node()
-                .label()
-                .is_some_and(|l| l.starts_with(part))
+            // A plain label keeps its text in the value.
+            let n = n.accesskit_node();
+            (n.label().or_else(|| n.value())).is_some_and(|l| l.starts_with(part))
         };
         let button = by()
             .role(egui::accesskit::Role::Button)
