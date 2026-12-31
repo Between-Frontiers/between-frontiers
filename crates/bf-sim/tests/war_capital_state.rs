@@ -18,10 +18,10 @@ use laplace_schelling::Date;
 const SEVEN: [(&str, &str); 7] = [
     ("CAN", "CAN-ON"),
     ("YUG", "SRB"),
-    ("GRC", "GRC-STEREA"),
+    ("GRE", "GRC-STEREA"),
     ("TUR", "TUR-BATI-ANADOLU"),
     ("SIA", "THA-CENTRAL-SIAM"),
-    ("PER", "IRN-TEHRAN"),
+    ("PRS", "IRN-TEHRAN"),
     ("EGY", "EGY-CAIRO"),
 ];
 
