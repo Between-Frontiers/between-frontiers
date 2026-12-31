@@ -38,6 +38,19 @@ impl HashState for Lot {
     }
 }
 
+/// An intention in force: in free trade `buyer` leans toward `seller` for `good`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Lean {
+    pub good: GoodIx,
+    pub seller: u16,
+    pub buyer: u16,
+}
+
+/// DESIGN VALUE: how many times more a buyer prefers a seller it intends to buy of.
+pub(crate) fn lean_weight() -> Fixed {
+    Fixed::from_ratio(11, 10)
+}
+
 /// Of a good, what left a market under contract in the last week and what came to it. Both are in
 /// `Market::net_import`, and what left is in the supply and in the demand of the market, as any
 /// export.
@@ -86,6 +99,16 @@ pub struct SupplyContract {
     pub ended: Option<Date>,
 }
 
+impl SupplyPrice {
+    /// What the price asks of the buyer for each unit over the price `world`; negative, under it.
+    pub fn over(&self, world: Fixed) -> Fixed {
+        match *self {
+            Self::Agreed { price } => price - world,
+            Self::World { discount } => -(world * discount),
+        }
+    }
+}
+
 /// A year of a contract.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SupplyYear {
@@ -98,10 +121,7 @@ pub struct SupplyYear {
 impl SupplyContract {
     /// What the buyer owes for each unit sent while the world price is `world`.
     pub fn over(&self, world: Fixed) -> Fixed {
-        match self.price {
-            SupplyPrice::Agreed { price } => price - world,
-            SupplyPrice::World { discount } => -(world * discount),
-        }
+        self.price.over(world)
     }
 
     /// Closes the year in course and opens `year`, owing `owed`. What the year fell short of its own
@@ -184,6 +204,8 @@ pub struct SupplyState {
     pub contracts: Vec<SupplyContract>,
     /// Those that ended, oldest first.
     pub past: Vec<SupplyContract>,
+    /// The intentions in force, sorted, each once.
+    pub leans: Vec<Lean>,
 }
 
 impl SupplyState {
@@ -193,6 +215,7 @@ impl SupplyState {
             && self.world_price.is_empty()
             && self.contracts.is_empty()
             && self.past.is_empty()
+            && self.leans.is_empty()
     }
 
     /// The last known world price of `good`; its base price if it never had one.
@@ -256,6 +279,12 @@ impl HashState for SupplyState {
         }
         self.contracts.hash_state(h);
         self.past.hash_state(h);
+        h.write_len(self.leans.len());
+        for l in &self.leans {
+            for x in [l.good, l.seller, l.buyer] {
+                h.write_u16(x);
+            }
+        }
     }
 }
 

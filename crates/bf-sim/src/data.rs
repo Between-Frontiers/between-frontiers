@@ -2255,8 +2255,7 @@ impl GameData {
                             c.war_live = switches.war;
                             c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
                             c.trade_worth = self.trade_worth(&switches);
-                            c.supply = (switches.supply_contracts && switches.trade_by_pair)
-                                .then(|| Arc::clone(&self.catalogue));
+                            c.supply = self.supply_rules(&switches);
                             c.caps_live = switches.arms_by_type;
                             c.cooperation_live = switches.arms_by_type
                                 && switches.arms_secret
@@ -2547,6 +2546,7 @@ impl GameData {
             rollout: self.rollout_setup(&switches),
             tech_orders: self.tech_orders_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
+            supply_offers: self.supply_offers(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
             casus_belli: if switches.casus_belli {
@@ -2751,6 +2751,34 @@ impl GameData {
             goods: Arc::clone(&self.catalogue),
             duties: switches.customs_duties.then(|| Arc::new(self.duties())),
         })
+    }
+
+    /// What reads and prices a supply clause (`Switches::supply_contracts`).
+    pub fn supply_rules(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::supply_offer::SupplyRules>> {
+        (switches.supply_contracts && switches.trade_by_pair).then(|| {
+            Arc::new(crate::supply_offer::SupplyRules {
+                goods: Arc::clone(&self.catalogue),
+                geo: Some(self.trade_geography()),
+                duties: switches.customs_duties.then(|| Arc::new(self.duties())),
+                war_closes: switches.war,
+            })
+        })
+    }
+
+    /// The January step of the supply contracts (`Switches::supply_contracts`, with the table).
+    fn supply_offers(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::treaty::ClauseCatalogue>> {
+        let rules = self
+            .supply_rules(switches)
+            .filter(|_| switches.negotiation)?;
+        let mut clauses = self.clauses_at_table(switches)?;
+        clauses.supply = Some(rules);
+        Some(Arc::new(clauses))
     }
 
     /// The clause catalogue for whoever puts proposals on the table

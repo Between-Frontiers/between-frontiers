@@ -484,11 +484,11 @@ pub struct ClauseCatalogue {
     /// ([`crate::alliance::security`]). `None` off. Set with the rules, not read from the file.
     #[serde(skip)]
     pub security: Option<std::sync::Arc<crate::alliance::AllianceSetup>>,
-    /// `Switches::supply_contracts`: the goods a supply contract is read with
-    /// ([`crate::supply_deal`]). `None` off: such a clause changes nothing. Set with the rules, not
+    /// `Switches::supply_contracts`: what a supply contract is read and priced with
+    /// ([`crate::supply_deal`], [`crate::supply_offer`]). `None` off: such a clause changes nothing. Set with the rules, not
     /// read from the file.
     #[serde(skip)]
-    pub supply: Option<std::sync::Arc<crate::econ::Catalogue>>,
+    pub supply: Option<std::sync::Arc<crate::supply_offer::SupplyRules>>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).

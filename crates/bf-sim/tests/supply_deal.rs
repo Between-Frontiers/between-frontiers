@@ -3,7 +3,7 @@
 //! it, how it is broken, how it ends without anyone breaking it, and what may be signed.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
 use bf_sim::econ::supply::SupplyContract;
@@ -298,7 +298,10 @@ fn a_promise_beyond_what_is_made_is_not_signed() {
     let w = s.world();
     let pair = ends(w);
     let mut cat: ClauseCatalogue = d.clauses.clone().unwrap();
-    cat.supply = Some(Arc::clone(&d.catalogue));
+    cat.supply = d.supply_rules(&Switches {
+        supply_contracts: true,
+        ..Switches::shipped()
+    });
     let can = most(w, &d.catalogue, pair.0, pair.1, coal());
     let world = SupplyPrice::World {
         discount: Fixed::ZERO,

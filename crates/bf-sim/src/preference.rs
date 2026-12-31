@@ -190,7 +190,7 @@ fn term_of(kind: &ClauseKind) -> Option<TariffTerm> {
 
 /// The year in course as a date, for the clauses that have ended: the account has no day of its
 /// own (as `treaty_table::locked`). A clause that ends within the year still counts.
-fn this_year(world: &GameWorld) -> String {
+pub(crate) fn this_year(world: &GameWorld) -> String {
     let year = world.econ.history.last().map_or(1925, |h| h.year + 1);
     format!("{year}-01-01")
 }

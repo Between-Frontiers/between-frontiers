@@ -12,7 +12,7 @@ use super::local::View;
 use super::prof::{self, P};
 use super::public::{self, CLASS_OF};
 use super::state::{Economy, Market, Plant, Region};
-use super::supply::{Contracted, Deliveries, Lot};
+use super::supply::{Contracted, Deliveries, Lean, Lot};
 use super::{PAYOUT, PriceBand, SAVE_RATE, Unlocks, WAGE_WEIGHT, fill, milli, plant_tfp, workers};
 use crate::game::GameWorld;
 
@@ -1006,6 +1006,56 @@ fn market_extra(
     }
 }
 
+/// One good of one market once its trade is known.
+pub(crate) struct Closed {
+    /// What it makes and what came; what is asked at home and what left.
+    pub supply: Fixed,
+    pub demand: Fixed,
+    pub buy_ratio: Fixed,
+    pub traded: Fixed,
+}
+
+impl Closed {
+    pub fn tension(&self) -> Fixed {
+        (self.demand - self.supply) / self.supply.min(self.demand).max(Fixed::EPSILON)
+    }
+}
+
+/// `net`: free imports (positive) or exports (negative).
+pub(crate) fn close_good(
+    mut supply: Fixed,
+    mut demand: Fixed,
+    net: Fixed,
+    contracted: Option<&Contracted>,
+) -> Closed {
+    if net > Fixed::ZERO {
+        supply += net;
+    } else {
+        demand -= net;
+    }
+    let (buy_ratio, traded) = match contracted {
+        None => {
+            let traded = supply.min(demand);
+            (fill(traded, demand), traded)
+        }
+        // What leaves under contract leaves whole: the home shares what is left, and the price
+        // sees all that is asked of the market, as with any export.
+        Some(c) => {
+            supply += c.came;
+            let home = (supply - c.left).min(demand);
+            let ratio = fill(home, demand);
+            demand += c.left;
+            (ratio, home + c.left)
+        }
+    };
+    Closed {
+        supply,
+        demand,
+        buy_ratio,
+        traded,
+    }
+}
+
 fn clear_market(
     cat: &Catalogue,
     mut m: Market,
@@ -1021,39 +1071,15 @@ fn clear_market(
         *d += *e;
     }
     for gi in 0..g {
-        let mut s = supply[gi];
-        let mut d = demand[gi];
-        // Imports (positive) or exports (negative) from the world pool.
-        let net = trade[gi];
-        if net > Fixed::ZERO {
-            s += net;
-        } else {
-            d -= net;
-        }
-        m.net_import[gi] = net;
-        let traded = match contracted.iter().find(|c| usize::from(c.good) == gi) {
-            None => {
-                let traded = s.min(d);
-                m.buy_ratio[gi] = fill(traded, d);
-                traded
-            }
-            // What leaves under contract leaves whole: the home shares what is left, and the price
-            // sees all that is asked of the market, as with any export.
-            Some(c) => {
-                m.net_import[gi] += c.came - c.left;
-                s += c.came;
-                let home = (s - c.left).min(d);
-                m.buy_ratio[gi] = fill(home, d);
-                d += c.left;
-                home + c.left
-            }
-        };
-        m.supply[gi] = s;
-        m.demand[gi] = d;
-        m.sell_ratio[gi] = fill(traded, s);
-        m.price[gi] = PRICES.next(m.price[gi], cat.goods[gi].base_price, s, d, || {
-            (d - s) / s.min(d).max(Fixed::EPSILON)
-        });
+        let c = contracted.iter().find(|c| usize::from(c.good) == gi);
+        let x = close_good(supply[gi], demand[gi], trade[gi], c);
+        m.net_import[gi] = trade[gi] + c.map_or(Fixed::ZERO, |c| c.came - c.left);
+        m.supply[gi] = x.supply;
+        m.demand[gi] = x.demand;
+        m.buy_ratio[gi] = x.buy_ratio;
+        m.sell_ratio[gi] = fill(x.traded, x.supply);
+        let base = cat.goods[gi].base_price;
+        m.price[gi] = PRICES.next(m.price[gi], base, x.supply, x.demand, || x.tension());
     }
     m.contracted = contracted;
     (m, extra.orders, extra.propaganda)
@@ -1705,6 +1731,23 @@ impl Week {
                 d
             })
         };
+        let clearing = GoodClearing {
+            markets: nm,
+            groups,
+            reach,
+            prefs: (&pref_table, pref_rows),
+            import_factor: import_factor.as_deref(),
+            closed: is_closed,
+        };
+        let leans: &[Lean] = match self.supply_contracts {
+            true => &world.supply.leans,
+            false => &[],
+        };
+        let leans_of = |gi: usize| {
+            let from = leans.partition_point(|l| usize::from(l.good) < gi);
+            let to = leans.partition_point(|l| usize::from(l.good) <= gi);
+            &leans[from..to]
+        };
         let goods: Vec<Option<GoodFlows>> = (0..g)
             .into_par_iter()
             .map_init(GoodBuffers::default, |buf, gi| {
@@ -1712,48 +1755,14 @@ impl Week {
                     return None;
                 }
                 let k = cat.good_group[gi].map(usize::from);
-                let table_of = |bm: usize| {
-                    k.map(|k| bm * groups + k)
-                        .filter(|&r| r < pref_rows)
-                        .map(|r| (r, &pref_table[r * nm..(r + 1) * nm]))
-                };
-                buf.sellers.clear();
-                buf.offered.clear();
-                buf.buyers.clear();
-                buf.sought.clear();
                 let contracts = delivered.as_ref().filter(|d| d.moves(gi));
-                for mi in 0..nm {
-                    let mut gap = supply[mi][gi] - demand[mi][gi];
-                    // What came under contract fills a shortage and is not offered again.
-                    if let Some(d) = contracts.filter(|_| gap < Fixed::ZERO) {
-                        gap = (gap + d.at(mi, gi).came).min(Fixed::ZERO);
-                    }
-                    if gap > Fixed::ZERO {
-                        buf.sellers.push(mi);
-                        buf.offered.push(gap * reach);
-                    } else if gap < Fixed::ZERO {
-                        buf.buyers.push(mi);
-                        // A tariff makes imports dearer: the country seeks less abroad.
-                        let want = -gap * reach;
-                        buf.sought.push(match &import_factor {
-                            Some(f) => want * f[mi],
-                            None => want,
-                        });
-                    }
-                }
+                clearing.sides(buf, gi, |mi| supply[mi][gi] - demand[mi][gi], contracts);
                 let base = cat.goods[gi].base_price;
                 let mut value = Vec::new();
                 for l in contracts.into_iter().flat_map(|d| d.lots(gi)) {
                     let pair = usize::from(l.seller) * nm + usize::from(l.buyer);
                     value.push((pair, l.quantity * base));
                 }
-                // Who delivers does not buy the good back of who it delivers to.
-                let returns = |s: usize, b: usize| {
-                    contracts.is_some_and(|d| {
-                        d.lots(gi)
-                            .any(|l| (usize::from(l.buyer), usize::from(l.seller)) == (s, b))
-                    })
-                };
                 if self.gross {
                     let rows = (&pref_table[..], pref_rows, sparse);
                     let at = (gi, cat.goods[gi].base_price, k.map(|k| (k, groups)));
@@ -1774,40 +1783,8 @@ impl Week {
                         }
                     });
                 }
-                // How much each buyer leans toward each seller: the month's preference in the
-                // good's group; a buyer with none toward any seller of the good leans equally.
-                // A market never buys from itself.
+                clearing.clear(buf, gi, k, contracts, leans_of(gi));
                 let (ns, nb) = (buf.sellers.len(), buf.buyers.len());
-                buf.pref.clear();
-                buf.pref.resize(ns * nb, Fixed::ZERO);
-                for (b, &bm) in buf.buyers.iter().enumerate() {
-                    let row = &mut buf.pref[b * ns..(b + 1) * ns];
-                    let table = table_of(bm).map(|(_, t)| t);
-                    let mut any = false;
-                    for (s, &sm) in buf.sellers.iter().enumerate() {
-                        // A closed pair trades nothing from the week it closes.
-                        if sm == bm || is_closed(sm, bm) || returns(sm, bm) {
-                            continue;
-                        }
-                        let v = table.map_or(Fixed::ONE, |t| t[sm]);
-                        row[s] = v;
-                        any |= v > Fixed::ZERO;
-                    }
-                    if !any {
-                        for (s, &sm) in buf.sellers.iter().enumerate() {
-                            if sm != bm && !is_closed(sm, bm) && !returns(sm, bm) {
-                                row[s] = Fixed::ONE;
-                            }
-                        }
-                    }
-                    // Scaled so that the favourite seller has 1: nothing to do when it already
-                    // has (`v / 1 = v`), else `v / top` for every seller, by one reciprocal.
-                    let top = row.iter().copied().max().unwrap_or(Fixed::ZERO);
-                    if top > Fixed::ZERO && top != Fixed::ONE {
-                        super::trade::scale_to(row, top);
-                    }
-                }
-                super::trade::clear_good_flat(&buf.offered, &buf.sought, &buf.pref, &mut buf.clear);
                 for s in 0..ns {
                     let row = &buf.clear.flow[s * nb..(s + 1) * nb];
                     for (b, q) in row.iter().enumerate() {
@@ -3685,17 +3662,127 @@ mod tests {
 
 /// The scratch of one good's clearing, one per worker (`Week::trade_by_pair`).
 #[derive(Default)]
-struct GoodBuffers {
-    sellers: Vec<usize>,
+pub(crate) struct GoodBuffers {
+    pub sellers: Vec<usize>,
     offered: Vec<Fixed>,
-    buyers: Vec<usize>,
+    pub buyers: Vec<usize>,
     sought: Vec<Fixed>,
     pref: Vec<Fixed>,
-    clear: super::trade::ClearBuffers,
+    pub clear: super::trade::ClearBuffers,
     /// Gross trade's wants by pair (`seller × markets + buyer`), zero outside `touched`.
     want: Vec<Fixed>,
     touched: Vec<usize>,
     weights: Vec<(usize, Fixed)>,
+}
+
+/// What the free trade of a good reads besides its surpluses and shortages. The week clears every
+/// good with it; `supply_deal` clears one twice, without a contract and with it.
+pub(crate) struct GoodClearing<'a, C> {
+    pub markets: usize,
+    pub groups: usize,
+    pub reach: Fixed,
+    /// The month's preferences as a flat table, and how many rows it has.
+    pub prefs: (&'a [Fixed], usize),
+    /// What each market seeks abroad at its tariff (`customs::import_factor`).
+    pub import_factor: Option<&'a [Fixed]>,
+    pub closed: C,
+}
+
+impl<C: Fn(usize, usize) -> bool> GoodClearing<'_, C> {
+    /// Who sells and who buys good `gi`, and how much, into `buf`. `gap`: what a market has over
+    /// what it asks.
+    pub fn sides(
+        &self,
+        buf: &mut GoodBuffers,
+        gi: usize,
+        gap: impl Fn(usize) -> Fixed,
+        contracts: Option<&Deliveries>,
+    ) {
+        buf.sellers.clear();
+        buf.offered.clear();
+        buf.buyers.clear();
+        buf.sought.clear();
+        for mi in 0..self.markets {
+            let mut gap = gap(mi);
+            // What came under contract fills a shortage and is not offered again.
+            if let Some(d) = contracts.filter(|_| gap < Fixed::ZERO) {
+                gap = (gap + d.at(mi, gi).came).min(Fixed::ZERO);
+            }
+            if gap > Fixed::ZERO {
+                buf.sellers.push(mi);
+                buf.offered.push(gap * self.reach);
+            } else if gap < Fixed::ZERO {
+                buf.buyers.push(mi);
+                // A tariff makes imports dearer: the country seeks less abroad.
+                let want = -gap * self.reach;
+                buf.sought.push(match self.import_factor {
+                    Some(f) => want * f[mi],
+                    None => want,
+                });
+            }
+        }
+    }
+
+    /// Clears what [`GoodClearing::sides`] left in `buf`, for a good of group `group`.
+    pub fn clear(
+        &self,
+        buf: &mut GoodBuffers,
+        gi: usize,
+        group: Option<usize>,
+        contracts: Option<&Deliveries>,
+        leans: &[Lean],
+    ) {
+        let (nm, (table, rows)) = (self.markets, self.prefs);
+        // Who delivers does not buy the good back of who it delivers to.
+        let returns = |s: usize, b: usize| {
+            contracts.is_some_and(|d| {
+                d.lots(gi)
+                    .any(|l| (usize::from(l.buyer), usize::from(l.seller)) == (s, b))
+            })
+        };
+        // How much each buyer leans toward each seller: the month's preference in the
+        // good's group; a buyer with none toward any seller of the good leans equally.
+        // A market never buys from itself.
+        let (ns, nb) = (buf.sellers.len(), buf.buyers.len());
+        buf.pref.clear();
+        buf.pref.resize(ns * nb, Fixed::ZERO);
+        for (b, &bm) in buf.buyers.iter().enumerate() {
+            let row = &mut buf.pref[b * ns..(b + 1) * ns];
+            let table = group
+                .map(|k| bm * self.groups + k)
+                .filter(|&r| r < rows)
+                .map(|r| &table[r * nm..(r + 1) * nm]);
+            let mut any = false;
+            for (s, &sm) in buf.sellers.iter().enumerate() {
+                // A closed pair trades nothing from the week it closes.
+                if sm == bm || (self.closed)(sm, bm) || returns(sm, bm) {
+                    continue;
+                }
+                let v = table.map_or(Fixed::ONE, |t| t[sm]);
+                row[s] = v;
+                any |= v > Fixed::ZERO;
+            }
+            if !any {
+                for (s, &sm) in buf.sellers.iter().enumerate() {
+                    if sm != bm && !(self.closed)(sm, bm) && !returns(sm, bm) {
+                        row[s] = Fixed::ONE;
+                    }
+                }
+            }
+            for l in leans.iter().filter(|l| usize::from(l.buyer) == bm) {
+                if let Ok(s) = buf.sellers.binary_search(&usize::from(l.seller)) {
+                    row[s] = row[s] * super::supply::lean_weight();
+                }
+            }
+            // Scaled so that the favourite seller has 1: nothing to do when it already
+            // has (`v / 1 = v`), else `v / top` for every seller, by one reciprocal.
+            let top = row.iter().copied().max().unwrap_or(Fixed::ZERO);
+            if top > Fixed::ZERO && top != Fixed::ONE {
+                super::trade::scale_to(row, top);
+            }
+        }
+        super::trade::clear_good_flat(&buf.offered, &buf.sought, &buf.pref, &mut buf.clear);
+    }
 }
 
 /// What one good's clearing leaves: each seller's exports and each buyer's imports, and the

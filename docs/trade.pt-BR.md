@@ -730,7 +730,8 @@ casa, e entra no mercado do outro. É a promessa dura da seção 5. A mercadoria
 produto, quantidade por ano, preço e modo.
 
 - Preço: acertado, fixo até o fim do acordo, ou o mundial com desconto de até 50 %.
-- Modo: firme, que entrega e cobra; ou intenção, que é meta e hoje não muda o comércio.
+- Modo: firme, que entrega e cobra; ou intenção, que é meta: nada garante a entrega, mas no comércio
+  livre o comprador prefere aquele vendedor 10 % mais.
 - Assina-se até metade do que o vendedor produz em um ano e até o que o mercado do comprador
   procura, descontados os contratos que cada um já tem. Par em guerra ou com embargo não assina.
 
@@ -755,8 +756,29 @@ preço acima do mundial paga o comprador; abaixo, ou com desconto, paga o vended
 
 A semana em que o par está fechado por bloqueio ou por guerra de outro não conta como falta.
 
-**O que falta:** o valor da cláusula para cada lado, sem o qual a IA recusa todo contrato; a IA que
-propõe; o efeito da intenção; e a tela da mesa.
+**O que muda antes de assinar** (`supply_offer::View::preview`). O produto é fechado duas vezes, sem
+o contrato e com ele, com a produção e a procura da última semana e as mesmas funções da semana.
+Saem, para os dois países, o preço para onde o mercado vai, a parte da procura atendida, o que anda
+entre os dois e o acerto por ano. A conta supõe a produção de hoje: não prevê fábrica nova.
+
+**Quanto vale** (`supply_offer::lines`, na linha "comércio" da mesa), em valor presente pelo prazo:
+
+- Para quem compra: a falta que o contrato cobre × preço-base × 30 %, menos o acerto que paga.
+- Para quem vende: a venda a mais × preço-base × 30 %, mais o acerto, menos a falta que abre em casa.
+- Intenção: 10 % do mesmo contrato firme.
+- O ganho de cada lado cai com as promessas que o outro quebrou, na linha "confiança".
+
+Só conta o que muda em relação ao comércio livre. Os 30 % são os da preferência de tarifa
+(`preference.ron`); os 10 % são valor de desenho.
+
+**A IA propõe** (`supply_offer::offers`, com `negotiation`), em 7 de janeiro. Cada país olha o
+produto cuja falta lhe custa mais, se acha menos de 90 % do que procura. Pesa os três vendedores com
+mais sobra e escolhe o que mais ganha. Propõe contrato firme, a preço mundial, por cinco anos, se a
+conta dos dois for positiva. A pior falta é atendida primeiro. O jogador recebe no máximo duas
+cartas por ano, as de maior ganho para ele, e só de contrato que valha 1 % do que ele vendeu, ou
+comprou, no ano anterior. Se é ele quem tem a falta, a carta vem do vendedor.
+
+**O que falta:** a tela da mesa.
 
 **A mercadoria.**
 
@@ -783,7 +805,7 @@ na semana, pesada pela quantidade. As entregas ficam fora, para a falta que o co
 vendedor não mudar o acerto do próprio contrato. Em semana sem comércio livre vale a última média.
 
 Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs` (a
-mercadoria) e `tests/supply_deal.rs` (o acordo).
+mercadoria), `tests/supply_deal.rs` (o acordo) e `tests/supply_offer.rs` (a prévia, o valor e a IA).
 
 ## Fontes
 

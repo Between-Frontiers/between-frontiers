@@ -21,7 +21,7 @@ use laplace_schelling::{Date, Fixed};
 
 use crate::econ::Catalogue;
 use crate::econ::catalogue::GoodIx;
-use crate::econ::supply::{Lot, SupplyContract, free_price};
+use crate::econ::supply::{Lean, Lot, SupplyContract, free_price};
 use crate::game::GameWorld;
 use crate::records::TransferKind;
 use crate::treaty::{BreachCause, ClauseCatalogue, ClauseKind, Proposal, SupplyMode, side_members};
@@ -96,7 +96,7 @@ pub fn violations(
     cat: &ClauseCatalogue,
     p: &Proposal,
 ) -> Vec<(usize, &'static str)> {
-    let Some(goods) = &cat.supply else {
+    let Some(goods) = cat.supply.as_ref().map(|r| &r.goods) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -151,10 +151,11 @@ pub fn violations(
     out
 }
 
-/// The firm clauses in force on `date`, as contracts that start on it.
-fn in_force(world: &GameWorld, goods: &Catalogue, date: Date) -> Vec<SupplyContract> {
+/// The clauses in force on `date`: the firm ones as contracts that start on it, the intentions as
+/// what the buyers lean toward.
+fn in_force(world: &GameWorld, goods: &Catalogue, date: Date) -> (Vec<SupplyContract>, Vec<Lean>) {
     let today = date.to_string();
-    let mut out = Vec::new();
+    let (mut out, mut leans) = (Vec::new(), Vec::new());
     for a in &world.treaties.agreements {
         if (a.term_years).is_some_and(|t| date.year >= a.signed + i32::from(t)) {
             continue;
@@ -164,7 +165,7 @@ fn in_force(world: &GameWorld, goods: &Catalogue, date: Date) -> Vec<SupplyContr
                 good,
                 quantity,
                 price,
-                mode: SupplyMode::Firm,
+                mode,
             } = &c.kind
             else {
                 continue;
@@ -183,6 +184,14 @@ fn in_force(world: &GameWorld, goods: &Catalogue, date: Date) -> Vec<SupplyContr
             ) else {
                 continue;
             };
+            if *mode == SupplyMode::Intention {
+                leans.push(Lean {
+                    good,
+                    seller,
+                    buyer,
+                });
+                continue;
+            }
             out.push(SupplyContract {
                 agreement: a.id,
                 clause: ci as u16,
@@ -204,7 +213,9 @@ fn in_force(world: &GameWorld, goods: &Catalogue, date: Date) -> Vec<SupplyContr
             });
         }
     }
-    out
+    leans.sort_unstable();
+    leans.dedup();
+    (out, leans)
 }
 
 /// A breach of contract `c` by country `by`, unless the other side broke the agreement first.
@@ -286,7 +297,8 @@ fn held(world: &GameWorld, c: &SupplyContract) -> bool {
 
 /// One Monday of the contracts, before the goods move. Nothing in a world without any.
 pub fn week(world: &mut GameWorld, goods: &Catalogue, date: Date) {
-    let mut now = in_force(world, goods, date);
+    let (mut now, leans) = in_force(world, goods, date);
+    world.supply.leans = leans;
     if now.is_empty() && world.supply.contracts.is_empty() && world.supply.past.is_empty() {
         return;
     }

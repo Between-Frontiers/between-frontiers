@@ -292,6 +292,16 @@ pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &s
         });
         v.total += value;
     }
+    // What a supply contract changes in both markets (`Switches::supply_contracts`).
+    for (clause, term, value) in crate::supply_offer::lines(world, cat, p, party, discount()) {
+        v.lines.push(ValueLine {
+            clause,
+            term,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
     // What a pact with the player against a common enemy is worth ([`crate::alliance::security`]).
     if let Some((clause, value)) = crate::alliance::security(world, cat, p, &v) {
         v.lines.push(ValueLine {

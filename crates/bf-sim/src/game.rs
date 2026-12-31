@@ -2896,6 +2896,8 @@ pub struct Rules {
     pub ai_alliance: Option<Arc<crate::alliance::AllianceSetup>>,
     /// The tariff preferences offered inside a bond (`Switches::tariff_offers`).
     pub tariff_offers: Option<Arc<crate::preference::OfferSetup>>,
+    /// The supply contracts the AI proposes (`Switches::supply_contracts` with `negotiation`).
+    pub supply_offers: Option<Arc<crate::treaty::ClauseCatalogue>>,
     /// FN16: the AI leaves a defence it would not honour (`Switches::ai_denounce`).
     pub ai_denounce: Option<Arc<crate::alliance::AllianceSetup>>,
     /// FN11: the AI enters a war under way without a duty (`Switches::ai_join_war`).
@@ -5097,6 +5099,7 @@ pub fn schedule_with_diag(
         war_memory,
         ai_alliance,
         tariff_offers,
+        supply_offers,
         ai_denounce,
         ai_join,
         rival_aid,
@@ -5200,6 +5203,10 @@ pub fn schedule_with_diag(
         // The tariff preferences inside a bond (`Switches::tariff_offers`).
         if let Some(setup) = tariff_offers {
             s.add(crate::preference::TariffOffers { setup });
+        }
+        // The supply contracts who is short of a good asks for (`Switches::supply_contracts`).
+        if let Some(clauses) = supply_offers {
+            s.add(crate::supply_offer::SupplyOffers { clauses });
         }
         // FN16: the AI leaves a defence it would not honour (`Switches::ai_denounce`).
         if let Some(setup) = ai_denounce {
