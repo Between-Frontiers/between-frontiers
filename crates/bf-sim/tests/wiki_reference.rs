@@ -857,6 +857,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Lei que leva tempo: a lei que o jogador pede vira uma proposta, uma por vez. O prazo depende da forma de governo, da legitimidade e da divisão de quem governa, e é refeito no dia 1 de cada mês; uma emergência ligada ao assunto apressa a lei que tem apoio. No fim há votação: com apoio de zero ou mais a lei entra, com menos ela cai e o assunto descansa dois anos. A forma de governo continua imediata, e os países sem jogador não mudam. Precisa de quem governa. Desligada, a lei pedida vale no dia seguinte.",
     ),
     (
+        "legitimacy_at_home",
+        "A legitimidade da metrópole conta só os movimentos da gente dela. O que as colônias mobilizam continua a pressionar pela independência e pelas leis coloniais, mas não derruba mais a legitimidade em casa. Desligada, um movimento na menor colônia pesa tanto quanto o mesmo movimento na metrópole inteira.",
+    ),
+    (
         "crisis_works",
         "Obra contra o desemprego: com a crise econômica aberta, quem joga pode mandar fazer obras públicas além da verba de sempre, até 2 % do PIB por ano, pagas com dívida, e segurar o aumento de imposto de janeiro. As duas ordens acabam quando a crise fecha, e a obra começada termina. Precisa da crise econômica. Desligada, as ordens não fazem nada.",
     ),

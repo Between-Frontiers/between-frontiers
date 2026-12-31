@@ -228,6 +228,11 @@ por renda: sem voto só o dinheiro fala; com sufrágio universal, cabeça e dinh
   meia-vida `persistence` sem causa ou com a meta em vigor.
 - **Mobilização:** apoio × recrutas ÷ população. **Legitimidade** = 1000 − 3 × a soma da
   mobilização dos movimentos sem resposta.
+- **Legitimidade em casa** (chave `legitimacy_at_home`, desligada): a soma deixa de fora os movimentos
+  das colônias (`independence`, `colonial_labour_reform`). A mobilização deles é uma parte da gente
+  das colônias, e sem a chave entra na soma como se fosse uma parte da gente da metrópole: 10 % de
+  uma colônia pequena custam os mesmos 30 pontos que 10 % do país. Com a chave eles crescem, pedem lei
+  e se separam como antes; só a legitimidade da metrópole não os lê.
 - Movimentos de comunidade (`Targeted`) ficam parados até as comunidades entrarem nos pops;
   `independence` e `revisionism` crescem mas nunca vencem (pedem fronteira e guerra).
 

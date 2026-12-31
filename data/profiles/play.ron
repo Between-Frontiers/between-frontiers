@@ -83,6 +83,8 @@
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "laws_take_hold":
             "on once the 101-year runs pass (docs/politics.pt-BR.md, \"Lei que entra aos poucos\")",
+        "legitimacy_at_home":
+            "off until measured over 101 years (docs/politics.pt-BR.md, \"Legitimidade em casa\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
         "shadow_ai":
