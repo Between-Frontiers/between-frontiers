@@ -27,6 +27,12 @@ fn war(on: bool, planes: i64) -> Session {
     d.enable_crisis();
     d.switches.war = true;
     d.switches.exact_air_share = on;
+    // The war lasts whatever the front does: only the division of the aircraft is under test.
+    let support = &mut d.war.as_mut().unwrap().conduct.as_mut().unwrap().support;
+    support.overrun = 2000;
+    support.capital_overrun = 2000;
+    support.collapse = 0;
+    support.peace = 0;
     let mut world = d.new_world();
     let mil = &d.war.as_ref().unwrap().military;
     let fighter = mil.unit("fighter").unwrap();
