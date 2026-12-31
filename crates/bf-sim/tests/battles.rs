@@ -248,43 +248,35 @@ fn a_civil_war_keeps_its_ceiling_battle_by_battle() {
     let run = |on: bool| {
         let mut d = data(on);
         d.switches.civil_war_any = true;
-        let civil = {
+        {
             let c = d.war.as_mut().unwrap().conduct.as_mut().unwrap();
             let c = c.colonial.as_mut().unwrap().civil.as_mut().unwrap();
             c.legitimacy_max = 1000;
             c.any.as_mut().unwrap().land.legitimacy_max = 1000;
-            c.movement
-        };
+        }
         let k = (d.rules().fight.as_ref())
             .and_then(|f| f.colonial.clone())
             .unwrap();
+        let movement = k.civil.as_ref().unwrap().movement;
         let from = Date::new(1925, 1, 1);
         let mut s = Session::new(d.new_world(), 1925, from, 2, Some(d.rules()));
         s.submit(GameCommand::ChoosePlayer { tag: "CHN".into() });
         s.sim.run_until(Date::new(1925, 2, 3));
         let chn = ix(s.world(), "CHN");
-        s.sim.world_mut().politics.movements[usize::from(chn)][civil].support = 600;
+        s.sim.world_mut().politics.movements[usize::from(chn)][movement].support = 600;
         let mut days = 0;
-        let rebels = loop {
+        let (rebels, enemy) = loop {
             s.sim.step();
             let w = s.world();
             if let Some(x) = w.civil.wars.iter().find(|x| x.owner == chn && x.opened) {
-                break ix(w, &x.rebels);
+                break (ix(w, &x.rebels), x.rebels.clone());
             }
             days += 1;
             assert!(days < 60, "no civil war: {:?}", w.civil.wars);
         };
         s.submit(GameCommand::SetPosture {
             tag: "CHN".into(),
-            enemy: s
-                .world()
-                .countries
-                .iter()
-                .nth(rebels.into())
-                .unwrap()
-                .1
-                .tag
-                .clone(),
+            enemy,
             attack: true,
         });
         let (mut lost, mut fought, mut bound) = (Vec::new(), 0, 0);
