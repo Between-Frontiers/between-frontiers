@@ -4,7 +4,7 @@ Estado: proposta. Nada aqui está implementado. As decisões em aberto estão no
 
 Between Frontiers (Entre Fronteiras) é um simulador político e econômico de grande estratégia que
 vai de 1925 a 2025. A referência de gênero é o Victoria 3: grupos populacionais simulados, mercados
-de bens, mapa-múndi por estados. O jogo é e continuará gratuito e de código aberto.
+de bens, mapa-múndi por estados. O jogo é gratuito, e o código-fonte é público.
 
 ## Princípios
 
@@ -416,8 +416,9 @@ As correções podem voltar para o OpenHistoricalMap.
 
 ## Licença
 
-- Código, engine incluída: AGPL-3.0-or-later. Quem hospedar uma versão modificada tem de publicar o
-  código, o que protege um eventual serviço pago de multiplayer sem fechar nada.
+- Jogo e código, engine incluída: licença própria (`LICENSE`). Só os criadores distribuem o jogo; mod
+  publicado tem de ter código aberto e pode ser integrado ao jogo. Os commits anteriores a ela
+  continuam sob a AGPL-3.0-or-later.
 - Dados e textos do jogo: CC BY-SA 4.0, com arquivo de atribuição para as fontes CC BY.
 
 ## Decisões em aberto
