@@ -1580,8 +1580,9 @@ impl GameData {
     }
 
     /// The state of each country's capital on the start date: of its metropolitan states, the
-    /// one whose centre lies nearest the capital (`capital_lon_lat`).
-    fn capital_states(&self) -> BTreeMap<String, u16> {
+    /// one the scenario records (`capital_state`), else the one whose centre lies nearest the
+    /// capital (`capital_lon_lat`).
+    pub fn capital_states(&self) -> BTreeMap<String, u16> {
         let meta = &self.map.meta;
         let miller = |lat: f64| {
             1.25 * libm::log(libm::tan(
@@ -1606,13 +1607,17 @@ impl GameData {
             .countries
             .iter()
             .filter_map(|c| {
-                self.map
-                    .states
-                    .iter()
-                    .filter(|s| s.owner == c.tag && !s.colony)
-                    .map(|s| (great_circle(lon_lat(s.center), c.capital_lon_lat), s.id))
-                    .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
-                    .map(|(_, id)| (c.tag.clone(), id))
+                let own = || (self.map.states.iter()).filter(|s| s.owner == c.tag && !s.colony);
+                own()
+                    .find(|s| c.capital_state.as_ref() == Some(&s.key))
+                    .map(|s| s.id)
+                    .or_else(|| {
+                        own()
+                            .map(|s| (great_circle(lon_lat(s.center), c.capital_lon_lat), s.id))
+                            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+                            .map(|(_, id)| id)
+                    })
+                    .map(|id| (c.tag.clone(), id))
             })
             .collect()
     }
