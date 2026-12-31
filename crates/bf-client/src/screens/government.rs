@@ -291,7 +291,7 @@ pub(super) const SCROLL_GUTTER: f32 = 16.0;
 /// pointer.
 const WINDOW: Vec2 = FolderRoom::SIZE;
 
-/// The laws alone are wider, from the same corner: a table of alternatives stands between the list
+/// The laws alone are wider, with the same middle: a table of alternatives stands between the list
 /// and the groups.
 const WIDE_WINDOW: Vec2 = FolderRoom::WIDE;
 

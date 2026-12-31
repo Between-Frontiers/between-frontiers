@@ -15,6 +15,7 @@ use egui::{Rect, Ui, vec2};
 
 use super::game;
 use crate::app::{Shared, Transition};
+use crate::points;
 use crate::saves::{self, Save};
 use crate::sim::SimHandle;
 
@@ -95,7 +96,9 @@ pub fn prepare(
     };
     at(Stage::Data);
     let path = save.dir.join(saves::WORLD_FILE);
+    let point = save.back_to.take();
     let new = match saves::world(&save) {
+        _ if point.is_some() => false,
         saves::World::New => true,
         saves::World::Saved => false,
         saves::World::Missing => return Err(format!("{} is missing", path.display())),
@@ -124,6 +127,12 @@ pub fn prepare(
         session
     } else {
         at(Stage::Save);
+        if let Some(id) = point {
+            // Only a point that opens takes the place of the campaign's world.
+            let bytes = std::fs::read(points::save_path(&save, &id)).map_err(|e| e.to_string())?;
+            Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
+            points::restore(&mut save, &id).map_err(|e| e.to_string())?;
+        }
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let mut session = Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
         watched = crate::watched::Watched::read(session.state_hash(), &path);
@@ -320,10 +329,18 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
     let mut out = state.hear(|| shared.tr("loading-stopped"));
     // The engine tells a damaged file in English; the campaigns have the same cause in words.
     if let Some(Transition::Opened(Err(why))) = &mut out {
-        match saves::readable(&state.save) {
-            saves::Readable::Damaged(cause) => *why = shared.tr(cause),
-            saves::Readable::Missing => *why = shared.tr("saves-cause-missing"),
-            _ => {}
+        if let Some(id) = &state.save.back_to {
+            match saves::readable_file(&points::save_path(&state.save, id)) {
+                saves::Readable::Damaged(_) => *why = shared.tr("loading-point-damaged"),
+                saves::Readable::Newer { .. } => *why = shared.tr("loading-point-newer"),
+                _ => {}
+            }
+        } else {
+            match saves::readable(&state.save) {
+                saves::Readable::Damaged(cause) => *why = shared.tr(cause),
+                saves::Readable::Missing => *why = shared.tr("saves-cause-missing"),
+                _ => {}
+            }
         }
     }
     super::backdrop_map(shared, ui, rect, 0.2);
