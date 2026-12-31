@@ -673,9 +673,21 @@ mod tests {
                 supported: WORLD_VERSION
             })
         );
-        for cut in [10, 40, bytes.len() / 2, bytes.len() - 1] {
+        for cut in [10, 40, bytes.len() / 2] {
             assert!(decode(&bytes[..cut]).is_err(), "cut at {cut}");
         }
+        // The schema reads to the end of what version 128 had. Fields added since then at the end
+        // of the world come after it, so the last byte it needs is looked for, not assumed.
+        let (mut refused, mut read) = (bytes.len() / 2, bytes.len());
+        while read - refused > 1 {
+            let cut = (refused + read) / 2;
+            match decode(&bytes[..cut]) {
+                Ok(_) => read = cut,
+                Err(_) => refused = cut,
+            }
+        }
+        let least = decode(&bytes[..read]).unwrap();
+        assert_eq!(hash_of(&least.world), hash_of(&back.world), "cut at {read}");
     }
 
     /// The stage of a crisis and that of a technology are two types: version 128's schema had only
