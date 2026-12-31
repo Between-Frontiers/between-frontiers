@@ -422,6 +422,10 @@ pub struct GameWorld {
     /// the research (`RESEARCH`).
     #[serde(default)]
     pub tech_orders: crate::tech_orders::TechOrders,
+    /// The levels the states have on sale (`econ::state_sales`, switch `state_sales`); empty while
+    /// nothing is.
+    #[serde(default)]
+    pub state_sales: crate::econ::state_sales::StateSales,
 }
 
 impl HashState for GameWorld {
@@ -757,6 +761,10 @@ impl HashState for GameWorld {
             h.section("tech_orders");
             self.tech_orders.hash_state(h);
         }
+        if !self.state_sales.is_empty() {
+            h.section("state_sales");
+            self.state_sales.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -934,6 +942,7 @@ impl GameWorld {
             rollouts: Default::default(),
             state_methods: Default::default(),
             tech_orders: Default::default(),
+            state_sales: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1540,6 +1549,16 @@ pub enum GameCommand {
         share: Option<u16>,
         priority: bool,
         site: Option<u16>,
+    },
+    /// Puts `levels` more of the state's levels of `kind` in `region` on sale (`econ::state_sales`),
+    /// at no less than `floor` thousandths of what a level costs to put up again, or changes the
+    /// sale open there; no level ends it. What was sold stays sold.
+    SellStateLevels {
+        tag: String,
+        region: u32,
+        kind: u16,
+        levels: u16,
+        floor: u16,
     },
 }
 
@@ -2621,6 +2640,26 @@ impl Command<GameWorld> for GameCommand {
                     }
                 }
                 world.industry.add_state_level(ri, *kind, -n);
+            }
+            GameCommand::SellStateLevels {
+                tag,
+                region,
+                kind,
+                levels,
+                floor,
+            } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                let ri = *region as usize;
+                let theirs =
+                    (world.econ.regions.get(ri)).is_some_and(|r| usize::from(r.market) == ci);
+                if !theirs {
+                    return;
+                }
+                let own = world.industry.state_level(ri, *kind);
+                let levels = i64::from(*levels).min(own);
+                (world.state_sales).ask(ci as u16, *region, *kind, levels, *floor);
             }
             GameCommand::LiteracyCampaign { tag, on } => {
                 // Without schooling (the rule off) there is nothing to teach with.
@@ -4116,6 +4155,11 @@ pub struct Switches {
     /// and only a country nobody plays closes them for their losses. Needs `state_industry` and
     /// `state_levels_obey`. Off: they are private levels.
     pub treasury_builds_own: bool,
+    /// The state sells levels of its own to the country's investment fund (`econ::state_sales`,
+    /// docs/economy.pt-BR.md, "Vender o que é do Estado"): a twelfth of the order a month, at what
+    /// a level is expected to earn over the least return asked, its cost at most and not below the
+    /// seller's floor. Needs `state_industry`. Off: a state level is closed, never sold.
+    pub state_sales: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4659,6 +4703,7 @@ impl Switches {
         "orders_on_monday",
         "state_levels_obey",
         "treasury_builds_own",
+        "state_sales",
         "law_needs_tech",
         "practice_path",
         "tech_orders",
@@ -4954,6 +4999,7 @@ impl Switches {
             "orders_on_monday" => self.orders_on_monday = true,
             "state_levels_obey" => self.state_levels_obey = true,
             "treasury_builds_own" => self.treasury_builds_own = true,
+            "state_sales" => self.state_sales = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "practice_path" => self.practice_path = true,
             "tech_orders" => self.tech_orders = true,
@@ -5485,6 +5531,16 @@ pub fn schedule_with_diag(
             scarcity: switches.wage_by_scarcity,
             builder_from_goods: switches.builder_from_goods,
         });
+        // The state's levels on sale, with what the fund has left after its works.
+        if switches.state_sales && switches.state_industry {
+            s.add(crate::econ::state_sales::StateSalesMonth {
+                rule: crate::econ::state_sales::SaleRule::new(
+                    Arc::clone(&cat),
+                    tree.clone(),
+                    &switches,
+                ),
+            });
+        }
         // C3: the confidence, on the 1st, before the investment.
         if let Some(rule) = confidence {
             s.add(crate::econ::confidence::ConfidenceMonth {
@@ -5769,6 +5825,8 @@ struct WorkRules {
     tech_orders: Option<Arc<crate::tech_orders::OrdersSetup>>,
     /// `Switches::state_levels_obey`.
     state_levels: bool,
+    /// `Switches::state_sales`.
+    sales: bool,
 }
 
 impl Rules {
@@ -5791,6 +5849,7 @@ impl WorkRules {
             state: state_rule(&rules.switches),
             tech_orders: rules.tech_orders.clone(),
             state_levels: rules.switches.state_levels_on(),
+            sales: rules.switches.state_sales && rules.switches.state_industry,
         }
     }
 
@@ -6096,6 +6155,11 @@ impl Session {
             return;
         }
         let command = match command {
+            GameCommand::SellStateLevels { .. }
+                if !(self.works.as_ref()).is_some_and(|w| w.sales) =>
+            {
+                return;
+            }
             // Off, a save may still keep an order: nothing touches it, nor what it cost.
             GameCommand::OrderTechnology { .. }
                 if !(self.works.as_ref()).is_some_and(|w| w.tech_orders.is_some()) =>

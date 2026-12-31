@@ -857,6 +857,10 @@
     // levels, with their profit, their loss and their wear. Needs `state_industry` and
     // `state_levels_obey`. Off: they are private levels.
     treasury_builds_own: false,
+    // The state sells levels of its own to the investment fund (docs/economy.pt-BR.md, "Vender o que
+    // é do Estado"): a twelfth of the order a month, at the month's price and not below the
+    // seller's floor. Needs `state_industry`. Off: a state level is closed, never sold.
+    state_sales: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

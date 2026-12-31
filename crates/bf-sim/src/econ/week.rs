@@ -2702,6 +2702,7 @@ impl System<GameWorld> for Week {
             m.budget.revenue = Fixed::ZERO;
             m.budget.revenue_indirect = Fixed::ZERO;
             m.budget.revenue_firms = Fixed::ZERO;
+            m.budget.state_sales = Fixed::ZERO;
             m.budget.payroll = Fixed::ZERO;
             if let Some(d) = &duties {
                 super::customs::pay(m, d[mi]);

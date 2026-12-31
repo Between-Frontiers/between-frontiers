@@ -893,6 +893,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O que o Tesouro paga é do Estado: ferrovia, transporte rodoviário, usina elétrica e moradia urbana que o governo ergue por falta delas viram níveis do Estado quando ficam prontas, como as obras que ele encomenda. O lucro e o prejuízo vão inteiros para o Tesouro, que paga também o desgaste de cada mês. No país de quem joga, nível do Estado não fecha sozinho por dar prejuízo; nos outros fecha pela regra de sempre, depois dos privados. Precisa da fábrica do Estado e dos níveis do Estado que obedecem ao governo. Desligada, essas obras ficam com os donos privados.",
     ),
     (
+        "state_sales",
+        "O Estado vende níveis que são dele: o governo escolhe o prédio, o estado e quantos níveis, e a cada mês um doze avos do pedido vai para o fundo de investimento do país, que gasta nisso no máximo metade do que lhe sobra. O preço de um nível é o que ele deve render por ano dividido pelo retorno mínimo do país, sem passar do custo de erguer outro. Abaixo do mínimo que o governo aceita, o lote do mês espera. O dinheiro entra no Tesouro numa linha própria, fora da receita. Precisa da fábrica do Estado. Desligada, o nível do Estado só pode ser fechado.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),

@@ -422,6 +422,10 @@ pub struct Budget {
     pub revenue_indirect: Fixed,
     #[serde(default)]
     pub revenue_firms: Fixed,
+    /// This week, outside `revenue`: what the fund paid for the state's levels it bought
+    /// (`econ::state_sales`).
+    #[serde(default)]
+    pub state_sales: Fixed,
 }
 
 impl Default for Budget {
@@ -444,6 +448,7 @@ impl Default for Budget {
             indirect_rate: Fixed::ZERO,
             revenue_indirect: Fixed::ZERO,
             revenue_firms: Fixed::ZERO,
+            state_sales: Fixed::ZERO,
         }
     }
 }
@@ -498,6 +503,10 @@ impl HashState for Budget {
             self.indirect_rate.hash_state(h);
             self.revenue_indirect.hash_state(h);
             self.revenue_firms.hash_state(h);
+        }
+        if self.state_sales != Fixed::ZERO {
+            h.section("state_sales");
+            self.state_sales.hash_state(h);
         }
     }
 }

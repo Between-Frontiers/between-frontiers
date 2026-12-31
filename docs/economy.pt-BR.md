@@ -546,6 +546,31 @@ encomendadas viram níveis do Estado; as outras ficam com os donos privados, que
 `Aberto`: a chave entra no perfil `play` depois do par de rodadas de 1925 a 1935, com receita, dívida
 e calotes por país.
 
+## Vender o que é do Estado (chave `state_sales`, desligada)
+
+O governo põe à venda níveis do Estado de um prédio num estado do país (`SellStateLevels`); escola,
+hospital e universidade são prédio público e ficam fora. A ordem fica aberta até o último nível ou
+até o governo desistir. O que já foi vendido não volta. O código é `econ/state_sales.rs`.
+
+- **Preço de um nível:** lucro anual esperado para o dono ÷ retorno mínimo do país
+  (`monthly::hurdle`: piso de 5 % ao ano, mais o juro e o medo). O lucro é o da conta que o fundo faz
+  para uma obra nova, aos preços e ao salário do mês, com o método que o nível roda e a parte dele em
+  uso. A parte que a lei de propriedade manda ao Estado sai do preço. O teto é o custo de erguer
+  outro, menos o desgaste.
+- **Mínimo do vendedor:** em milésimos desse custo, 100 por padrão (valor de projeto). Abaixo dele, o
+  lote do mês espera. Com prejuízo não há comprador.
+- **Ritmo:** no dia 9 de cada mês, um doze avos do pedido, no mínimo um nível, ao preço do mês.
+- **Comprador:** o fundo de investimento do país, com no máximo metade do que lhe sobra depois das
+  obras prometidas e do que o medo segura. Sem dinheiro para um nível, espera. Pedidos do mesmo país
+  são atendidos na ordem em que foram feitos.
+- **Dinheiro:** o que sai do fundo entra no Tesouro, em `Budget::state_sales`, fora da receita: não
+  muda imposto nem a reserva, e não conta como produção.
+- **Depois:** o nível segue na planta, dos donos privados, que escolhem o método, repõem o desgaste e
+  podem fechá-lo.
+- **Sem venda:** em economia planejada (90 % ou mais do Estado) e em terra ocupada.
+
+`Aberto`: a compra pelo capital de fora, a reação dos grupos e a tela.
+
 ## Ordem de trabalho do mercado
 
 1. Preço por estado e por mercado nacional: oferta e demanda fecham semanalmente, com preço sensível à escassez.
