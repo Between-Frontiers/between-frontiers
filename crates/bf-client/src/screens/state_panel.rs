@@ -22,6 +22,8 @@ pub struct Response {
     /// The player closes the state's levels of a plant here (region, kind, levels), the
     /// second step confirmed (`CloseStateLevels`, owner's decision E2).
     pub close_state: Option<(u32, u16, u16)>,
+    /// The sale of the state's levels, or the law that forbids it.
+    pub sale: Option<super::state_sale::Act>,
     /// A production method fixed or handed back, or its technology to look at.
     pub method: Option<super::methods::Act>,
     /// Where the section of the occupation leads.
@@ -69,6 +71,7 @@ pub fn show(
     year: i32,
     mine: bool,
     methods: Option<&crate::methods_view::MethodsView>,
+    sales: Option<&crate::sales_view::SalesView>,
     occupation: Option<&super::occupation::Here<'_>>,
 ) -> Response {
     let mut out = Response::default();
@@ -296,17 +299,22 @@ pub fn show(
                     .color(color::ACCENT),
                 );
                 if mine {
+                    if let Some((v, row)) = sales.and_then(|v| Some((v, v.row(p.region, p.kind)?)))
+                    {
+                        let act = super::state_sale::show(ui, i18n, v, row, &p.key);
+                        out.sale = act.or(out.sale.take());
+                    }
                     close_state(ui, i18n, p, &mut out);
                 }
             }
             // Its production methods, fixed from here for the whole country.
-            if let Some((v, m)) = methods.and_then(|v| Some((v, v.kind(p.kind)?)))
+            if let Some(m) = methods.and_then(|v| v.kind(p.kind))
                 && let Some(run) = m.run_in(p.region)
             {
                 let target = super::methods::Target::State(run);
-                let act = super::methods::strip(ui, i18n, v, m, target);
-                let under = super::methods::opened(ui, i18n, v, m, target);
-                out.method = act.or(under).or(out.method.take());
+                let act = super::methods::strip(ui, i18n, m, target);
+                super::methods::given_rows(ui, i18n, m, target);
+                out.method = act.or(out.method.take());
             }
         });
     }

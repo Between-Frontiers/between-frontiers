@@ -30,17 +30,17 @@ fn payments_between_governments() {
         "Orçamento",
         "A outros governos",
         "De outros governos",
-        "Moeda e dívida",
-        "À parte: a outros governos",
-        "Dívidas entre governos",
+        "Moeda",
+        "À parte: a outros governos, no câmbio de hoje",
+        "Dívida",
     ];
     let en = [
         "Budget",
         "To other governments",
         "From other governments",
-        "Money and debt",
-        "Apart: to other governments",
-        "Debts between governments",
+        "Money",
+        "Apart: to other governments, at today's exchange rate",
+        "Debt",
     ];
     for (tag, locale, words) in [
         ("GER", "pt-BR", pt),

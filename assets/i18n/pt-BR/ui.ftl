@@ -567,15 +567,15 @@ outliner-programme-tip =
 ## Janela do governo
 bar-economy = Economia
 gov-tab-budget = Orçamento
-gov-tab-money = Moeda e dívida
+gov-tab-money = Moeda
 gov-tab-laws = Leis
 gov-tab-governing = Governo
 
 # Dica de cada pasta: o que há nela.
 gov-folder-budget = Impostos, gastos e saldo.
 gov-folder-works = O que o Estado constrói e em que ordem.
-gov-folder-money = Juros, inflação, câmbio e títulos.
-gov-folder-ledger = Quem deve a quem, e renegociar.
+gov-folder-money = Banco central, preços, câmbio, ouro e confiança.
+gov-folder-ledger = Quanto o Estado deve, quanto custa e quanto ainda pode emitir.
 gov-folder-trade = Tarifas por bem e por parceiro.
 gov-folder-laws = Leis em vigor e propostas.
 gov-folder-governing = Legitimidade, grupos de interesse e movimentos.
@@ -613,6 +613,8 @@ governing-parts-tip = As parcelas somam a partir de 100 %.
 governing-part-movements-tip = A soma dos movimentos da lista. Cada 1 % da população na rua tira 3 p.p.
 governing-part-head-tip = Um chefe de governo com nome no jogo, no cargo no dia da medida, soma 5 p.p.
 governing-part-monuments-tip = Um monumento concluído soma e se apaga com os anos.
+governing-part-sales = Venda do que é do Estado
+governing-part-sales-tip = O que os grupos acharam dos níveis do Estado vendidos no ano passado, pelo peso de cada um.
 governing-part-strike = Resposta à última greve
 governing-part-strike-tip = Ceder a uma greve ou reprimi-la custa legitimidade, que volta com as semanas.
 governing-part-ceiling = Teto de 100 %

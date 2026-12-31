@@ -35,7 +35,7 @@ use super::treaty_table::{
 use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, date_long, money, money_short, pct_read, state_name};
-use crate::treaty_view::{Bar, ClauseNote, Likely, Weighed, Will};
+use crate::treaty_view::{Bar, ClauseNote, KeptLand, Likely, Weighed, Will};
 use crate::world::World;
 
 /// What the sheets are drawn from.
@@ -449,6 +449,11 @@ pub(super) fn outcome(
             };
             plain(mark, title, line)
         }
+        Some(Likely::Counter(_) | Likely::Refuse(_)) if w.kept.is_some() => {
+            let land = w.kept.as_ref().expect("checked by the guard");
+            let last = !matches!(&w.likely, Some(Likely::Counter(_))) || round >= ROUNDS;
+            kept_land(i18n, world, w, land, last, balance)
+        }
         Some(Likely::Counter(_)) if round < ROUNDS => Outcome {
             tip: loan_says(i18n, w).is_some().then(|| balance.clone()),
             line: loan_says(i18n, w).unwrap_or(balance),
@@ -625,6 +630,53 @@ fn no_loan(i18n: &I18n, w: &Weighed, other: &str) -> Outcome {
     }
 }
 
+/// `Switches::land_price_in_war`: the states the other side does not give in the peace, why, and
+/// under the pointer what would make it give them. `refuses`: it makes no counterproposal.
+fn kept_land(
+    i18n: &I18n,
+    world: Option<&World>,
+    w: &Weighed,
+    land: &KeptLand,
+    refuses: bool,
+    balance: String,
+) -> Outcome {
+    let count = land.states.len();
+    let country = ("country", country_name(i18n, &w.other));
+    let title = if refuses {
+        let named = named_states(i18n, world, &land.states);
+        says(i18n, "out-keeps-land", &[country, ("land", named)])
+    } else {
+        says(i18n, "out-counters", &[country])
+    };
+    let args = [
+        ("n", arg(count.to_string())),
+        ("count", Arg::Num(count as f64)),
+        ("land", arg(named_states(i18n, world, &land.states))),
+        ("support", arg(per_mille(i18n, i64::from(land.support)))),
+        ("occupied", arg(per_mille(i18n, i64::from(land.occupied)))),
+    ];
+    let key = if refuses {
+        "out-keeps-land-why"
+    } else {
+        "out-keeps-land-counter"
+    };
+    let mut acts = Vec::new();
+    if refuses {
+        acts.push((i18n.tr("out-edit-land"), Act::Open(land.clause)));
+    }
+    let mark = if refuses { Mark::No } else { Mark::Counter };
+    Outcome {
+        mark,
+        title,
+        line: i18n.tr_args(key, &args),
+        tip: Some(format!(
+            "{}\n\n{balance}",
+            i18n.tr_args("out-keeps-land-tip", &args)
+        )),
+        acts,
+    }
+}
+
 /// The rate the other side asks or takes, and why, for a loan it does not sign as it is.
 fn loan_says(i18n: &I18n, w: &Weighed) -> Option<String> {
     let l = w.loan.filter(|l| l.barred.is_none())?;
@@ -794,7 +846,7 @@ fn from_right() -> Layout {
     Layout::right_to_left(Align::Center)
 }
 
-fn width_of(ui: &Ui, text: &str, font: FontId) -> f32 {
+pub(super) fn width_of(ui: &Ui, text: &str, font: FontId) -> f32 {
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, color::TEXT)
         .size()
@@ -1180,10 +1232,25 @@ fn answer(
             } else {
                 color::TEXT_MUTED
             };
-            let line = line_of(ui, &said.line, sans(size::BODY), ink);
-            if let Some(tip) = &said.tip {
-                line.on_hover_text(bf_ui_kit::tooltip_text(tip));
-            }
+            let Some(tip) = &said.tip else {
+                line_of(ui, &said.line, sans(size::BODY), ink);
+                return;
+            };
+            // One balloon: what the line had no room for comes first in the account.
+            let font = sans(size::BODY);
+            let cut = width_of(ui, &said.line, font.clone()) > ui.available_width();
+            let line = ui.add(
+                egui::Label::new(RichText::new(&said.line).font(font).color(ink))
+                    .selectable(false)
+                    .truncate()
+                    .show_tooltip_when_elided(false),
+            );
+            let tip = if cut {
+                format!("{}\n\n{tip}", said.line)
+            } else {
+                tip.clone()
+            };
+            line.on_hover_text(bf_ui_kit::tooltip_text(&tip));
         },
     );
     said.mark
@@ -1623,6 +1690,12 @@ pub(super) fn figure(i18n: &I18n, world: Option<&World>, kind: &ClauseKind) -> S
         AssumeDebt { share } => rate(*share),
         TariffCap { rate: Some(r) } => rate(*r),
         TariffPreference { margin } => rate(*margin),
+        Supply { good, .. } if good.is_empty() => String::new(),
+        Supply { good, quantity, .. } => format!(
+            "{} · {}",
+            i18n.tr(&format!("good-{good}")),
+            i18n.compact(f(*quantity))
+        ),
         _ => match states_of(kind) {
             Some([]) => i18n.tr("sheet-states-none"),
             Some(states) => named_states(i18n, world, states),
@@ -1643,6 +1716,7 @@ fn phrase(c: &Cast<'_>, cl: &Clause, mine: bool, open: bool) -> (String, String)
     let value = figure(c.i18n, c.world, &cl.kind);
     let key = match &cl.kind {
         ClauseKind::Recognition { border: true } => format!("{key}-border"),
+        ClauseKind::Supply { good, .. } if good.is_empty() => format!("{key}-pick"),
         ClauseKind::AssumeDebt { .. }
         | ClauseKind::TariffCap { .. }
         | ClauseKind::TariffPreference { .. }
@@ -2130,7 +2204,7 @@ fn clause(
 }
 
 /// One control of an open clause, kept whole when the row wraps: its name and its stepper.
-fn control<R>(ui: &mut Ui, label: &str, wide: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(super) fn control<R>(ui: &mut Ui, label: &str, wide: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     let font = sans(size::SMALL);
     let w = width_of(ui, label, font.clone()) + space::SM + wide;
     ui.allocate_ui_with_layout(vec2(w, control::HEIGHT_SM), row(), |ui| {
@@ -2157,10 +2231,15 @@ fn settings(
     let gdp = if mine { c.my_gdp } else { c.other_gdp };
     let n = (ci + 1).to_string();
     let def = c.cat.get(key);
+    let supply = matches!(cl.kind, ClauseKind::Supply { .. });
+    let note = known(c.weighed, p, ci).map(|(n, _)| n);
+    let contract = note.and_then(|n| n.supply.as_ref());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(space::LG, space::XS);
+        super::supply_terms::controls(ui, c, cl, (ci, mine), contract, st, edit);
         for (row, (name, value)) in bf_sim::treaty::params(&cl.kind).into_iter().enumerate() {
-            let Some(l) = def.and_then(|d| d.limits.iter().find(|l| l.param == name)) else {
+            let limit = def.filter(|_| !supply);
+            let Some(l) = limit.and_then(|d| d.limits.iter().find(|l| l.param == name)) else {
                 continue;
             };
             let of_gdp = matches!(l.unit, LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly);
@@ -2250,7 +2329,8 @@ fn settings(
         }
     });
     revision_lines(ui, i18n, &cl.kind);
-    if let Some((note, _)) = known(c.weighed, p, ci) {
+    super::supply_terms::effects(ui, c, cl, (ci, mine), p.term_years, contract, edit);
+    if let Some(note) = note {
         if note.idle.is_some() || note.empty.is_some() || !note.stills.is_empty() {
             standing(ui, i18n, note, true);
         }
@@ -2264,7 +2344,8 @@ fn settings(
                 edit.agreement = Some(id);
             }
         }
-        for param in &note.limits {
+        // A contract says how far it can go, and how to go back.
+        for param in note.limits.iter().filter(|_| !supply) {
             let param = param_name(i18n, key, param);
             bf_ui_kit::warn(ui, &says(i18n, "table-out-of-limits", &[("param", param)]));
         }
@@ -2996,7 +3077,7 @@ fn carry(
     let released = ui.input(|i| i.pointer.any_released());
     st.preview = takes.filter(|_| !released).map(|_| {
         let mut p = p.clone();
-        landing(&carried, side).apply(&mut p, c.cat, c.my_gdp, c.other_gdp);
+        landing(&carried, side).apply(&mut p, c.cat, c.my_gdp, c.other_gdp, c.weighed);
         p
     });
     if released {
@@ -3050,10 +3131,12 @@ mod tests {
             notes: vec![ClauseNote::default(); clauses.len()],
             shut: Vec::new(),
             year: 1930,
+            goods: Default::default(),
             members: Vec::new(),
             war: None,
             standing: None,
             will: None,
+            kept: None,
             proposal: Proposal {
                 side_a: vec!["GBR".into()],
                 side_b: vec!["FRA".into()],
@@ -3163,6 +3246,38 @@ mod tests {
             still_weeks: 52,
             demand: false,
         });
+    }
+
+    /// `Switches::land_price_in_war`: the refusal names the state, that it is not occupied and the
+    /// support for the war; the counterproposal says the same of what it leaves out.
+    #[test]
+    fn land_kept_in_a_peace_says_why() {
+        let mut w = weighed(vec![(cession(), false)], -1.0e9, Likely::Refuse(None));
+        w.kept = Some(KeptLand {
+            clause: 0,
+            states: vec!["FRA-LYON".into()],
+            support: 600,
+            occupied: 40,
+        });
+        let o = read(&w, 1, false);
+        assert_eq!(o.mark, Mark::No);
+        assert!(o.title.contains("FRA-LYON"), "{}", o.title);
+        assert!(
+            o.line.contains("neither occupied nor claimed") && o.line.contains("60"),
+            "{}",
+            o.line
+        );
+        assert!(matches!(o.acts[..], [(_, Act::Open(0))]));
+        w.likely = Some(Likely::Counter(w.proposal.clone()));
+        let o = read(&w, 1, false);
+        assert_eq!(o.mark, Mark::Counter);
+        assert!(
+            o.line.contains("FRA-LYON") && o.line.contains("60"),
+            "{}",
+            o.line
+        );
+        // At the last round what would be a counterproposal is a refusal.
+        assert_eq!(read(&w, ROUNDS, false).mark, Mark::No);
     }
 
     /// `Switches::war_will`: the refusal of a peace says what the other side would sign, and
@@ -3398,7 +3513,7 @@ mod tests {
                     };
                     let mut edit = Edit::default();
                     show(ui, &cast, p, st, &mut edit);
-                    edit.apply(p, &cat, 1.0e11, 1.0e11);
+                    edit.apply(p, &cat, 1.0e11, 1.0e11, None);
                 },
                 (draft, table),
             );

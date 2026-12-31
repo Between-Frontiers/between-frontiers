@@ -14,6 +14,9 @@ pub const LONG: usize = 20;
 
 const SEARCH_W: f32 = 180.0;
 
+/// What the four buttons of [`pages`] and the number to type take, with the spaces between.
+const TURNS_W: f32 = 232.0;
+
 /// Lower case without accents: "Sao" finds "São". Every search goes through here.
 pub fn folded(s: &str) -> String {
     s.chars()
@@ -200,6 +203,8 @@ pub struct PageWords<'a> {
 
 /// The bar of a list in pages: the lines in sight, first, previous, the page's number to type,
 /// next and last. `page` counts from zero. Gives where the four buttons are, for their keys.
+/// Where it does not all fit on a line, the lines in sight go above and the four buttons stay
+/// together, without the word before the number.
 pub fn pages(
     ui: &mut Ui,
     id: (&str, &str),
@@ -223,7 +228,13 @@ pub fn pages(
                     .wrap_mode(TextWrapMode::Extend),
             );
         };
+        let wide = |text: &str| crate::tables::word_widths(ui, text, &font).0;
+        let said = [words.range, words.page, words.of].map(wide);
+        let narrow = said.iter().sum::<f32>() + TURNS_W > ui.max_rect().width();
         say(ui, words.range);
+        if narrow {
+            ui.end_row();
+        }
         let now = *page;
         let mut turn = |ui: &mut Ui, k: usize, sign: &str, to: usize| {
             let b = Button::ghost(sign)
@@ -238,7 +249,9 @@ pub fn pages(
         };
         let first = turn(ui, 0, "«", 0);
         let previous = turn(ui, 1, "‹", now.saturating_sub(1));
-        say(ui, words.page);
+        if !narrow {
+            say(ui, words.page);
+        }
         // What is being typed is kept apart: the page turns when it is done.
         let field = Id::unique(("list-pages", id));
         let mut typed = ui
@@ -249,6 +262,8 @@ pub fn pages(
                 .id(field.with("field"))
                 .font(font.clone())
                 .desired_width(36.0)
+                // A margin above and below would come on top of the height asked for.
+                .margin(egui::Margin::symmetric(4, 0))
                 .min_size(egui::vec2(0.0, tall))
                 .align(egui::Align2::LEFT_CENTER)
                 .event_filter(crate::ESCAPE_KEPT),
@@ -460,6 +475,34 @@ mod tests {
         let (_, texts, _) = drawn(&ctx, 900.0, bar);
         assert_eq!(written(&texts, "26–50 de 424"), 1, "{texts:?}");
         assert_eq!(written(&texts, "de 17"), 1);
+    }
+
+    #[test]
+    fn a_narrow_bar_of_pages_keeps_its_buttons_together() {
+        let words = PageWords {
+            range: "26–50 de 424",
+            tips: ["Primeira", "Anterior", "Próxima", "Última"].map(String::from),
+            page: "Página",
+            of: "de 17",
+        };
+        let ctx = context();
+        for (width, together) in [(276.0, 1), (900.0, 0)] {
+            let mut placed = [Rect::NOTHING; 4];
+            let mut top = 0.0;
+            drawn(&ctx, width, |ui| {
+                top = ui.cursor().top();
+                placed = pages(ui, ("test", "narrow"), &mut 1, 17, &words);
+            });
+            for r in placed {
+                assert!(
+                    (r.top() - placed[0].top()).abs() < 1.0,
+                    "{width}: {placed:?}"
+                );
+                assert!(r.left() >= 0.0 && r.width() > 0.0, "{width}: {placed:?}");
+            }
+            let below = placed[0].top() > top + control::HEIGHT_SM * 0.5;
+            assert_eq!(usize::from(below), together, "{width}: {placed:?}");
+        }
     }
 
     #[test]

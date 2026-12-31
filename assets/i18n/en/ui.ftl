@@ -552,15 +552,15 @@ outliner-programme-tip =
 ## Government window
 bar-economy = Economy
 gov-tab-budget = Budget
-gov-tab-money = Money and debt
+gov-tab-money = Money
 gov-tab-laws = Laws
 gov-tab-governing = Government
 
 # Each folder's tip: what is in it.
 gov-folder-budget = Taxes, spending and balance.
 gov-folder-works = What the state builds, and in what order.
-gov-folder-money = Interest, inflation, exchange and bonds.
-gov-folder-ledger = Who owes whom, and renegotiating.
+gov-folder-money = Central bank, prices, exchange, gold and confidence.
+gov-folder-ledger = What the state owes, what it costs and how much more it may borrow.
 gov-folder-trade = Tariffs by good and by partner.
 gov-folder-laws = Laws in force and proposals.
 gov-folder-governing = Legitimacy, interest groups and movements.
@@ -598,6 +598,8 @@ governing-parts-tip = The parts add to a base of 100%.
 governing-part-movements-tip = The sum of the movements in the list. Each 1% of the people in the street takes 3 pp.
 governing-part-head-tip = A head of government the game has a name for, in office on the day of the measure, adds 5 pp.
 governing-part-monuments-tip = A finished monument adds, and fades over the years.
+governing-part-sales = Sale of the state's levels
+governing-part-sales-tip = What the groups made of the state's levels sold last year, by the weight of each.
 governing-part-strike = Answer to the last strike
 governing-part-strike-tip = Giving in to a strike or repressing it costs legitimacy, which comes back over the weeks.
 governing-part-ceiling = Ceiling of 100%

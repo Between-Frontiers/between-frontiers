@@ -1,6 +1,6 @@
-//! Government tab: debts between governments. What the player owes other governments and what
-//! they owe it, line by line, with where each stands; the selected line in detail. Read only:
-//! renegotiating goes through the negotiating table in the Agendas when treaties reach it.
+//! Debt folder: the debts between governments. What the player owes other governments and what
+//! they owe it, line by line, with where each stands; the selected line in detail. Renegotiating
+//! goes through the negotiating table in the Agendas, as new loans do ([`super::loans`]).
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::treaty::{Currency, Pledge};
@@ -55,19 +55,24 @@ fn cell(ui: &mut Ui, rect: Rect, text: RichText, right: bool) -> egui::Response 
     .inner
 }
 
+/// The section of the debt folder on the other governments, the last of it.
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
+    bf_ui_kit::heading(ui, &i18n.tr("ledger-title"));
     let Some(v) = cx.snap.ledger.as_deref() else {
         bf_ui_kit::muted(ui, &i18n.tr(super::government::waiting_key(cx.snap)));
         return;
     };
     ui.spacing_mut().item_spacing.y = space::XS;
-    bf_ui_kit::small(ui, &i18n.tr("ledger-basis"));
-    bf_ui_kit::gap(ui, space::SM);
+    // With nothing owed either way, a line and the two ways out of it: no empty table.
     if v.lines.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("ledger-none"));
+        super::loans::show(ui, cx, v);
         return;
     }
+    bf_ui_kit::small(ui, &i18n.tr("ledger-basis"));
+    super::loans::show(ui, cx, v);
+    bf_ui_kit::gap(ui, space::SM);
     if cx
         .ledger
         .selected
@@ -76,35 +81,24 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         cx.ledger.selected = v.lines.first().map(|l| l.id);
     }
     // Narrow windows: the detail goes under the tables.
-    let wide = ui.available_width() > 760.0;
-    if wide {
-        // The list stays beside the debt it opened, and the debt keeps its name on top.
-        ui.spacing_mut().item_spacing.x = space::XL;
-        bf_ui_kit::columns(ui, 2, |cols| {
-            scrolled(&mut cols[0], "tables", |ui| tables(ui, cx, v));
-            detail_head(&mut cols[1], cx, v);
-            let id = cx.ledger.selected;
-            scrolled(&mut cols[1], ("detail", id), |ui| {
-                super::scroll_keys(ui);
-                detail(ui, cx, v);
+    if ui.available_width() > 760.0 {
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XL;
+            bf_ui_kit::columns(ui, 2, |cols| {
+                for c in cols.iter_mut() {
+                    c.spacing_mut().item_spacing.x = space::SM;
+                }
+                tables(&mut cols[0], cx, v);
+                detail_head(&mut cols[1], cx, v);
+                detail(&mut cols[1], cx, v);
             });
         });
     } else {
-        scrolled(ui, "all", |ui| {
-            super::scroll_keys(ui);
-            tables(ui, cx, v);
-            bf_ui_kit::divider(ui);
-            detail_head(ui, cx, v);
-            detail(ui, cx, v);
-        });
+        tables(ui, cx, v);
+        bf_ui_kit::divider(ui);
+        detail_head(ui, cx, v);
+        detail(ui, cx, v);
     }
-}
-
-fn scrolled(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui)) {
-    dossier::scroll(ui, ("ledger", id), |ui| {
-        ui.set_max_width(ui.available_width() - super::government::SCROLL_GUTTER);
-        add(ui);
-    });
 }
 
 fn tables(ui: &mut Ui, cx: &mut TabContext<'_>, v: &LedgerView) {
@@ -401,7 +395,10 @@ fn detail(ui: &mut Ui, cx: &mut TabContext<'_>, v: &LedgerView) {
     });
 
     bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::heading(ui, &i18n.tr("ledger-terms"));
+    // The country again: the page scrolls, and the top of the detail with it.
+    let country = Arg::String(country_name(i18n, &l.other));
+    let terms = i18n.tr_args("ledger-terms", &[("country", country)]);
+    bf_ui_kit::heading(ui, &terms);
     let currency = match l.currency {
         Currency::Reference => "ledger-currency-gold",
         Currency::Debtor => "ledger-currency-debtor",
@@ -499,4 +496,6 @@ pub fn revision(me: &str, l: &Line) -> bf_sim::treaty::Proposal {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LedgerUi {
     pub selected: Option<u32>,
+    /// The list of the countries to lend to, or to borrow from, that is open.
+    pub loan: Option<super::loans::Loan>,
 }

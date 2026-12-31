@@ -26,6 +26,7 @@ pub mod levers;
 pub mod line_works;
 pub mod livelihood;
 pub mod local;
+pub mod method_ahead;
 pub mod migration;
 pub mod money;
 pub mod monthly;
@@ -33,6 +34,7 @@ pub mod mood;
 pub mod occupier;
 pub mod opening;
 pub mod payments;
+pub mod payroll;
 pub mod power_lines;
 pub mod private_debt;
 pub mod public;
@@ -46,7 +48,9 @@ pub mod setup;
 pub mod shares;
 pub mod split;
 pub mod state;
+pub mod state_sales;
 pub mod stock;
+pub mod supply;
 pub mod switching;
 pub mod tractor;
 pub mod trade;
@@ -150,7 +154,18 @@ impl PriceBand {
         demand: Fixed,
         tension: impl FnOnce() -> Fixed,
     ) -> Fixed {
-        let target = if supply <= Fixed::ZERO && demand <= Fixed::ZERO {
+        old + (self.target(base, supply, demand, tension) - old) * Self::SPEED
+    }
+
+    /// The price the market moves toward while supply and demand stay as they are.
+    pub fn target(
+        &self,
+        base: Fixed,
+        supply: Fixed,
+        demand: Fixed,
+        tension: impl FnOnce() -> Fixed,
+    ) -> Fixed {
+        if supply <= Fixed::ZERO && demand <= Fixed::ZERO {
             base
         } else if supply <= Fixed::ZERO {
             base * self.ceiling
@@ -158,8 +173,7 @@ impl PriceBand {
             base * self.floor
         } else {
             base * (Fixed::ONE + tension() * Self::RESPONSE).clamp(self.floor, self.ceiling)
-        };
-        old + (target - old) * Self::SPEED
+        }
     }
 }
 

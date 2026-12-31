@@ -69,9 +69,11 @@ gov-tip-interest =
     Interest on debt held privately and abroad ({ $cost } a year on { $debt } of debt).
     The central bank's interest goes back to the treasury and is left out.
 gov-to-governments = To other governments
-gov-to-governments-tip = Interest and principal the treasury paid on the debts between governments (reparations and war debts). The creditors and the terms are in Debts between governments. Payments by treaty or occupation are not counted here: they are in Money and debt, in the external accounts.
+gov-to-governments-tip = Interest and principal the treasury paid on the debts between governments (reparations and war debts). The creditors and the terms are in the Debt folder. Payments by treaty or occupation are not counted here: they are in Money, in the external accounts.
 gov-from-governments = From other governments
-gov-from-governments-tip = Interest and principal other governments paid the treasury on the debts between governments (reparations and war debts). The debtors and the terms are in Debts between governments. Payments by treaty or occupation are not counted here: they are in Money and debt, in the external accounts.
+gov-from-governments-tip = Interest and principal other governments paid the treasury on the debts between governments (reparations and war debts). The debtors and the terms are in the Debt folder. Payments by treaty or occupation are not counted here: they are in Money, in the external accounts.
+gov-state-sales = Sale of state levels, one-off
+gov-state-sales-tip = What the investment fund paid this week for the levels the state sold. It is already in the treasury. The money comes once: the figure is not a yearly one and is left out of the revenue and the balance.
 gov-tip-yearly = Last week: { $week }; × 52 = { $year } ({ $gdp } of GDP).
 gov-tip-spending = { $gdp } of GDP.
 gov-balance = Balance
@@ -196,8 +198,8 @@ gov-tip-debt-fx =
 gov-debt-total = Total
 gov-debt-total-value = { $amount } · { $gdp } of GDP
 gov-tip-debt-total = The four holders against last year's GDP ({ $gdp_value }) = { $gdp }.
-gov-debt-governments = Apart: to other governments
-gov-debt-governments-tip = Reparations and war debts, made by treaty, outside the total above. The amount is at today's exchange rate; Debts between governments, which lists the creditors, shows it without the exchange rate. What is paid each year is in the Budget, under "To other governments".
+gov-debt-governments = Apart: to other governments, at today's exchange rate
+gov-debt-governments-tip = Reparations and war debts, made by treaty, outside the total above. The amount is at today's exchange rate; "With other governments", further down, which lists the creditors, shows it without the exchange rate. What is paid each year is in the Budget, under "To other governments".
 gov-interest = Interest
 gov-interest-paid = Interest paid per year
 gov-tip-interest-paid =
@@ -210,7 +212,6 @@ gov-tip-fx-rate = World rate + the risk premium.
 gov-cost-local = Average cost of the stock, local
 gov-cost-fx = Average cost of the stock, dollars
 gov-tip-cost = The cost of old debt follows the market rate over about five years.
-gov-defaults = Defaults
 gov-defaults-count = Defaults so far
 gov-tip-defaults = History the risk premium reads: { $history } (loses 10% a year; each default adds 1).
 gov-foreign-credit = Foreign credit

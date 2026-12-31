@@ -2042,6 +2042,7 @@ pub(super) fn open_key(screen: crate::journal::Screen) -> &'static str {
     match screen {
         Screen::Budget => "journal-open-budget",
         Screen::Money => "journal-open-money",
+        Screen::Debt => "journal-open-debt",
         Screen::Laws => "journal-open-laws",
         Screen::Research => "journal-open-research",
         Screen::Forces => "journal-open-forces",

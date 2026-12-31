@@ -546,10 +546,12 @@ dinâmica mais completa. Não é um perfil calibrado: os números do mundo se ju
 
 ### Chave nova: o que fazer
 
-1. O campo em `game::Switches`, o nome em `Switches::NAMES` e o caso em `switch_on`.
-2. A chave em `data/rules.ron`, desligada, com o comentário do que faz.
-3. A linha em `crates/bf-sim/tests/wiki_reference.rs`, e a página `chaves.md` regerada.
-4. **A chave em `data/profiles/play.ron`**, em `switches`. Vai para `left_out` só por um de três
+1. **Uma linha na tabela de `crates/bf-sim/src/switches.rs`**, na área da regra e em ordem alfabética:
+   o comentário do que faz (em inglês), o tipo, `false` e a frase para quem joga (em português). Dela
+   saem o campo de `game::Switches`, o nome, a leitura e a página das chaves. O tipo é `Experiment`;
+   `Settled` marca a chave que vai sair, e `Choice`, a que o jogador escolhe na nova campanha.
+2. Nada em `data/rules.ron`: o arquivo só lista o que está ligado.
+3. **A chave em `data/profiles/play.ron`**, em `switches`. Vai para `left_out` só por um de três
    motivos: é alternativa de outra ligada; quebra o mundo (rodada que não termina, pânico, save que
    não recarrega igual), com o que se mediu; ou precisa de dado que o repositório não tem. "Não está
    calibrada" não é motivo. O teste `play_classifies_every_switch` falha enquanto ela não estiver em

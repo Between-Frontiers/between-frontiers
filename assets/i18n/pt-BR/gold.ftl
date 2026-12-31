@@ -1,4 +1,4 @@
-# Padrão-ouro: câmbio, reservas e capital (aba Moeda e dívida)
+# Padrão-ouro: câmbio, reservas e capital (pasta Moeda)
 points-reason-exchange = Antes de mudar o regime de câmbio ou o controle de capital
 gold-points = { $value } { $n ->
     [one] ponto percentual

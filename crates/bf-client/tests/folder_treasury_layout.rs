@@ -129,8 +129,6 @@ fn the_treasury_levers_are_taken_and_handed_back_and_the_moves_say_their_cost() 
             "Assumir a pasta",
             "Devolver a pasta",
             [
-                "Folha do Estado",
-                "Salário público",
                 "Reserva do Tesouro",
                 "Teto de déficit",
                 "Compras do Estado",
@@ -152,8 +150,6 @@ fn the_treasury_levers_are_taken_and_handed_back_and_the_moves_say_their_cost() 
             "Take the folder",
             "Hand the folder back",
             [
-                "State payroll",
-                "Public pay",
                 "Treasury reserve",
                 "Deficit cap",
                 "State purchases",
@@ -190,11 +186,11 @@ fn the_treasury_levers_are_taken_and_handed_back_and_the_moves_say_their_cost() 
         if failures.is_empty() {
             top(&mut h);
             fits(&mut h, &format!("{locale} delegated"), &mut failures);
-            let [payroll, _, _, cap, ..] = levers;
+            let [reserve, cap, ..] = levers;
             click(&mut h, &format!("{take}: {cap}"));
             if !shows(&h, &format!("{back}: {cap}"))
                 || !shows(&h, step)
-                || shows(&h, &format!("{back}: {payroll}"))
+                || shows(&h, &format!("{back}: {reserve}"))
             {
                 failures.push(format!("{locale}: taking the cap did not take it alone"));
             }
@@ -258,6 +254,40 @@ fn with_the_levels_of_mobilization_the_cap_opens_from_level_1() {
         fits(&mut h, &format!("{locale} levels"), &mut failures);
         drop(h);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// What the week's sale of state levels brought has a line of its own, and only that week.
+#[test]
+fn the_budget_shows_the_sale_of_state_levels() {
+    let env = rules_env();
+    env.set(&format!("{RULES}{MEDIA}"));
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let mut s = campaign(&data);
+    let mut failures = Vec::new();
+    for sold in [0, 40] {
+        let w = s.sim.world_mut();
+        let ci = w.countries.iter().position(|(_, c)| c.tag == TAG).unwrap();
+        w.econ.markets[ci].budget.state_sales = laplace_schelling::Fixed::from_int(sold);
+        for (locale, line) in [
+            ("pt-BR", "Venda de níveis do Estado, uma vez"),
+            ("en", "Sale of state levels, one-off"),
+        ] {
+            let dir = user(&format!("sale-{sold}-{locale}"));
+            let mut h = open(&s, locale, &dir);
+            key(&mut h, Key::G);
+            settle(&mut h);
+            if says(&h, line) != (sold > 0) {
+                failures.push(format!("{locale}: sold {sold}, wrong line of the sale"));
+            }
+            if sold > 0 {
+                top(&mut h);
+                fits(&mut h, &format!("{locale} sale"), &mut failures);
+            }
+            drop(h);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

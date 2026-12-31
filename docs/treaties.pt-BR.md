@@ -157,6 +157,7 @@ limites, os pesos e os textos. Esboço:
 | `occupation` | ocupa estados como garantia, até condição | condição do acordo | guerra (fase 5) |
 | `tariff_cap` | teto da tarifa de uma parte sobre a outra (tratado desigual, nação mais favorecida) | tarifa aplicada ≤ teto | tarifa no comércio (fase 4) |
 | `tariff_preference` | margem de preferência entre as partes | margem aplicada | tarifa no comércio |
+| `supply` | um governo vende a outro uma quantidade por ano de um produto, a preço acertado ou ao mundial, abaixo ou acima dele (chave `supply_contracts`, desligada) | 90 % do devido em dois anos; acerto pago | `supply_deal` (`docs/trade.pt-BR.md`, seção 20) |
 | `customs_union` | mercado comum com tarifa externa única; receita repartida | tarifas iguais | tarifa no comércio |
 | `currency_peg` | moeda de uma parte presa à da outra; depósito de reservas | regime em vigor | regime monetário (fase 4) |
 | `monetary_union` | moeda comum | — | regime monetário |
@@ -873,6 +874,49 @@ Com a chave (`war::will`), a resposta depende de como o país está na guerra:
   enquanto o governo está de pé. Ocupado e com o gabinete caído, assina o que assinava sem a chave.
 - **Para a tela:** `war::will::reading` diz como o país está, de que lado, e o apoio à guerra que a regra leu.
 
+### A terra cedida na paz (chave `land_price_in_war`)
+
+Sem a chave, o governo que quer sair da guerra assina a cessão de qualquer terra, menos a do último estado: a França com
+o apoio à guerra em 29 % entregava 73 dos seus 74 estados sem um só ocupado.
+
+Com a chave (`war::ceded`), que precisa de `war_will` e `land_price`:
+
+| situação de quem cede | terra |
+|---|---|
+| primeira semana de guerra, sem o apoio ainda calculado | nenhuma: responde como quem resiste |
+| não quer sair da guerra | a regra de "Quem ainda quer a guerra", acima |
+| quer sair, e o governo está de pé | sem preço, o que o inimigo ocupa ou reivindica (`claims.ron`, no prazo); o resto tem preço |
+| governo caído | toda a que lhe pedirem |
+
+- **O preço** é uma parte do valor que o estado adiciona em um ano: `piso + (cheio − piso) × apoio × (1 − parte da
+  população ocupada)`. Cai aos poucos e nunca chega a zero. Colônia custa uma fração disso.
+- **O teto:** o fim da guerra, sozinho, nunca paga mais que `share × (apoio perdido)²` da terra do país. Sem o teto, o
+  custo das forças decidia: ele vai de 2 % (Bolívia) a 39 % (Estados Unidos) do que o país adiciona em um ano, e a França
+  em 29,9 % de apoio cedia 70 dos 74 estados. O alvo é o país no fim das forças ceder perto de um oitavo da terra, como a
+  Alemanha em 1919.
+- Os quatro números estão em `data/military/war.ron` (`support.land`) e são **valores de projeto, sem fonte**.
+- **O que paga por ela** é o fim da guerra (um ano do que as forças compram) e o que mais houver no acordo, inclusive
+  um pagamento.
+- **A contraproposta** tira os estados mais baratos que bastam para fechar a conta e mantém o resto.
+- **A própria oferta** segue valendo: o país assina o que ele mesmo propôs.
+- **A exigência da guerra** não livra a terra do preço: senão bastaria exigir o país inteiro ao declarar.
+- **Medida** (`land_in_war`, relatórios `--ignored`; perfil `play`, mundo de 1925, sem nada ocupado nem reivindicado).
+  Parte da terra do país, em valor, que o governo que quer sair cede só pelo fim da guerra:
+
+  | quem cede (a quem) | primeira semana e 60 % de apoio | 29,9 % | 20 % | 11 % | caído |
+  |---|---|---|---|---|---|
+  | Brasil (Uruguai) | 0 | 5,8 % | 9,2 % | 11,4 % | tudo |
+  | Bolívia (Paraguai), um estado só | 0 | 0 | 0 | 0 | tudo |
+  | França (Alemanha) | 0 | 8,5 % | 9,4 % | 12,6 % | tudo |
+  | Polônia (União Soviética) | 0 | 4,7 % | 7,4 % | 10,4 % | tudo |
+  | China (Japão) | 0 | 5,4 % | 7,7 % | 10,1 % | tudo |
+  | Estados Unidos (México) | 0 | 6,8 % | 10,0 % | 13,2 % | tudo |
+
+  Com um quarto da população ocupado, a parte cedida além do ocupado fica igual ou sobe até 3 pontos. As mesmas seis
+  guerras entre países da IA acabam no mesmo dia e com a mesma terra com e sem a chave.
+- **Para a tela:** `war::ceded::priced` dá cada estado com o preço; a mesa diz qual ele não cede, que não está ocupado
+  nem reivindicado, e quanto é o apoio à guerra.
+
 ### À vista até onde o caixa vai (PG1, chave `payment_within_cash`, desligada)
 
 Decisão do dono em 2026-12-23: PG1 = B e PG1a.
@@ -1361,7 +1405,7 @@ do fluxo comum, `wiki/o-que-o-jogador-decide.md`). Teclado primeiro, os dois idi
 | Responder a uma proposta recebida | Decisões → "{país} propõe um acordo" (com prazo, em semanas) → a mesa, só leitura do lado dele | `AnswerProposal { id, answer: Accept \| Refuse \| Counter(proposal) }` | não |
 | Honrar ou não uma chamada de defesa | Decisões → "{aliado} chama: {agressor} o atacou" → as duas saídas e o preço de cada uma | `AnswerCall { war, agreement, clause, honour }` | sim (motivo "guerra") |
 | Denunciar um acordo | Diplomacia → acordos em vigor → "Denunciar…" (pelo prazo de aviso; fora dele é quebra, e a tela diz) | `Denounce { agreement }` | sim |
-| Renegociar uma dívida | Governo → Dívidas entre governos → "Renegociar" abre a mesa já com a cláusula `revise_debt` | `ProposeTreaty` | não |
+| Renegociar uma dívida | Governo → Dívida → "Com outros governos" → "Renegociar" abre a mesa já com a cláusula `revise_debt` | `ProposeTreaty` | não |
 
 Fora das decisões, a seção **Diplomacia** das Agendas lista os acordos do país: em vigor (com as
 cláusulas contínuas e o teste de cada uma), propostos (com o prazo) e encerrados, e as quebras

@@ -10,4 +10,5 @@ Páginas geradas dos arquivos de `data/` e dos nomes de `assets/i18n/pt-BR/`; o 
 - [Leis e efeitos](leis.md)
 - [Movimentos](movimentos.md)
 - [Forças: tipos e gerações](forcas.md)
-- [Chaves de regra](chaves.md)
+
+As chaves de regra não têm página aqui: `cargo run -p bf-bench --release -- --rules-page` escreve a de hoje.

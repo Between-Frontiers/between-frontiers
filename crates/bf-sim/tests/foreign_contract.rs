@@ -206,6 +206,7 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         raise_years: 0,
         tech_orders: false,
         paid_is_got: false,
+        supply_contracts: false,
         by_level: false,
         tractor: false,
         peace_dividend: false,
@@ -227,6 +228,8 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         fear_keeps_money: false,
         basics_by_own_goods: false,
         state_firm_profit_once: false,
+        state_levels_obey: false,
+        treasury_builds_own: false,
         orders_trade: false,
         forces_trade: false,
         // Stakes are read whenever either rule can make them.

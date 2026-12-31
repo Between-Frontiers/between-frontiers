@@ -40,7 +40,7 @@ from pathlib import Path
 
 API = "https://commons.wikimedia.org/w/api.php"
 USER_AGENT = (
-    "between-frontiers-flag-fetch/0.1 (open-source game; https://github.com/userNanni/between-frontiers)"
+    "between-frontiers-flag-fetch/0.1 (open-source game; https://github.com/Between-Frontiers/between-frontiers)"
 )
 WIDTH, HEIGHT = 192, 128
 ROOT = Path(__file__).resolve().parents[2]

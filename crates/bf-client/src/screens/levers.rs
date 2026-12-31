@@ -24,9 +24,6 @@ fn arg(s: String) -> Arg<'static> {
 }
 
 /// Steps of each stepper, in the lever's own unit.
-const SERVANT_STEP: i32 = 1;
-const CLERGY_STEP: i32 = 1;
-const PAY_STEP: i32 = 25;
 const RESERVE_STEP: i32 = 1;
 const DEFICIT_STEP: i32 = 5;
 const PURCHASES_STEP: i32 = 50;
@@ -268,12 +265,35 @@ pub(super) fn send(cx: &mut TabContext<'_>, before: &Levers, l: Levers, hands: &
     cx.commands.extend(out);
 }
 
+/// The offices' computers: what a servant collects against one by hand, and the computers the
+/// state bought.
+pub(super) fn offices(ui: &mut Ui, i18n: &I18n, a: &crate::government::AdminLine) {
+    let worth = i18n.decimal(a.worth, 1);
+    let line = match &a.tech {
+        Some(t) => i18n.tr_args(
+            "lever-admin-worth",
+            &[
+                ("worth", arg(worth)),
+                ("tech", arg(i18n.tr(&format!("tech-{t}")))),
+            ],
+        ),
+        None => i18n.tr_args("lever-admin-worth-hand", &[("worth", arg(worth))]),
+    };
+    bf_ui_kit::small(ui, &line);
+    if let Some((ordered, found)) = a.computers.filter(|(o, _)| *o > 0.0) {
+        let args = [
+            ("found", arg(i18n.compact(found))),
+            ("ordered", arg(i18n.compact_of(ordered))),
+        ];
+        bf_ui_kit::small(ui, &i18n.tr_args("lever-admin-computers", &args));
+    }
+}
+
 pub fn show(
     ui: &mut Ui,
     cx: &mut TabContext<'_>,
     view: &LeversView,
     purchases: Option<&PurchasesView>,
-    admin: Option<&crate::government::AdminLine>,
 ) {
     let i18n = cx.i18n;
     // What the player set this tick wins over the view until the tick applies it.
@@ -299,134 +319,13 @@ pub fn show(
     };
     bf_ui_kit::small(ui, &i18n.tr(basis));
 
-    // D1, the state payroll: servants and clergy, fixed together.
+    // D1 and D2, who the state pays and how much: they have a page.
     bf_ui_kit::gap(ui, space::SM);
-    let lever = Lever::Payroll;
-    let (own, told) = of(cx, &l, lever, l.payroll.is_some());
-    let names = ("lever-payroll", "gov.lever.payroll");
-    let rule = i18n.tr_args(
-        "lever-payroll-rule",
-        &[
-            ("servants", arg(per_mille_people(i18n, view.servants.rule))),
-            ("clergy", arg(per_mille_people(i18n, view.clergy.rule))),
-        ],
-    );
-    let texts = (rule, "lever-payroll-note");
-    let fixed = open(ui, i18n, lever, names, texts, own, told);
-    if fixed != own {
-        put(&mut l, view, purchases, lever, fixed);
-        hands.push((lever, fixed));
-    }
-    if let Some([s, c]) = l.payroll {
-        let mut p = [s, c];
-        for (k, (line, now, key, step)) in [
-            (&view.servants, s, "lever-servants", SERVANT_STEP),
-            (&view.clergy, c, "lever-clergy", CLERGY_STEP),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if let Some(v) = step_row(
-                ui,
-                i18n,
-                &i18n.tr(key),
-                line,
-                now,
-                i18n.decimal(f64::from(now), 0),
-                step,
-                StepTips {
-                    family: 'F',
-                    id: &format!("gov.lever.payroll.{k}"),
-                    row: k,
-                },
-            ) {
-                p[k] = v;
-            }
-        }
-        l.payroll = Some(p);
-        week_effect(ui, i18n, &view.servants);
-        week_effect(ui, i18n, &view.clergy);
-    }
-    // O1: with the fiscal capacity on, servants short of the rule leave taxes uncollected.
-    if let Some(u) = view.uncollected.filter(|u| *u > 0.0) {
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args(
-                "lever-uncollected",
-                &[(
-                    "share",
-                    arg(crate::text::pct_text(i18n, i18n.decimal(u * 100.0, 1))),
-                )],
-            ),
-        );
-    }
-    // The offices' computers: what a servant collects against one by hand, and the computers
-    // the state bought.
-    if let Some(a) = admin {
-        let worth = i18n.decimal(a.worth, 1);
-        let line = match &a.tech {
-            Some(t) => i18n.tr_args(
-                "lever-admin-worth",
-                &[
-                    ("worth", arg(worth)),
-                    ("tech", arg(i18n.tr(&format!("tech-{t}")))),
-                ],
-            ),
-            None => i18n.tr_args("lever-admin-worth-hand", &[("worth", arg(worth))]),
-        };
-        bf_ui_kit::small(ui, &line);
-        if let Some((ordered, found)) = a.computers.filter(|(o, _)| *o > 0.0) {
-            bf_ui_kit::small(
-                ui,
-                &i18n.tr_args(
-                    "lever-admin-computers",
-                    &[
-                        ("found", arg(i18n.compact(found))),
-                        ("ordered", arg(i18n.compact_of(ordered))),
-                    ],
-                ),
-            );
-        }
-    }
-
-    // D2, public pay.
-    bf_ui_kit::gap(ui, space::SM);
-    let lever = Lever::PublicPay;
-    let (own, told) = of(cx, &l, lever, l.public_pay.is_some());
-    let rule = i18n.tr_args(
-        "lever-pay-rule",
-        &[("share", arg(pct_of_milli(i18n, view.public_pay.rule)))],
-    );
-    let names = ("lever-pay", "gov.lever.pay");
-    let fixed = open(ui, i18n, lever, names, (rule, "lever-pay-note"), own, told);
-    if fixed != own {
-        put(&mut l, view, purchases, lever, fixed);
-        hands.push((lever, fixed));
-    }
-    if let Some(now) = l.public_pay
-        && let Some(v) = step_row(
-            ui,
-            i18n,
-            &i18n.tr("lever-pay-fixed"),
-            &view.public_pay,
-            now,
-            pct_of_milli(i18n, f64::from(now)),
-            PAY_STEP,
-            StepTips {
-                family: 'F',
-                id: "gov.lever.pay",
-                row: 2,
-            },
-        )
-    {
-        l.public_pay = Some(v);
-    }
-    if l.public_pay.is_some() {
-        week_effect(ui, i18n, &view.public_pay);
-    }
+    super::payroll::summary(ui, cx);
 
     // D4, the treasury: the reserve and what the surplus is for, fixed together.
     bf_ui_kit::gap(ui, space::SM);
+    super::seek::here(ui, super::seek::Spot::Reserve);
     let lever = Lever::Treasury;
     let set = l.reserve_weeks.is_some() || l.surplus.is_some();
     let (own, told) = of(cx, &l, lever, set);
@@ -522,6 +421,7 @@ pub fn show(
     // D3, the state's purchases and their military share.
     if let Some(p) = purchases {
         bf_ui_kit::gap(ui, space::SM);
+        super::seek::here(ui, super::seek::Spot::Purchases);
         let lever = Lever::Purchases;
         let (own, told) = of(cx, &l, lever, l.purchases.is_some());
         let names = ("lever-purchases", "gov.lever.purchases");

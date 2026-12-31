@@ -64,11 +64,19 @@ pub fn collection_with(r: &super::state::Region, worth: Fixed) -> Fixed {
         .iter()
         .find(|s| s.0 == super::prof::CIVIL_SERVANT)
         .map_or(0, |s| s.1);
-    let needed = r.population() * share / 1000;
+    collection_of(
+        r.population() * share / 1000,
+        r.pops[super::prof::CIVIL_SERVANT].size,
+        worth,
+    )
+}
+
+/// Share of the taxes `have` servants collect where the rule asks for `needed`, each worth
+/// `worth` servants.
+pub(crate) fn collection_of(needed: i64, have: i64, worth: Fixed) -> Fixed {
     if needed <= 0 {
         return Fixed::ONE;
     }
-    let have = r.pops[super::prof::CIVIL_SERVANT].size;
     if worth == Fixed::ONE {
         return Fixed::from_ratio(have.min(needed), needed);
     }

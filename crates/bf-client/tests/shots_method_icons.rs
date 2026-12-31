@@ -41,7 +41,7 @@ fn method_icons() {
     }
     for (size, at) in [
         (egui::vec2(1280.0, 720.0), "1280"),
-        (egui::vec2(1600.0, 900.0), "1600"),
+        (egui::vec2(1920.0, 1080.0), "1920"),
     ] {
         for (locale, see, shops, school) in [
             ("pt-BR", "ver", "comércio", "universidade"),
@@ -60,20 +60,33 @@ fn method_icons() {
             let word = |h: &egui_kittest::Harness<'_, bf_client::App>| {
                 h.query_all(by().label(see)).next().map(|n| n.rect())
             };
-            // The first symbol stands at the left of the word that opens the card.
+            // The first symbol stands at the left of the word that opens the page.
             let see_at = word(&h).expect("the word that opens the card");
             h.hover_at(see_at.left_center() - egui::vec2(24.0, 0.0));
             h.run_steps(12);
+            settle(&mut h);
             shot(&mut h, "methods", &format!("171-card-{name}"));
-            assert!(click_label(&mut h, see), "no word that opens the card");
-            shot(&mut h, "methods", &format!("172-in-place-{name}"));
+            assert!(click_label(&mut h, see), "no word that opens the page");
+            shot(&mut h, "methods", &format!("172-in-use-{name}"));
+            let other = match locale {
+                "en" => "Department stores",
+                _ => "Grandes lojas",
+            };
+            assert!(click_label(&mut h, other), "no {other}");
+            settle(&mut h);
+            shot(&mut h, "methods", &format!("172-ahead-{name}"));
             let numbers = if locale == "en" {
                 "See numbers"
             } else {
                 "Ver números"
             };
+            wheel(&mut h, (size * 0.5).to_pos2());
             click_containing(&mut h, numbers);
+            settle(&mut h);
+            wheel(&mut h, (size * 0.5).to_pos2());
             shot(&mut h, "methods", &format!("173-numbers-{name}"));
+            h.key_press(egui::Key::Escape);
+            h.run_steps(4);
             search(&mut h, school);
             click_label(&mut h, see);
             shot(&mut h, "methods", &format!("174-public-{name}"));
@@ -81,10 +94,28 @@ fn method_icons() {
             assert!(click_label(&mut h, close), "the window does not close");
             capital_state(&mut h, "BRA");
             settle(&mut h);
+            // The buildings stand far down the panel.
+            if let Some(n) = h.query_all(by().label(see)).next() {
+                n.scroll_to_me();
+            }
+            settle(&mut h);
             shot(&mut h, "methods", &format!("175-state-{name}"));
         }
     }
     let _ = std::fs::remove_dir_all(&user);
+}
+
+/// Turns the wheel over `at` to the end of what scrolls there.
+fn wheel(h: &mut egui_kittest::Harness<'_, bf_client::App>, at: egui::Pos2) {
+    h.hover_at(at);
+    h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Wheel,
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -4000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    settle(h);
 }
 
 /// Selects the state that holds `tag`'s capital, as a click on it does.

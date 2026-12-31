@@ -1,5 +1,5 @@
-//! The war window's "Frentes" tab (switch `fronts`): the Soviet Union, played, at war with Poland
-//! and its allies. The tab opens on the fronts the game laid down at the start (one per enemy,
+//! What the troops' screen reads (switch `fronts`): the Soviet Union, played, at war with Poland
+//! and its allies. It opens on the fronts the game laid down at the start (one per enemy,
 //! every division on one, the line covered), and a division sent to the reserve while paused
 //! shows there in the next snapshot, with its weeks by rail, the tick unchanged. And the same with
 //! the rules the player's own game opens with, whose army is in contingents: Brazil at war with

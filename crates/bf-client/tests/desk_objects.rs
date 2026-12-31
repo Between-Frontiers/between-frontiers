@@ -178,13 +178,7 @@ fn each_object_opens_what_its_label_says_in_the_four_ages() {
         for (tilt, zoom) in [(false, 0.6), (true, 0.5)] {
             h.state_mut().shared.map_view.as_mut().unwrap().tilt = tilt;
             let folder = Shown::Folder;
-            opens(
-                &mut h,
-                Object::Debt,
-                zoom,
-                "Dívidas entre governos",
-                &folder(Tab::Ledger),
-            );
+            opens(&mut h, Object::Debt, zoom, "Dívida", &folder(Tab::Ledger));
             opens(&mut h, Object::War, zoom, "Defesa", &folder(Tab::Forces));
             let agreements = Shown::Agendas(Some(journal::AGREEMENTS.to_owned()));
             opens(
@@ -223,7 +217,7 @@ fn each_object_opens_what_its_label_says_in_the_four_ages() {
             assert_eq!(seen, 1, "{year}: the pen");
             click(&mut h, at);
             assert!(game(&h).pen().on, "{year}: the pen draws");
-            let (at, seen) = labels(&mut h, Object::Debt, zoom, "Dívidas entre governos");
+            let (at, seen) = labels(&mut h, Object::Debt, zoom, "Dívida");
             assert_eq!(seen, 0, "{year}: drawing");
             click(&mut h, at);
             assert_eq!(shown(&h), Shown::Nothing, "{year}: drawing");

@@ -388,6 +388,13 @@ pub fn strip(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     if holder(cx, v, Lever::PolicyRate) == Some(Holder::Bank) {
         bf_ui_kit::small(ui, &i18n.tr("folder-count-bank"));
     }
+    // One of the folder's levers is with the debt.
+    if v.issuance.is_some() {
+        let b = bf_ui_kit::link(ui, &format!("{} ›", i18n.tr("folder-money-bonds")));
+        if b.clicked() || keys::single(ui, "gov.money.bonds", 'O', b.rect) {
+            *cx.goto = Some(super::government::Tab::Ledger);
+        }
+    }
 }
 
 /// The strip of the folder named `name`, with `own` levers the player's and `delegated` its own;

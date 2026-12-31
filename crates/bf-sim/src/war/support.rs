@@ -112,6 +112,10 @@ pub struct SupportRules {
     /// ([`super::will`]). `None` off.
     #[serde(default)]
     pub will: Option<super::will::WillRule>,
+    /// `Switches::land_price_in_war`: what the land asked of a government that wants out costs
+    /// ([`super::ceded`]). `None` off.
+    #[serde(default)]
+    pub land: Option<super::ceded::LandRule>,
     /// Weeks from the collapse to the fall of the government.
     pub revolution_weeks: u16,
     /// A country overrun, its government falls at once: this share of the metropolitan people

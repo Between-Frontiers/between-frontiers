@@ -42,6 +42,10 @@ pub const REGIME_YEARS: i32 = 5;
 /// Years a law group rests after a change before the country changes it again by itself.
 pub const COOLDOWN_YEARS: i32 = 5;
 
+/// Unemployment among those it draws, per mille, at which a sale of the state's levels feeds
+/// `nationalization` in full: the one its own cause asks for (`data/politics/movements.ron`).
+const SALE_JOBLESS: i32 = 150;
+
 /// Effect indices the economy reads, resolved at load.
 struct Wired {
     within: usize,
@@ -118,6 +122,9 @@ pub struct PoliticsSystem {
     media: Option<Arc<crate::media::MediaRules>>,
     /// The movement for a change of regime, where the pressure the state's media hide goes.
     regime_change: Option<usize>,
+    /// The movements a state's sale of its own levels feeds and calms (`econ::state_sales`).
+    nationalization: Option<usize>,
+    market_reform: Option<usize>,
     /// FN18, the lost territory (`Switches::lost_territory`); `None` off.
     lost: Option<Arc<crate::relations::LostSetup>>,
     /// The peasant on a plot of his own is not unemployed (`Switches::own_plot_is_work`).
@@ -207,6 +214,8 @@ impl PoliticsSystem {
                 .movements
                 .iter()
                 .position(|m| m.key == "regime_change"),
+            nationalization: (politics.movements.iter()).position(|m| m.key == "nationalization"),
+            market_reform: (politics.movements.iter()).position(|m| m.key == "market_reform"),
             politics,
             cat,
         }
@@ -442,6 +451,8 @@ impl PoliticsSystem {
             )
         });
         let mut hidden = 0i32;
+        // The part of its own capital the state sold last year, per mille.
+        let sold = world.state_sales.sold_in(c, date.year - 1);
         // (movement, law, mobilized per mille) of the movements whose goal is not in force.
         let mut unanswered: Vec<(usize, u16, i32)> = Vec::new();
         let mut mobilized_total = 0i32;
@@ -532,6 +543,15 @@ impl PoliticsSystem {
                 // Halves every `persistence` years (ln 2 ≈ 0.693).
                 support -= (support * 693 / (1000 * i32::from(kind.persistence))).max(1);
             }
+            if sold > 0 && people > 0 && !satisfied {
+                if Some(k) == self.nationalization {
+                    let idle = f.indicator(measure::UNEMPLOYMENT, row).unwrap_or(0);
+                    let felt = idle.clamp(0, SALE_JOBLESS) * 1000 / SALE_JOBLESS;
+                    support += i32::from(kind.growth) * sold / 1000 * felt / 1000;
+                } else if Some(k) == self.market_reform {
+                    support -= support * sold / 1000;
+                }
+            }
             st.support = support.clamp(0, 1000) as u16;
             st.pressure = pressure as u16;
             st.weakest = weakest;
@@ -567,9 +587,11 @@ impl PoliticsSystem {
         let decrees = (self.decrees.as_deref()).map_or(0, |d| {
             d.dent(out.decrees.as_ref().unwrap_or(&world.decrees), c)
         });
-        let legitimacy =
-            (1000 - mobilized_total * LEGITIMACY_LOSS + head + monuments - strike - decrees)
-                .clamp(0, 1000);
+        let sales = crate::econ::state_sales::reaction(p, world, c, date.year - 1);
+        let legitimacy = (1000 - mobilized_total * LEGITIMACY_LOSS + head + monuments + sales
+            - strike
+            - decrees)
+            .clamp(0, 1000);
         out.movements.push((c, movements, legitimacy as u16));
         if !decide {
             // The player who leaves the street without its law refuses it.

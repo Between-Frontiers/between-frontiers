@@ -1,9 +1,6 @@
 //! TR1, how fast the farms take up the tractor (switch `tractor_pace_by_gain`, off;
 //! docs/trades-1925.pt-BR.md, "O ritmo da troca para o trator").
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
@@ -11,10 +8,9 @@ use bf_sim::econ::catalogue::Catalogue;
 use bf_sim::econ::quota::Quota;
 use bf_sim::econ::tractor::{Methods, US_1925, count};
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
+use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::Date;
 use laplace_schelling::hash::hash_of;
-use old_war::before_126;
 
 fn data(rules: &str) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -167,17 +163,4 @@ fn a_save_keeps_the_quotas() {
     let back = decode_world(&encode_world(&w, None).unwrap()).unwrap();
     assert_eq!(back.tractors, w.tractors);
     assert_eq!(hash_of(&back), hash_of(&w));
-    // A version 99 save lacks the field.
-    let mut w = run("", Date::new(1925, 1, 9));
-    // What is kept only to be shown (110) is not empty: the armies of January.
-    w.records = Default::default();
-    assert!(w.tractors.is_empty());
-    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
-    // The field, and the folders of the government after it (101, five bytes).
-    for _ in 0..6 {
-        assert_eq!(b.pop(), Some(0));
-    }
-    let v = WORLD_MAGIC.len();
-    b[v..v + 4].copy_from_slice(&99u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
 }

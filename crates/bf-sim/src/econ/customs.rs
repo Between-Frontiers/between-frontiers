@@ -78,8 +78,9 @@ pub fn duties(
             let value: Fixed = match imports {
                 Some(by_buyer) => by_buyer.get(mi).copied().unwrap_or(Fixed::ZERO),
                 None => (0..cat.goods.len())
-                    .filter(|&g| m.net_import[g] > Fixed::ZERO)
-                    .map(|g| m.net_import[g] * m.sell_ratio[g] * m.price[g])
+                    .map(|g| (g, m.crossing(g).came))
+                    .filter(|&(_, came)| came > Fixed::ZERO)
+                    .map(|(g, came)| came * m.sell_ratio[g] * m.price[g])
                     .sum(),
             };
             value * t
