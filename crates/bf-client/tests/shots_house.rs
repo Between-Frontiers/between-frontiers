@@ -31,14 +31,17 @@ fn settle(h: &mut H) {
 /// Clicks the button whose name starts with `part`, brought into sight.
 fn press(h: &mut H, part: &str) {
     let find = |h: &H, act: fn(&egui_kittest::Node<'_>)| {
-        let button = by()
-            .role(egui::accesskit::Role::Button)
-            .label_contains(part);
-        let found = h.query_all(button).find(|n| {
+        let starts = |n: &egui_kittest::Node<'_>| {
             n.accesskit_node()
                 .label()
                 .is_some_and(|l| l.starts_with(part))
-        });
+        };
+        let button = by()
+            .role(egui::accesskit::Role::Button)
+            .label_contains(part);
+        // The title of a fold is a label that takes the click.
+        let found = (h.query_all(button).find(starts))
+            .or_else(|| h.query_all(by().label_contains(part)).find(starts));
         act(&found.unwrap_or_else(|| panic!("no button {part:?}")));
     };
     find(h, |n| n.scroll_to_me());
@@ -81,9 +84,14 @@ fn the_votes_of_a_law_and_the_house() {
         let now = s.clock().date;
         let house = Chamber::read(s.world(), p, setups, c, now).expect("a house");
         println!("{house:#?}");
-        // The first group with something to be promised, and the first that would come in.
-        let deal = (house.deals.as_ref())
-            .and_then(|d| (d.of.iter()).position(|x| x.as_ref().is_ok_and(|o| !o.is_empty())));
+        // Of the groups with something to be promised, the one that keeps the most votes from the
+        // law, which the sheet lists first; and the first that would come in.
+        let sides = house.sides(insured).expect("the votes of the law");
+        let deal = house.deals.as_ref().and_then(|d| {
+            (0..d.of.len())
+                .filter(|g| d.of[*g].as_ref().is_ok_and(|o| !o.is_empty()))
+                .max_by_key(|g| sides[*g].no + sides[*g].abstain)
+        });
         let joins = |j: &Option<Join>| matches!(j, Some(Join::At(_)));
         let out = (house.joins.iter().position(joins))
             .or_else(|| house.joins.iter().position(Option::is_some));
