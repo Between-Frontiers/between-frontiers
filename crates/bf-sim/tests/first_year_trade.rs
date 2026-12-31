@@ -62,8 +62,12 @@ fn reads(w: &GameWorld, on: bool) -> (PressureRules, Relations) {
 
 /// Who `a` puts a surcharge on this quarter.
 fn pressed(w: &GameWorld, on: bool, a: u16) -> Vec<u16> {
-    let (rules, rel) = reads(w, on);
-    moves_of(&rules, w, &rel, usize::from(a))
+    surcharges(w, &reads(w, on), a)
+}
+
+/// The same, with the rules and the relations already read: they are of the whole world.
+fn surcharges(w: &GameWorld, (rules, rel): &(PressureRules, Relations), a: u16) -> Vec<u16> {
+    moves_of(rules, w, rel, usize::from(a))
         .into_iter()
         .filter_map(|(m, _)| match m {
             Move::Tariff(_, b, Some(v)) if v > 0 => Some(b),
@@ -107,8 +111,9 @@ fn a_hostile_pair_still_pays() {
 fn no_trade_seen_presses_nobody() {
     let mut w = world().clone();
     w.econ.trade.year.fill(Fixed::ZERO);
+    let read = reads(&w, true);
     for a in 0..w.countries.len() as u16 {
-        assert!(pressed(&w, true, a).is_empty(), "{a}");
+        assert!(surcharges(&w, &read, a).is_empty(), "{a}");
     }
 }
 
