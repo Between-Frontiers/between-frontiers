@@ -82,7 +82,7 @@ pub struct BrokenDef {
 }
 
 /// The categories of `Budget::priority`, in its order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Works {
     Infrastructure,
     Education,
@@ -452,7 +452,8 @@ impl Vote {
     pub fn needed(&self) -> i32 {
         // yes ≥ cast × (yes + no), rounded up.
         let (cast, no) = (i64::from(self.mark.cast), i64::from(self.no));
-        let by_cast = (cast * no).div_ceil((FULL - cast).max(1));
+        let rest = (FULL - cast).max(1);
+        let by_cast = (cast * no + rest - 1) / rest;
         by_cast.max(self.mark.house.into()).max(1) as i32
     }
 
