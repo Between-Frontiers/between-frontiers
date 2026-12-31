@@ -15,10 +15,40 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: sale5
-            sha: '22341b3a7835998f039d3e78e62dfb3b868a9848'
+          - branch: supply4
+            sha: '70c581931f992b6c39dcd88b9ab7522ae8938b06'
+            part: client
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --lib --test i18n_keys --test player_commands --test drawing_ratchet --test style_tokens'
+          - branch: supply4
+            sha: '70c581931f992b6c39dcd88b9ab7522ae8938b06'
+            part: clippy
+            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
+          - branch: supply4
+            sha: '70c581931f992b6c39dcd88b9ab7522ae8938b06'
+            part: rd1-10
+            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
+          - branch: supply4
+            sha: '70c581931f992b6c39dcd88b9ab7522ae8938b06'
+            part: saves
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test call_up_from_all --test central_bank --test economic_crisis --test farm_pay --test farms_and_trades --test fertility_custom --test folder_research --test folder_trade --test folder_treasury --test generation_choice --test government_programmes --test law_by_years --test life_start --test lost_living --test power_lines --test remainders --test seller_gets_paid --test share_market --test tractor_pace --test who_governs'
+          - branch: supply4
+            sha: '70c581931f992b6c39dcd88b9ab7522ae8938b06'
             part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test state_levels_obey --test state_sales --test treasury_builds_own --test state_industry --test command_order --test wiki_reference --test profiles --test last_plant --test world_schema'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test supply_contracts --test supply_deal --test supply_offer --test tariff_offers --test own_offer --test wiki_reference --test profiles --test world_schema --test command_order --test treaty_terms --test treaties_table --test treaties_breach --test treaties_monthly --test embargo'
+          - branch: sale6
+            sha: '0af18379d32688e46ee8f7297bdc3ad22aa4eaf5'
+            part: clippy
+            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
+          - branch: sale6
+            sha: '0af18379d32688e46ee8f7297bdc3ad22aa4eaf5'
+            part: client
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test folder_treasury_layout --test i18n_keys --test drawing_ratchet --test style_tokens'
+          - branch: sale6
+            sha: '0af18379d32688e46ee8f7297bdc3ad22aa4eaf5'
+            part: rd1-10
+            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
 
     env:
       CARGO_INCREMENTAL: '0'
