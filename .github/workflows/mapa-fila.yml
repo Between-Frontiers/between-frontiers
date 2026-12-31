@@ -12,19 +12,54 @@ env:
   RUSTUP_TOOLCHAIN: '1.100.0'
 
 jobs:
-  plan:
-    name: the works of a planned economy, push ${{ matrix.push }}
+  dose:
+    name: the share the plan reinvests
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        push: ['0']
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 4bf36651355b7fe84371ac9a0e8293dc4b76bb1e
+          ref: b2c7c529075f24f97bccd2ba142d4286d37aa81e
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tests
+          save-if: 'false'
+      - name: Build and run
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p bf-bench
+          mkdir out
+          for k in 300 500 700 1000; do
+            mkdir d$k; cp -r data assets d$k/
+            sed -i "/key: \"planned_economy\", group/,/\]),/s/(\"state_investment_share\", 1000)/(\"state_investment_share\", $k)/" d$k/data/politics/laws.ron
+            grep -c "state_investment_share\", $k)" d$k/data/politics/laws.ron
+          done
+          export BF_PROFILE=play BF_DIAG_EXCHANGE=SOV,USA:16 ROOT=$PWD
+          go() { k=$1; p=$2
+            if [ "$p" != 0 ]; then export BF_PERTURB_PERMILLE=$p; fi
+            if [ "$k" = 0 ]; then d=.; else d=d$k; export BF_RULES=plan_reinvests; fi
+            cd $d; BF_DATA_ROOT=$PWD $ROOT/target/release/bf-bench --game --diag-1925 > $ROOT/out/k$k.p$p.txt 2> $ROOT/out/k$k.p$p.err || { tail -n 20 $ROOT/out/k$k.p$p.err; exit 1; }; }
+          export -f go
+          for p in 0 4 -4; do for k in 0 300 500 700 1000; do echo $k $p; done; done | xargs -P 4 -L 1 bash -c 'go $0 $1'
+          grep -h 'FUND,1940,SOV' out/*.txt | cut -c1-200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dose
+          path: out
+          retention-days: 7
+  probe:
+    name: the crisis imposed, push 0
+    needs: dose
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: b2c7c529075f24f97bccd2ba142d4286d37aa81e
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
@@ -34,19 +69,19 @@ jobs:
       - name: Build and run
         shell: bash
         env:
-          PUSH: ${{ matrix.push }}
+          BF_WITH: regime_contrast
         run: |
           set -euo pipefail
-          cargo build --release --locked -p bf-bench
           mkdir out
-          if [ "$PUSH" != 0 ]; then export BF_PERTURB_PERMILLE=$PUSH; fi
-          export BF_PROFILE=play BF_DIAG_EXCHANGE=SOV,USA:16
-          go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
-          go base A=1 & a=$!; go k0 BF_DIAG_KEEP=0 & c=$!; wait $a; wait $c
-          grep -E 'SOV' out/*.txt | cut -c1-240
+          cargo test --release --locked -p bf-sim --test contrast_probe --no-run 2>&1 | tee built.txt
+          exe=$(sed -n 's/.*Executable.*(\(.*\))$/\1/p' built.txt); test -x "$exe"
+          go() { n=$1; shift; env "$@" $exe --ignored --nocapture > out/$n.txt 2> out/$n.err || { tail -n 20 out/$n.err out/$n.txt; return 1; }; }
+          go calm A=1 & a=$!; go crisis300 BF_MARKET=300 & b=$!; go both300 BF_MARKET=300 BF_PLANNED=300 & c=$!; go crisis700 BF_MARKET=700 & e=$!
+          wait $a; wait $b; wait $c; wait $e
+          grep -E ',(GER|SOV),' out/*.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: fund${{ matrix.push }}
+          name: probe0
           path: out
           retention-days: 7
