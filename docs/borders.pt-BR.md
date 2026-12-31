@@ -1562,6 +1562,24 @@ O efeito da guerra sobre quem pede depende do piso das comunidades: sem `communi
 parte das colônias pede mesmo sem guerra. A saída de um vizinho não gera cascata. Com a promessa sozinha o
 movimento para perto dos 80 por mil do pedido, e um empurrão pequeno muda quem o alcança.
 
+### Segurar custa (chave `holding_costs_troops`, 2026-12-31, ligada só no `play`)
+
+Sem esta regra, recusar não custa nenhum soldado, e a metrópole recusa todo ano até a ruptura. Com ela, a
+conta de cada unidade ganha um termo por ano, como parte do PIB da metrópole:
+
+| Parcela | Conta |
+|---|---|
+| Homens | povo da unidade × 20 por mil (povo hostil, Quinlivan, 1995) × mobilizado ÷ ruptura, no máximo inteiro |
+| Soldado | gasto militar do ano ÷ homens em terra; nunca menos que o PIB por pessoa da metrópole |
+| Cansaço | 1000 menos o apoio à guerra no dia da paz (`peace_memory`), a maior das guerras, caindo em linha reta até zero em 20 anos (valor de desenho) |
+
+- **É zero** sem gente na rua, sem guerra na memória ou com `peace_memory` desligada.
+- **Metrópole sem exército não segura de graça:** o soldado custa pelo menos o que uma pessoa produz.
+- **A paz com quem se separou dela** (colônia, súdito, rebeldes) não cansa: uma ruptura não derruba as
+  outras em cadeia. A mesma guerra também não acorda as outras colônias.
+- **Limites:** o termo pesa na decisão e não sai do orçamento; o exército da própria unidade não é
+  descontado, o que infla o custo do Raj; a dívida ainda não entra.
+
 ## 12. Apoio ao movimento por comunidade (para a guerra colonial; decisões CM1 a CM5 tomadas em 2026-12-01)
 
 **Para que serve.** A guerra colonial precisa saber quem, dentro da colônia, apoia o movimento e

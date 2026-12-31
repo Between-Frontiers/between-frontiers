@@ -12,6 +12,7 @@
 (
     switches: [
         "peace_memory",
+        "holding_costs_troops",
         "account_by_people", "account_full_value", "agenda_tension", "power_lines", "power_rivalry",
         "rival_race", "ai_agreements", "ai_alliance", "ai_budget", "ai_cause", "ai_crisis",
         "ai_currency", "ai_denounce", "ai_deterrence", "ai_economic_pressure", "ai_fleet",

@@ -1889,6 +1889,17 @@ impl GameData {
                         }
                         _ => None,
                     },
+                    hold: self
+                        .war
+                        .as_ref()
+                        .filter(|_| switches.holding_costs_troops)
+                        .and_then(|w| Some((w, w.conduct.as_ref()?)))
+                        .map(|(w, c)| {
+                            Arc::new(crate::borders::independence::HoldSetup {
+                                military: w.military.clone(),
+                                hostile: c.occupation.garrison_hostile,
+                            })
+                        }),
                     full_value: colonial_rules
                         .as_ref()
                         .filter(|_| switches.account_full_value && switches.colonial_value)

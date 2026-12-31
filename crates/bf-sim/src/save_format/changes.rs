@@ -72,6 +72,11 @@ const ADDED: &[Added] = &[
         field: "seized",
         why: "no unit remembered an occupation before the rule that reads it",
     },
+    Added {
+        ty: "Account",
+        field: "troops",
+        why: "no account counted the men to hold a colony before the rule that adds them",
+    },
 ];
 
 /// Fields that only earlier saves have.

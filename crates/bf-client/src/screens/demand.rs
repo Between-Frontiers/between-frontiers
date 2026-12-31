@@ -73,7 +73,12 @@ fn account(ui: &mut Ui, i18n: &I18n, a: &Account, payers: Option<&[String]>) {
         ("independence-account-legitimacy", a.legitimacy),
         ("independence-account-international", a.international),
         ("independence-account-material", a.material),
+        ("independence-account-troops", a.troops),
     ] {
+        // Only a metropole tired of war pays for the troops.
+        if k == "independence-account-troops" && v <= laplace_schelling::Fixed::ZERO {
+            continue;
+        }
         bf_ui_kit::stat_row(ui, &i18n.tr(k), &pct(i18n, f(v)));
     }
     if let Some(tags) = payers

@@ -58,6 +58,7 @@ fn secession_lines() {
             legitimacy: Fixed::from_ratio(4, 1000),
             international: Fixed::from_ratio(9, 1000),
             material: Fixed::from_ratio(2, 1000),
+            troops: Fixed::ZERO,
             top: Vec::new(),
         },
     });

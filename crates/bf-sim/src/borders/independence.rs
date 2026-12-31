@@ -75,6 +75,10 @@ pub struct IndependenceRules {
     /// What a war adds to the movements (switch `war_wakes_colonies`).
     #[serde(default)]
     pub wake: WakeRules,
+    /// How many years after a peace a metropole is still tired of war (switch
+    /// `holding_costs_troops`): the tiredness falls in a line to nothing.
+    #[serde(default)]
+    pub tired_years: u16,
 }
 
 /// What a war adds to the support of a movement that has its cause
@@ -116,6 +120,10 @@ pub struct Account {
     pub international: Fixed,
     /// Influence the anticolonial countries hold over the metropole (issue Money).
     pub material: Fixed,
+    /// The men it takes to hold a people in the street, to a metropole tired of war
+    /// ([`troops`]); 0 while `Switches::holding_costs_troops` is off.
+    #[serde(default)]
+    pub troops: Fixed,
     /// The countries paying most of the international cost (country, share of the metropole's
     /// GDP), largest first, at most five.
     pub top: Vec<(u16, Fixed)>,
@@ -123,7 +131,7 @@ pub struct Account {
 
 impl Account {
     pub fn cost(&self) -> Fixed {
-        self.legitimacy + self.international + self.material
+        self.legitimacy + self.international + self.material + self.troops
     }
 }
 
@@ -232,6 +240,10 @@ impl laplace_schelling::hash::HashState for IndependenceState {
                     ] {
                         hash_fixed(h, x);
                     }
+                    if d.account.troops > Fixed::ZERO {
+                        h.write_str("troops");
+                        hash_fixed(h, d.account.troops);
+                    }
                 }
             }
             if u.seized > 0 {
@@ -312,6 +324,16 @@ pub struct IndependenceSetup {
     pub subjects: bool,
     /// `Switches::war_wakes_colonies`; `None` while it is off.
     pub wake: Option<Arc<WakeSetup>>,
+    /// `Switches::holding_costs_troops`; `None` while it is off.
+    pub hold: Option<Arc<HoldSetup>>,
+}
+
+/// What [`troops`] reads besides the world.
+#[derive(Clone, Debug)]
+pub struct HoldSetup {
+    pub military: crate::war::Military,
+    /// Men per thousand people that hold a hostile population (O3, `garrison_hostile`).
+    pub hostile: i32,
 }
 
 /// What [`Push`] reads besides the world.
@@ -1119,9 +1141,66 @@ pub fn world_colonial_part(
     })
 }
 
+/// How tired of war country `c` is in `year`, per mille: what its war support lacked on the day of
+/// the peace, falling in a line to nothing over `tired_years`; the largest of its wars, those
+/// against who broke away from it apart. The support already counts the dead and the years.
+pub fn tiredness(rules: &IndependenceRules, world: &GameWorld, c: u16, year: i32) -> i64 {
+    let years = i64::from(rules.tired_years);
+    let wars = world.war_memory.peaces_of(c);
+    wars.filter(|p| !broke_away(world, c, p.against))
+        .map(|p| {
+            let left = (years - i64::from(year - p.until.year)).clamp(0, years);
+            i64::from((1000 - p.support).clamp(0, 1000)) * left / years.max(1)
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// `Switches::holding_costs_troops`: what the men to hold `unit` cost its owner a year, share of
+/// its GDP, weighed by how tired of war it is ([`tiredness`]). The men are those a hostile people
+/// asks (O3), in proportion to how near the revolt it is; each costs what the owner's soldier
+/// does (its military ceiling over its land men, as `war::colonial::cost_account`), and never less
+/// than what one of its people produces: a metropole without an army does not hold for nothing.
+/// Zero with no one in the street, with no war left behind, or with the switch off.
+pub fn troops(setup: &IndependenceSetup, world: &GameWorld, unit: &Unit, year: i32) -> Fixed {
+    let Some(hold) = &setup.hold else {
+        return Fixed::ZERO;
+    };
+    let o = usize::from(unit.owner);
+    let tired = tiredness(&setup.rules, world, unit.owner, year);
+    let gdp_o = gdp(world, o);
+    if tired <= 0 || unit.mobilized == 0 || gdp_o <= Fixed::ZERO {
+        return Fixed::ZERO;
+    }
+    let Some(m) = world.econ.markets.get(o) else {
+        return Fixed::ZERO;
+    };
+    let regions = &world.econ.regions;
+    let people: i64 = (unit.regions.iter())
+        .map(|&ri| regions[ri as usize].population())
+        .sum();
+    let home: i64 = (regions.iter())
+        .filter(|r| usize::from(r.market) == o && !r.colony)
+        .map(|r| r.population())
+        .sum();
+    let mark = i64::from(setup.rules.revolt.max(1));
+    let street = i64::from(unit.mobilized).min(mark);
+    let men = (i128::from(people) * i128::from(hold.hostile) * i128::from(street)
+        / i128::from(1000 * mark)) as i64;
+    let army = crate::war::crisis::land_men(&hold.military, &world.war, o);
+    let spent = crate::econ::public::military_room(m, &setup.cat) * 52;
+    let paid = if army > 0 {
+        spent.mul_ratio(men, army)
+    } else {
+        Fixed::ZERO
+    };
+    let made = gdp_o.mul_ratio(men, home.max(1));
+    paid.max(made).mul_ratio(tired, 1000) / gdp_o
+}
+
 /// The account of holding `unit`: value against legitimacy, international and material cost
 /// (`material`, from [`material`]), with the goodwill each anticolonial country withdraws this
-/// year (country, share of its GDP).
+/// year (country, share of its GDP). [`troops`] is apart: the yearly step adds it.
 pub fn account(
     setup: &IndependenceSetup,
     world: &GameWorld,
@@ -1192,6 +1271,7 @@ pub fn account(
             legitimacy,
             international,
             material,
+            troops: Fixed::ZERO,
             top,
         },
         withdrawn.into_iter().map(|(x, l, _)| (x, l)).collect(),
@@ -1627,7 +1707,8 @@ impl System<GameWorld> for IndependenceSystem {
                 let m = *materials
                     .entry(u.owner)
                     .or_insert_with(|| material(s, world, o, &stance, date.year));
-                let (acc, withdrawn) = account(s, world, u, &stance, m);
+                let (mut acc, withdrawn) = account(s, world, u, &stance, m);
+                acc.troops = troops(s, world, u, date.year);
                 for (x, loss) in withdrawn {
                     out.goodwill.push(((u.owner, x), -loss));
                 }

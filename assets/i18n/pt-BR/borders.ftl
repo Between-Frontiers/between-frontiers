@@ -14,5 +14,6 @@ independence-account-value = Valor da colônia
 independence-account-legitimacy = Legitimidade perdida
 independence-account-international = Custo internacional
 independence-account-material = Pressão de quem tem influência sobre nós
+independence-account-troops = Tropa para segurar, com o cansaço da guerra
 independence-revolt-risk = Mobilização { $mobilized } ‰; a revolta vem a { $mark } ‰
 independence-demand-self-rule = Com o autogoverno o movimento não acaba: ele só perde a causa com um autogoverno acima de { $bound }. O limite de { $base } sobe { $lift } com a alfabetização de { $literacy } dos que o movimento recruta.

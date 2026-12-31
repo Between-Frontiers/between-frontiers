@@ -1765,6 +1765,14 @@ rules! {
         /// `war::load`). Off: no such technology, and the helicopter units need `gas_turbine`.
         Settled helicopter = false,
             "A tecnologia do helicóptero (1936/1942), de que as unidades de helicóptero e o assalto aéreo precisam.";
+        /// Holding costs troops (`borders::independence::troops`, docs/borders.pt-BR.md, "Segurar
+        /// custa"), with `independence` and `war`: the account of a colony or subject gains the men
+        /// that hold a people in the street, at the price of the metropole's soldier, weighed by how
+        /// tired of war it is. Needs `peace_memory`: without it, or with no war left behind, the term
+        /// is zero. A peace with who broke away does not tire. Off: refusing costs no man.
+        /// See `data/borders/independence.ron`.
+        Experiment holding_costs_troops = false,
+            "Independência: recusar custa tropa. A conta da metrópole soma os homens que seguram um povo na rua, ao preço do soldado dela, com o peso do cansaço que ficou da última guerra; o cansaço some em vinte anos. Sem gente na rua ou sem guerra recente, não custa nada. Desligada, recusar não custa nenhum soldado.";
         /// The guns, the tanks and the anti-aircraft arm need men of the line in front of them
         /// (`war::calc::ArmyFire`, `cover` in `data/military/rules.ron`), with `war`: those nobody
         /// covers fight with their light arms alone. Off: an army's fire is the sum of what each holds.
