@@ -15,16 +15,20 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: supply
-            sha: '07b85d6a2ab5403e16519db393101d754b09a18e'
+          - branch: state-levels
+            sha: 'a3a13dea18a5f76ab3c5636b9e110f40712ecf29'
             part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test supply_contracts --test trade_money --test trade_by_pair --test wiki_reference --test profiles --test tech_orders --test blockade'
-          - branch: supply
-            sha: '07b85d6a2ab5403e16519db393101d754b09a18e'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test staple_farms_switch_if_sold --test state_levels_obey --test orders_on_monday --test fixed_methods --test farms_and_trades --test foreign_contract --test foreign_flow --test last_plant --test order_refusals --test wiki_reference --test state_industry --test profiles'
+          - branch: state-levels
+            sha: 'a3a13dea18a5f76ab3c5636b9e110f40712ecf29'
             part: clippy
             args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: supply
-            sha: '07b85d6a2ab5403e16519db393101d754b09a18e'
+          - branch: state-levels
+            sha: 'a3a13dea18a5f76ab3c5636b9e110f40712ecf29'
+            part: client
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test i18n_keys --test drawing_ratchet --test player_commands --test buildings_search'
+          - branch: state-levels
+            sha: 'a3a13dea18a5f76ab3c5636b9e110f40712ecf29'
             part: rd1-10
             args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
