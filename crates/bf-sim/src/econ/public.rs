@@ -919,6 +919,17 @@ fn market_works(
     let mut out = Vec::new();
     for c in 0..PUBLIC_CATEGORIES {
         if weights[c] == 0 || budget <= Fixed::ZERO {
+            let month = PROBE_MONTH.load(std::sync::atomic::Ordering::Relaxed);
+            if month > 0 && weights[c] != 0 {
+                use std::fmt::Write as _;
+                let _ = writeln!(
+                    PROBE.lock().unwrap(),
+                    "{month},{mi},{c},sem verba,{},0,0,{:.1},0,0,{:.1}",
+                    cands[c].len(),
+                    budget.raw() as f64 / Fixed::SCALE as f64,
+                    m.gdp_last_year.raw() as f64 / Fixed::SCALE as f64
+                );
+            }
             continue;
         }
         let mut money = budget.mul_ratio(weights[c], total);

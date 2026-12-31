@@ -21,8 +21,8 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        nudge: ["0", "4", "-4"]
-        rules: ["B"]
+        nudge: ["0", "4"]
+        rules: ["B", "O budget_classes"]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
