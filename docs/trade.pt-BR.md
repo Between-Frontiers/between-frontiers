@@ -778,7 +778,20 @@ conta dos dois for positiva. A pior falta é atendida primeiro. O jogador recebe
 cartas por ano, as de maior ganho para ele, e só de contrato que valha 1 % do que ele vendeu, ou
 comprou, no ano anterior. Se é ele quem tem a falta, a carta vem do vendedor.
 
-**O que falta:** a tela da mesa.
+**Na mesa** (`screens::supply_terms`). O contrato é uma peça como as outras: entra pela bandeja e
+abre com um produto já escolhido, o que o vendedor mais tem de sobra e o comprador mais procura sem
+achar (`supply_offer::View::choices`), à quantidade que cobre os dois, firme, a preço mundial, por
+cinco anos. O jogador troca o produto numa lista que se pesquisa e se ordena, a quantidade, o preço e
+o modo. Embaixo ficam o valor por ano e no prazo, o acerto entre os Tesouros e, para os dois países,
+o preço e a parte da procura atendida antes → depois. Quantidade acima do que se pode prometer
+aparece com um botão que a baixa ao limite.
+
+**Pela lista de produtos.** A ficha de um produto mostra até três países para vender e três para
+comprar (`supply_offer::View::partners`): onde falta o que sobra em casa, e onde sobra o que falta.
+O botão abre a mesa com o contrato pronto para ajustar.
+
+**O que falta:** acompanhar um contrato em vigor (entregue de
+combinado, atraso, acerto do mês).
 
 **A mercadoria.**
 

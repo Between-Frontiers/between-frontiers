@@ -250,6 +250,7 @@ table-deadline = { ART($country, caps: 1) } { V($country, "tem", "têm") } { N($
 table-refusal-empty = Acrescente uma cláusula para propor.
 table-refusal-recognition = Tire as cláusulas marcadas: sem reconhecimento mútuo, só cabem reconhecimento e trocas de uma vez.
 table-refusal-limits = Ajuste os parâmetros marcados: estão fora dos limites do catálogo.
+table-refusal-good = Escolha o produto do contrato marcado, ou tire a cláusula.
 table-refusal-at-sight = Baixe o pagamento marcado ou passe o que falta para dívida.
 table-refusal-cannot = Tire ou troque a cláusula que não pode ser cumprida.
 table-refusal-cooldown = Mude a proposta: a igual está bloqueada.
@@ -437,6 +438,7 @@ sheet-capital_protection = { V($giver, "protege", "protegem") } o capital { DE($
 sheet-financial_control = { V($giver, "entrega", "entregam") } o controle da receita
 sheet-tribute = { V($giver, "paga", "pagam") } tributo de { $value } por ano
 sheet-supply = { V($giver, "fornece", "fornecem") } { $value } por ano
+sheet-supply-pick = { V($giver, "fornece", "fornecem") } um produto, a escolher
 sheet-foreign_policy = só { V($giver, "assina", "assinam") } tratado com o aval { DE($receiver) }
 sheet-intervention = { V($giver, "aceita", "aceitam") } leis impostas de fora
 sheet-minorities = { V($giver, "protege", "protegem") } a comunidade nomeada
@@ -583,3 +585,26 @@ out-remove-land = { $count ->
    *[other] Retirar a cessão dos { $n } estados
 }
 out-edit-land = Editar cessão
+
+## Contrato de fornecimento na mesa
+
+supply-pick-good = Escolher o produto
+supply-pick-good-tip = Os produtos que o vendedor pode prometer hoje: até metade do que produz em um ano e até o que o comprador procura.
+supply-good-line = até { $most } por ano · { $price } cada
+supply-sort-fits = Sobra e falta
+supply-sort-money = Maior valor
+supply-no-good = Hoje { ART($seller) } não { V($seller, "tem", "têm") } nada para prometer { A($buyer) }: falta produção em um ou procura no outro, ou os dois não comerciam.
+supply-good-missing = Escolha o produto do contrato.
+supply-price-world = Preço mundial
+supply-price-agreed = Preço combinado
+supply-firm = Firme
+supply-intention = Intenção
+supply-worth = Mercadoria: { $quantity } × { $price } = { $money } por ano.
+supply-worth-term = Mercadoria: { $quantity } × { $price } = { $money } por ano, { $whole } em { $term }.
+supply-over = Acima do que se pode prometer: até { $most } por ano.
+supply-lower = Baixar para { $most }
+supply-settled-none = As empresas pagam a mercadoria. Os Tesouros não acertam nada: o preço é o mundial.
+supply-settled = As empresas pagam a mercadoria. Pela diferença para o preço mundial, o Tesouro { DE($payer) } paga ao { DE($paid) } { $money } por ano.
+supply-intention-line = É uma meta: nada obriga a entrega nem há acerto. No comércio livre, { ART($buyer) } { V($buyer, "prefere", "preferem") } comprar { DE($seller) }.
+supply-between = { DE($seller, caps: 1) } para { ART($buyer) }: { $before } → { $after } por ano.
+supply-home = { $country }: preço { $price } → { $new }; acha { $met } → { $found } do que procura.

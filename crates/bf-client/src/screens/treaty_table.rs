@@ -13,6 +13,7 @@ use bf_i18n::{Arg, I18n};
 use bf_sim::borders::Why;
 use bf_sim::treaty::{
     Clause, ClauseCatalogue, ClauseKind, Currency, DebtTerms, LimitUnit, Proposal, Side,
+    SupplyMode, SupplyPrice,
 };
 use bf_sim::treaty_table::{Outcome, ProposalAnswer};
 use bf_ui_kit::theme::sans;
@@ -62,6 +63,7 @@ pub(super) const DRAFTABLE: &[&str] = &[
     "tariff_cap",
     "tariff_preference",
     "customs_union",
+    "supply",
     "currency_peg",
     "monetary_union",
     "capital_protection",
@@ -211,6 +213,35 @@ impl TableUi {
         }
     }
 
+    /// A new draft with a supply contract already in it, open to be set.
+    pub(super) fn supplying(me: &str, c: &super::goods_table::Contract) -> Self {
+        let mut st = Self::with(me, &c.other);
+        let (giver, receiver) = match c.sells {
+            true => (Side::Senior, Side::Junior),
+            false => (Side::Junior, Side::Senior),
+        };
+        if let Some((_, p)) = &mut st.draft {
+            p.term_years = Some(SUPPLY_YEARS);
+            p.clauses.push(Clause {
+                kind: ClauseKind::Supply {
+                    good: c.good.clone(),
+                    quantity: c.quantity,
+                    price: SupplyPrice::World {
+                        discount: Fixed::ZERO,
+                    },
+                    mode: SupplyMode::Firm,
+                },
+                giver,
+                receiver,
+                until: None,
+                note: None,
+            });
+        }
+        st.drawer = Drawer::Trade;
+        st.open = Some(0);
+        st
+    }
+
     /// A new draft of the peace with `enemy`, the leader of the other side. It opens ready to be
     /// sent, with the promise not to attack each other again: an empty table cannot be sent, and
     /// any agreement between the two leaders ends the war.
@@ -281,6 +312,9 @@ pub(super) fn years(i18n: &I18n, n: u16) -> String {
     i18n.tr_args("table-years", &[("n", Arg::Num(f64::from(n)))])
 }
 
+/// The term of a draft that opens with a supply contract, as the AI's (`supply_offer`).
+const SUPPLY_YEARS: u16 = 5;
+
 /// A clause of kind `key` as the editor first puts it on the table, its parameters ten steps
 /// above their minimum (a debt of twenty years); `giver_gdp` is the base of a share of GDP.
 pub fn default_kind(cat: &ClauseCatalogue, key: &str, giver_gdp: f64) -> Option<ClauseKind> {
@@ -329,6 +363,15 @@ pub fn default_kind(cat: &ClauseCatalogue, key: &str, giver_gdp: f64) -> Option<
         },
         "tariff_preference" => TariffPreference {
             margin: start("margin"),
+        },
+        // The good is the seller's best one once the account names them (`Edit::apply`).
+        "supply" => Supply {
+            good: String::new(),
+            quantity: Fixed::ZERO,
+            price: SupplyPrice::World {
+                discount: Fixed::ZERO,
+            },
+            mode: SupplyMode::Firm,
         },
         "cede_states" => CedeStates { states: Vec::new() },
         "demilitarized" => Demilitarized { states: Vec::new() },
@@ -579,11 +622,13 @@ pub fn show_table(
     let before = p.clauses.len();
     let (removed, split) = (edit.remove, edit.to_debt.is_some());
     let added = edit.add.is_some();
-    edit.apply(&mut p, cat, gdp(me), gdp(&other));
+    edit.apply(&mut p, cat, gdp(me), gdp(&other), last);
     if added && p.clauses.len() > before {
         st.flash = Some((before, ui.input(|i| i.time)));
-        // A clause comes in as one line; one of states asks which.
-        st.open = states_of(&p.clauses[before].kind).map(|_| before);
+        // A clause comes in as one line; one of states asks which, and a contract, of what.
+        let kind = &p.clauses[before].kind;
+        let asks = states_of(kind).is_some() || matches!(kind, ClauseKind::Supply { .. });
+        st.open = asks.then_some(before);
     } else if split {
         st.open = None;
     } else if let (Some(o), Some(r)) = (st.open, removed)
@@ -629,6 +674,8 @@ pub(super) struct Edit {
     /// The clause goes to the other side, which then gives it.
     pub(super) swap: Option<usize>,
     pub(super) param: Option<(usize, &'static str, Fixed)>,
+    /// The clause gives way to another of its kind: a supply contract with other terms.
+    pub(super) kind: Option<(usize, ClauseKind)>,
     pub(super) toggle_state: Option<(usize, String)>,
     pub(super) border: Option<(usize, bool)>,
     /// PG1: what the clause asks beyond what its giver can pay at sight goes to a debt.
@@ -749,10 +796,23 @@ impl Edit {
         cat: &ClauseCatalogue,
         my_gdp: f64,
         other_gdp: f64,
+        weighed: Option<&Weighed>,
     ) {
+        let best = |mine: bool| {
+            let goods = weighed.map(|w| &w.goods[usize::from(!mine)]);
+            goods
+                .and_then(|g| g.first())
+                .map(super::supply_terms::first)
+        };
         if let Some((mine, key)) = self.add {
             let gdp = if mine { my_gdp } else { other_gdp };
-            if let Some(kind) = default_kind(cat, &key, gdp) {
+            if let Some(mut kind) = default_kind(cat, &key, gdp) {
+                if matches!(kind, ClauseKind::Supply { .. }) {
+                    kind = best(mine).unwrap_or(kind);
+                    if p.clauses.is_empty() && p.term_years.is_none() {
+                        p.term_years = Some(SUPPLY_YEARS);
+                    }
+                }
                 let (giver, receiver) = if mine {
                     (Side::Senior, Side::Junior)
                 } else {
@@ -771,6 +831,12 @@ impl Edit {
             && let Some(c) = p.clauses.get_mut(ci)
         {
             set_param(&mut c.kind, name, v);
+        }
+        if let Some((ci, kind)) = self.kind
+            && let Some(c) = p.clauses.get_mut(ci)
+            && c.kind.key() == kind.key()
+        {
+            c.kind = kind;
         }
         if let Some((ci, key)) = self.toggle_state
             && let Some(states) = p.clauses.get_mut(ci).and_then(|c| states_mut(&mut c.kind))
@@ -798,7 +864,16 @@ impl Edit {
             pay_more(p, more);
         }
         if let Some(c) = self.swap.and_then(|ci| p.clauses.get_mut(ci)) {
+            let had = c.giver.clone();
             swap_side(c, cat, my_gdp, other_gdp);
+            // The good was the first seller's.
+            if c.giver != had
+                && matches!(c.kind, ClauseKind::Supply { .. })
+                && let Some(kind) =
+                    best(c.giver == Side::Senior).or_else(|| default_kind(cat, "supply", 0.0))
+            {
+                c.kind = kind;
+            }
         }
         if let Some(ci) = self.remove
             && ci < p.clauses.len()

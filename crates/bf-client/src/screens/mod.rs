@@ -83,6 +83,7 @@ pub mod shortcuts_chip;
 pub mod state_panel;
 pub mod states_table;
 pub mod status;
+mod supply_terms;
 pub mod tariff_goods;
 pub mod tariffs;
 pub mod tax_folder;

@@ -37,7 +37,7 @@ fn week_with(on: bool, weeks: i32, due: &[Lot]) -> Session {
     let rules = d.rules_with(switches);
     let mut s = Session::new(d.new_world(), 1925, Date::new(1925, 1, 1), 2, Some(rules));
     // `run_until` stops before the day it is given; the week closes on Mondays.
-    let monday = Date::new(1925, 1, 5).to_days() + 7 * (weeks - 1);
+    let monday = Date::new(1925, 1, 5).to_days() + 7 * i64::from(weeks - 1);
     s.sim.run_until(Date::from_days(monday));
     s.sim.world_mut().supply.due = due.to_vec();
     s.sim.run_until(Date::from_days(monday + 1));

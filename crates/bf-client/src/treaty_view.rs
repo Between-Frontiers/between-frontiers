@@ -3,13 +3,18 @@
 //! same reading the simulation's answer uses (`treaty_table::account` and `ai_answer`), the
 //! cooldown of a refused proposal (`blocked`), the clauses that sleep (`dormant`), the
 //! parameters outside the catalogue's limits (`treaty::limit_violations`) and the clauses that
-//! recognition forbids (`treaty::recognition_conflicts`). Read off the tick, in the simulation's
+//! recognition forbids (`treaty::recognition_conflicts`), and what a supply contract would change
+//! (`supply_offer::View`). Read off the tick, in the simulation's
 //! thread, when the table or the draft changes.
 
 use std::collections::BTreeMap;
 
 use bf_sim::game::GameWorld;
-use bf_sim::treaty::{ClauseCatalogue, ClauseKind, Front, Proposal, Side, Valuation, ValueTerm};
+use bf_sim::supply_deal;
+use bf_sim::supply_offer::{Preview, SupplyRules, View, draft_of};
+use bf_sim::treaty::{
+    ClauseCatalogue, ClauseKind, Front, Proposal, Side, SupplyMode, Valuation, ValueTerm,
+};
 use bf_sim::treaty_table::{self, Outcome, ProposalAnswer};
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
@@ -111,6 +116,28 @@ pub struct AtSightNote {
     pub over: Fixed,
 }
 
+/// A good one side could promise the other today.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GoodToSell {
+    pub key: String,
+    /// The most a year, and the quantity a new contract starts from.
+    pub most: Fixed,
+    pub start: Fixed,
+    /// The world price today.
+    pub price: Fixed,
+}
+
+/// What a supply contract on the table would change, signed alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SupplyNote {
+    /// The most the seller can promise a year besides the draft's other contracts.
+    pub most: Fixed,
+    /// The world price today.
+    pub price: Fixed,
+    /// `None` for a country without a market.
+    pub preview: Option<Preview>,
+}
+
 /// What the table says of one clause of a draft.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClauseNote {
@@ -127,6 +154,8 @@ pub struct ClauseNote {
     /// What of the payment would have to be a debt for every payer to be within its limit. The
     /// treaty splits both clauses equally among the payers, so the shortest one sets it.
     pub to_debt: Fixed,
+    /// For a supply contract whose good is chosen.
+    pub supply: Option<SupplyNote>,
 }
 
 /// A proposal weighed for the player: the draft on the table, or one the player received.
@@ -157,6 +186,9 @@ pub struct Weighed {
     /// (`screens::treaty_table::failed_why` says it on the screen).
     pub cannot: Option<bf_sim::borders::Why>,
     pub notes: Vec<ClauseNote>,
+    /// What the player's country could sell the other, and the other to it, the best first; empty
+    /// with `Switches::supply_contracts` off.
+    pub goods: [Vec<GoodToSell>; 2],
     /// FN9 (`Switches::coalition_peace`): the peace of two coalitions, member by member; empty
     /// for a proposal with one country a side or with the switch off.
     pub members: Vec<MemberPart>,
@@ -234,6 +266,8 @@ impl Weighed {
             Some("table-refusal-empty")
         } else if self.notes.iter().any(|n| n.unrecognised) {
             Some("table-refusal-recognition")
+        } else if self.notes.iter().any(|n| n.limits.contains(&"good")) {
+            Some("table-refusal-good")
         } else if self.notes.iter().any(|n| !n.limits.is_empty()) {
             Some("table-refusal-limits")
         } else if self.unpaid() {
@@ -289,6 +323,48 @@ fn index_of(world: &GameWorld, tag: &str) -> Option<u16> {
         .map(|i| i as u16)
 }
 
+/// The goods `seller` could promise `buyer`, by their keys.
+fn to_sell(view: &View<'_>, rules: &SupplyRules, seller: u16, buyer: u16) -> Vec<GoodToSell> {
+    (view.choices(seller, buyer).into_iter())
+        .map(|c| GoodToSell {
+            key: rules.goods.goods[usize::from(c.good)].key.clone(),
+            most: c.most,
+            start: c.start,
+            price: c.price,
+        })
+        .collect()
+}
+
+/// What each supply contract of `p` would change, by clause.
+fn supply_notes(
+    world: &GameWorld,
+    view: &View<'_>,
+    rules: &SupplyRules,
+    p: &Proposal,
+) -> Vec<Option<SupplyNote>> {
+    let drafts: Vec<_> = (p.clauses.iter())
+        .map(|c| draft_of(world, rules, p, c))
+        .collect();
+    (drafts.iter().enumerate())
+        .map(|(ci, d)| {
+            let d = d.as_ref()?;
+            let others: Fixed = (drafts.iter().enumerate())
+                .filter(|(k, _)| *k != ci)
+                .filter_map(|(_, o)| o.as_ref())
+                .filter(|o| o.mode == SupplyMode::Firm && o.good == d.good)
+                .filter(|o| o.seller == d.seller || o.buyer == d.buyer)
+                .map(|o| o.quantity)
+                .sum();
+            let most = supply_deal::most(world, &rules.goods, d.seller, d.buyer, d.good);
+            Some(SupplyNote {
+                most: (most - others).max(Fixed::ZERO),
+                price: supply_deal::price_of(world, &rules.goods, d.good),
+                preview: view.preview(d),
+            })
+        })
+        .collect()
+}
+
 /// Weighs `proposal` between the player `me` and `other`. `sending`: a draft the player would
 /// send (side A is the player), with the other side's likely answer and the cooldown.
 pub fn weigh(
@@ -314,6 +390,24 @@ pub fn weigh(
     for (ci, param) in bf_sim::treaty::limit_violations(cat, proposal, &gdp) {
         if let Some(note) = notes.get_mut(ci) {
             note.limits.push(param);
+        }
+    }
+    for (ci, param) in supply_deal::violations(world, cat, proposal) {
+        if let Some(note) = notes.get_mut(ci) {
+            note.limits.push(param);
+        }
+    }
+    let mut goods = [Vec::new(), Vec::new()];
+    if let Some(rules) = cat.supply.as_deref() {
+        let view = View::new(world, rules);
+        for (note, supply) in notes
+            .iter_mut()
+            .zip(supply_notes(world, &view, rules, proposal))
+        {
+            note.supply = supply;
+        }
+        if let (true, Some(a), Some(b)) = (sending, index_of(world, me), index_of(world, other)) {
+            goods = [to_sell(&view, rules, a, b), to_sell(&view, rules, b, a)];
         }
     }
     for (ci, _, _) in
@@ -444,6 +538,7 @@ pub fn weigh(
         blocked: (peace.today.filter(|_| sending))
             .and_then(|today| treaty_table::blocked(world, me, other, proposal, today)),
         notes,
+        goods,
         members: Vec::new(),
         war: war_between(world, me, other),
         standing: None,

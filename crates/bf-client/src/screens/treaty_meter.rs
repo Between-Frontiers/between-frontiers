@@ -328,6 +328,7 @@ mod tests {
             cannot: None,
             blocked: None,
             notes: Vec::new(),
+            goods: Default::default(),
             members: Vec::new(),
             war: None,
             standing: None,

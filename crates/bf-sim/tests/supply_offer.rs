@@ -183,6 +183,49 @@ fn a_price_over_the_worlds_passes_from_the_buyers_worth_to_the_sellers() {
     assert!(near(view.yearly(&goal).1 * 10, plain.1));
 }
 
+/// What the table offers may always be signed, and begins by what one has over and the other lacks.
+#[test]
+fn what_the_seller_can_promise_may_be_signed_as_it_comes() {
+    let (w, rules) = (world(), rules());
+    let coal = coal(w);
+    let all = View::new(w, &rules).choices(coal.seller, coal.buyer);
+    assert!(
+        all.iter().any(|c| c.good == coal.good),
+        "no coal in {all:?}"
+    );
+    for c in &all {
+        let limit = most(w, &data().catalogue, coal.seller, coal.buyer, c.good);
+        assert!(c.most <= limit && c.most.raw() % Fixed::ONE.raw() == 0);
+        assert!(c.start >= Fixed::ONE && c.start <= c.most, "{c:?}");
+        let mut p = paper(w, &coal);
+        p.clauses[0].kind = ClauseKind::Supply {
+            good: data().catalogue.goods[usize::from(c.good)].key.clone(),
+            quantity: c.start,
+            price: WORLD_PRICE,
+            mode: SupplyMode::Firm,
+        };
+        let broken = violations(w, &clauses(), &p);
+        assert!(broken.is_empty(), "{c:?}: {broken:?}");
+    }
+    let view = View::new(w, &rules);
+    assert!(view.choices(coal.seller, u16::MAX).is_empty());
+    // The partners of a good are those of whom the good is among the choices, the largest first.
+    let mut seen = 0;
+    for (who, sells) in [(coal.seller, true), (coal.buyer, false)] {
+        for good in 0..data().catalogue.goods.len() as u16 {
+            let found = view.partners(who, good, sells, 3);
+            assert!(found.len() <= 3 && found.is_sorted_by(|a, b| a.1.start >= b.1.start));
+            for (other, c) in &found {
+                assert_ne!(*other, who);
+                let (seller, buyer) = if sells { (who, *other) } else { (*other, who) };
+                assert!(view.choices(seller, buyer).contains(c));
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 0, "nobody has over what another lacks");
+}
+
 #[test]
 fn a_seller_that_broke_its_word_is_worth_less_to_the_buyer() {
     let mut w = world().clone();

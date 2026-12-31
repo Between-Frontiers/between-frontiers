@@ -3771,7 +3771,7 @@ impl<C: Fn(usize, usize) -> bool> GoodClearing<'_, C> {
             }
             for l in leans.iter().filter(|l| usize::from(l.buyer) == bm) {
                 if let Ok(s) = buf.sellers.binary_search(&usize::from(l.seller)) {
-                    row[s] = row[s] * super::supply::lean_weight();
+                    row[s] *= super::supply::lean_weight();
                 }
             }
             // Scaled so that the favourite seller has 1: nothing to do when it already

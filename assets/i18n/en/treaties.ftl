@@ -250,6 +250,7 @@ table-deadline = { ART($country, caps: 1) } has { N($weeks, "week", "weeks") } t
 table-refusal-empty = Add a clause to propose.
 table-refusal-recognition = Remove the marked clauses: without mutual recognition, only recognition and one-off exchanges may be signed.
 table-refusal-limits = Adjust the marked parameters: they are outside the catalogue's limits.
+table-refusal-good = Pick the good of the marked contract, or remove the clause.
 table-refusal-at-sight = Lower the marked payment or move the rest to a debt.
 table-refusal-cannot = Remove or change the clause that cannot be carried out.
 table-refusal-cooldown = Change the proposal: the identical one is blocked.
@@ -437,6 +438,7 @@ sheet-capital_protection = { V($giver, "protects", "protect") } the capital of {
 sheet-financial_control = { V($giver, "hands", "hand") } over control of its revenue
 sheet-tribute = { V($giver, "pays", "pay") } tribute of { $value } a year
 sheet-supply = { V($giver, "supplies", "supply") } { $value } a year
+sheet-supply-pick = { V($giver, "supplies", "supply") } a good, still to pick
 sheet-foreign_policy = { V($giver, "signs", "sign") } treaties only with the consent of { ART($receiver) }
 sheet-intervention = { V($giver, "accepts", "accept") } laws imposed from outside
 sheet-minorities = { V($giver, "protects", "protect") } the community named
@@ -583,3 +585,26 @@ out-remove-land = { $count ->
    *[other] Take back the cession of { $n } states
 }
 out-edit-land = Edit cession
+
+## Supply contract on the table
+
+supply-pick-good = Pick the good
+supply-pick-good-tip = The goods the seller can promise today: up to half of what it makes in a year, and up to what the buyer asks for.
+supply-good-line = up to { $most } a year · { $price } each
+supply-sort-fits = Surplus and shortage
+supply-sort-money = Highest value
+supply-no-good = Today { ART($seller) } { V($seller, "has", "have") } nothing to promise { ART($buyer) }: one makes too little, the other asks for none, or the two do not trade.
+supply-good-missing = Pick the good of the contract.
+supply-price-world = World price
+supply-price-agreed = Agreed price
+supply-firm = Firm
+supply-intention = Intention
+supply-worth = Goods: { $quantity } × { $price } = { $money } a year.
+supply-worth-term = Goods: { $quantity } × { $price } = { $money } a year, { $whole } in { $term }.
+supply-over = More than can be promised: up to { $most } a year.
+supply-lower = Lower to { $most }
+supply-settled-none = Companies pay for the goods. The treasuries settle nothing: the price is the world's.
+supply-settled = Companies pay for the goods. For the difference from the world price, the treasury of { ART($payer) } pays that of { ART($paid) } { $money } a year.
+supply-intention-line = It is a goal: nothing has to be delivered and nothing is settled. In free trade, { ART($buyer) } { V($buyer, "prefers", "prefer") } to buy from { ART($seller) }.
+supply-between = From { ART($seller) } to { ART($buyer) }: { $before } → { $after } a year.
+supply-home = { $country }: price { $price } → { $new }; finds { $met } → { $found } of what it asks for.

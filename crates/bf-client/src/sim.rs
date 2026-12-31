@@ -1035,7 +1035,9 @@ fn goods_of(
         _ => {
             let r = rules.as_ref()?;
             let tag = session.player()?;
-            crate::goods_view::read(session.world(), tag, &r.catalogue, r.tree.as_deref(), date)
+            let tree = r.tree.as_deref();
+            let contracts = (r.supply_offers.as_ref()).and_then(|c| c.supply.as_deref());
+            crate::goods_view::read(session.world(), tag, &r.catalogue, tree, date, contracts)
                 .map(Arc::new)
         }
     }

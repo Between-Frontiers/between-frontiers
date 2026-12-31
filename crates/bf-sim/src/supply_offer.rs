@@ -111,6 +111,18 @@ pub struct Preview {
     pub settled: Fixed,
 }
 
+/// A good one country could promise the other today.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub good: GoodIx,
+    /// The most it can promise a year (`supply_deal::most`), in whole units.
+    pub most: Fixed,
+    /// A first quantity: what the seller has left over and the buyer lacks, inside `most`.
+    pub start: Fixed,
+    /// The world price today.
+    pub price: Fixed,
+}
+
 /// One clearing of a good.
 struct Run {
     homes: (Home, Home),
@@ -286,6 +298,62 @@ impl<'w> View<'w> {
         })
     }
 
+    /// What `seller` can promise `buyer`: first the goods left over in one and lacking in the other,
+    /// then by the money of the first quantity.
+    pub fn choices(&self, seller: u16, buyer: u16) -> Vec<Choice> {
+        let mut all: Vec<(bool, Fixed, Choice)> = (0..self.rules.goods.goods.len() as GoodIx)
+            .filter_map(|good| {
+                let (fits, c) = self.choice(seller, buyer, good)?;
+                Some((fits, c.start * c.price, c))
+            })
+            .collect();
+        all.sort_by_key(|(fits, money, c)| (!*fits, std::cmp::Reverse(*money), c.good));
+        all.into_iter().map(|x| x.2).collect()
+    }
+
+    /// What `seller` can promise `buyer` of `good`, and whether one has it over and the other lacks
+    /// it. `None` when nothing may be signed.
+    fn choice(&self, seller: u16, buyer: u16, good: GoodIx) -> Option<(bool, Choice)> {
+        let goods = &*self.rules.goods;
+        let most = whole(most(self.world, goods, seller, buyer, good));
+        if most < Fixed::ONE {
+            return None;
+        }
+        let (made, asked) = self.own(usize::from(seller), good);
+        let left = (made - asked).max(Fixed::ZERO) * 52;
+        let (_, wanted) = self.own(usize::from(buyer), good);
+        let met = self.world.econ.markets[usize::from(buyer)].buy_ratio[usize::from(good)];
+        let lacks = wanted * (Fixed::ONE - met).max(Fixed::ZERO) * 52;
+        let fits = whole(left.min(lacks).min(most));
+        let start = match fits >= Fixed::ONE {
+            true => fits,
+            false => whole(most.mul_ratio(1, 10)).max(Fixed::ONE),
+        };
+        let price = price_of(self.world, goods, good);
+        let choice = Choice {
+            good,
+            most,
+            start,
+            price,
+        };
+        Some((fits >= Fixed::ONE, choice))
+    }
+
+    /// The `n` countries that lack the most of what `who` has over of `good`, or, when it buys, that
+    /// have over the most of what it lacks: the first quantity decides.
+    pub fn partners(&self, who: u16, good: GoodIx, sells: bool, n: usize) -> Vec<(u16, Choice)> {
+        let mut all: Vec<(u16, Choice)> = (0..self.world.econ.markets.len() as u16)
+            .filter_map(|other| {
+                let (seller, buyer) = if sells { (who, other) } else { (other, who) };
+                let (fits, c) = self.choice(seller, buyer, good)?;
+                fits.then_some((other, c))
+            })
+            .collect();
+        all.sort_by_key(|(other, c)| (std::cmp::Reverse(c.start), *other));
+        all.truncate(n);
+        all
+    }
+
     /// What `d` is worth a year to the seller and to the buyer, at base prices.
     pub fn yearly(&self, d: &Draft) -> (Fixed, Fixed) {
         let firm = Draft {
@@ -306,6 +374,11 @@ impl<'w> View<'w> {
             SupplyMode::Intention => (seller * intention_worth(), buyer * intention_worth()),
         }
     }
+}
+
+/// `x` without its decimals.
+fn whole(x: Fixed) -> Fixed {
+    Fixed::from_int(x.raw() / Fixed::ONE.raw())
 }
 
 fn index_of(world: &GameWorld, tag: &str) -> Option<u16> {
