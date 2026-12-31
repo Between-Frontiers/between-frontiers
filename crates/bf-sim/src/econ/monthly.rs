@@ -781,8 +781,9 @@ pub struct Investment {
     /// The peace dividend (`Switches::peace_dividend`, DP1): its works' part joins the public
     /// works' budget.
     pub dividend: Option<Arc<super::public::DividendRule>>,
-    /// `Switches::schools_on_account`: a school starts on the next months' education shares.
-    pub schools_on_account: bool,
+    /// `Switches::schools_on_account` and `Switches::school_fits_flow`: when a school the month
+    /// cannot pay whole starts.
+    pub school_start: super::public::SchoolStart,
     /// `Switches::crisis_works`: the works the player ordered against a crisis.
     pub crisis_works: bool,
     /// `Switches::own_input_fix`: a plant short of its own output as input can still be built.
@@ -2062,7 +2063,7 @@ impl System<GameWorld> for Investment {
             self.dividend
                 .as_deref()
                 .map(|rule| (rule, world.dividend.as_slice())),
-            self.schools_on_account,
+            self.school_start,
             (self.crisis_works && !world.crisis_orders.is_empty())
                 .then_some((&world.crisis_orders, &world.gold)),
         );

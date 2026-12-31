@@ -976,6 +976,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "A escola por turma e por nível, e a campanha de alfabetização de adultos.",
     ),
     (
+        "school_fits_flow",
+        "Só vale com `schools_on_account`: a escola que a verba do mês não paga inteira começa se couber na parte do ensino do dinheiro em caixa mais 24 meses do que sobra da receita para obras; desligada, os 24 meses são contados sobre o caixa acumulado, e um país pequeno começa escola que leva anos para pagar.",
+    ),
+    (
         "schools_on_account",
         "O país pobre começa uma escola que a verba de ensino do mês não paga inteira, se ela custar até 24 meses dessa verba, uma de cada vez, e paga conforme a obra anda; desligada, a escola só começa quando a verba de um único mês paga a obra toda, e muitos países nunca abrem nenhuma.",
     ),

@@ -512,13 +512,35 @@ pub const MAX_PUBLIC_BUILDS: usize = 200;
 /// start (design value). The state pays the works as they advance, and what is left to pay holds
 /// back the education share of the next months, not the other categories'.
 pub const SCHOOL_MONTHS: i64 = 24;
+
+/// When a school dearer than the month's education share may start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SchoolStart {
+    /// Never: one month's share pays all of it.
+    #[default]
+    Whole,
+    /// `game::Switches::schools_on_account`: up to [`SCHOOL_MONTHS`] of the month's share, which is
+    /// a share of the cash put by, as if the treasury had as much again every month.
+    Cash,
+    /// `game::Switches::school_fits_flow`: up to the share of the cash plus [`SCHOOL_MONTHS`] of
+    /// the share of what comes in ([`works_flow`]).
+    Flow,
+}
+
+/// What a month leaves for public works: the revenue less the payroll, the goods, the services and
+/// the interest, plus what the state may borrow for them; never below zero.
+pub fn works_flow(m: &Market) -> Fixed {
+    let b = &m.budget;
+    let left = b.revenue_avg - b.payroll - b.goods - b.services - b.interest;
+    (left.mul_ratio(52, 12) + super::money::borrowing_room(m)).max(Fixed::ZERO)
+}
 /// Infrastructure is built when its output trades this far above its base price.
 pub const SCARCE_PRICE: Fixed = milli(1100);
 
 /// Public works each country starts this month, from the treasury above its reserve.
 /// `wage_floor`: the floor of a small market's wage (`game::Switches::small_market_wage_floor`).
 /// `on_account`: a school the month's share cannot pay whole starts on the next months' shares
-/// (`game::Switches::schools_on_account`).
+/// ([`SchoolStart`]).
 #[allow(clippy::too_many_arguments)]
 pub fn public_works(
     cat: &Catalogue,
@@ -529,7 +551,7 @@ pub fn public_works(
     stopped: Option<&[bool]>,
     loop_fix: bool,
     dividend: Option<(&DividendRule, &[Fixed])>,
-    on_account: bool,
+    on_account: SchoolStart,
     orders: Option<(&crate::slump::OrdersState, &super::gold::GoldState)>,
 ) -> (Vec<Project>, Vec<AccountStep>) {
     let kinds = PublicKinds::new(cat);
@@ -647,7 +669,7 @@ fn market_works(
     wage: Fixed,
     loop_fix: bool,
     dividend: Option<(&DividendRule, Fixed)>,
-    on_account: bool,
+    on_account: SchoolStart,
     order: Option<(&crate::slump::Response, bool)>,
 ) -> (Vec<Project>, Option<AccountStep>) {
     let price = m.price[cg as usize];
@@ -676,7 +698,7 @@ fn market_works(
     // school goes up alone; where several do, each was paid whole by its month's share, and they
     // are promised like any other work.
     let mut held = [Fixed::ZERO; 2];
-    if on_account {
+    if on_account != SchoolStart::Whole {
         let mut schools = (m.queue.iter().enumerate())
             .filter(|(i, p)| {
                 p.public && usual(*i) && kinds.category_of(p.kind as usize) == Some(EDUCATION)
@@ -847,6 +869,16 @@ fn market_works(
         } else {
             Fixed::ZERO
         };
+        // The same shares of what comes in: what the next months bring to each purse.
+        let (mut coming, mut colony_coming) = (Fixed::ZERO, Fixed::ZERO);
+        if c == EDUCATION && on_account == SchoolStart::Flow {
+            coming = works_flow(m).mul_ratio(weights[c], total);
+            if services {
+                let of_colonies = coming * colonial.share;
+                coming -= of_colonies;
+                colony_coming = of_colonies * colonial.natives;
+            }
+        }
         if c == EDUCATION {
             // A colony's school is held from the metropole's money only without a colonial purse.
             if services {
@@ -871,24 +903,28 @@ fn market_works(
             let tfp = super::plant_tfp(r, &econ.markets[r.market as usize], &cat.buildings[kind]);
             let points = level_points(cat, kind, cg, tfp);
             let cost = points * price;
-            let purse = if services && r.colony {
-                &mut colony_money
+            let (purse, coming) = if services && r.colony {
+                (&mut colony_money, colony_coming)
             } else {
-                &mut money
+                (&mut money, coming)
+            };
+            let affordable = match on_account {
+                SchoolStart::Whole => Fixed::ZERO,
+                SchoolStart::Cash => *purse * SCHOOL_MONTHS,
+                SchoolStart::Flow => *purse + coming * SCHOOL_MONTHS,
             };
             if points <= Fixed::ZERO {
                 break;
             }
             // One school at a time: the next waits until this one is up.
             let school = |k: usize| kinds.category_of(k) == Some(EDUCATION);
-            let on_account = on_account
-                && c == EDUCATION
+            let starts = c == EDUCATION
                 && *purse > Fixed::ZERO
-                && cost <= *purse * SCHOOL_MONTHS
+                && cost <= affordable
                 && !out.iter().any(|p: &Project| school(p.kind as usize))
                 && !(m.queue.iter().enumerate())
                     .any(|(i, p)| p.public && usual(i) && school(p.kind as usize));
-            if cost > *purse && !on_account {
+            if cost > *purse && !starts {
                 if !services {
                     break;
                 }

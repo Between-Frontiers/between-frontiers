@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::econ::public::{
-    EDUCATION, HOUSING, PublicKinds, SCHOOL_MONTHS, level_points, public_works,
+    EDUCATION, HOUSING, PublicKinds, SCHOOL_MONTHS, SchoolStart, level_points, public_works,
+    works_flow,
 };
 use bf_sim::econ::state::Project;
 use bf_sim::econ::{Unlocks, plant_tfp};
@@ -19,7 +20,7 @@ fn root() -> PathBuf {
 
 /// Schools Portugal starts with a budget all for education that pays `1 / months` of a school,
 /// and the world after they join its queue.
-fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: bool) -> usize {
+fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: SchoolStart) -> usize {
     let rules = data.rules();
     let cat = &rules.catalogue;
     let kinds = PublicKinds::new(cat);
@@ -76,9 +77,9 @@ fn a_school_dearer_than_the_month_starts_on_account_and_one_at_a_time() {
     }
     // Eight months of the share: never without the switch, one with it, and no second one while
     // the first goes up.
-    assert_eq!(schools(&data, &mut w, 8, false), 0);
-    assert_eq!(schools(&data, &mut w, 8, true), 1);
-    assert_eq!(schools(&data, &mut w, 8, true), 0);
+    assert_eq!(schools(&data, &mut w, 8, SchoolStart::Whole), 0);
+    assert_eq!(schools(&data, &mut w, 8, SchoolStart::Cash), 1);
+    assert_eq!(schools(&data, &mut w, 8, SchoolStart::Cash), 0);
 }
 
 #[test]
@@ -88,12 +89,52 @@ fn a_school_too_dear_for_the_country_waits() {
     for m in &mut w.econ.markets {
         m.queue.clear();
     }
-    assert_eq!(schools(&data, &mut w, SCHOOL_MONTHS * 4, true), 0);
+    assert_eq!(
+        schools(&data, &mut w, SCHOOL_MONTHS * 4, SchoolStart::Cash),
+        0
+    );
+}
+
+/// Eight months of the cash put by, and nothing coming in: the school waits by the flow, and starts
+/// when the cash pays it.
+#[test]
+fn by_the_flow_a_school_waits_for_the_revenue_to_pay_it() {
+    let data = GameData::load(&root()).unwrap();
+    let mut w = data.new_world();
+    for m in &mut w.econ.markets {
+        m.queue.clear();
+        m.budget.payroll = Fixed::ZERO;
+        m.budget.goods = Fixed::ZERO;
+        m.budget.services = Fixed::ZERO;
+        m.budget.interest = Fixed::ZERO;
+    }
+    let mut spent = w.clone();
+    assert_eq!(schools(&data, &mut spent, 8, SchoolStart::Cash), 1);
+    let mut spent = w.clone();
+    assert_eq!(schools(&data, &mut spent, 8, SchoolStart::Flow), 0);
+    // The month's share alone still pays a school whole.
+    assert!(schools(&data, &mut w, 1, SchoolStart::Flow) >= 1);
+}
+
+/// What is left for works in a month: the revenue less what the state already spends.
+#[test]
+fn the_flow_is_what_the_revenue_leaves() {
+    let data = GameData::load(&root()).unwrap();
+    let mut m = data.new_world().econ.markets.swap_remove(0);
+    m.gdp_last_year = Fixed::ZERO;
+    m.budget.revenue_avg = Fixed::from_int(120);
+    m.budget.payroll = Fixed::from_int(30);
+    m.budget.goods = Fixed::from_int(40);
+    m.budget.services = Fixed::from_int(20);
+    m.budget.interest = Fixed::from_int(18);
+    assert_eq!(works_flow(&m), Fixed::from_int(52));
+    m.budget.goods = Fixed::from_int(400);
+    assert_eq!(works_flow(&m), Fixed::ZERO);
 }
 
 /// Houses Portugal starts in a month with a school's price in the treasury, split evenly between
 /// education and housing, with `going_up` whole schools still to be paid.
-fn houses(data: &GameData, going_up: usize, on_account: bool) -> usize {
+fn houses(data: &GameData, going_up: usize, on_account: SchoolStart) -> usize {
     let mut w = data.new_world();
     let rules = data.rules();
     let cat = &rules.catalogue;
@@ -152,13 +193,13 @@ fn houses(data: &GameData, going_up: usize, on_account: bool) -> usize {
 #[test]
 fn the_school_does_not_hold_back_the_houses() {
     let data = GameData::load(&root()).unwrap();
-    let free = houses(&data, 0, true);
+    let free = houses(&data, 0, SchoolStart::Cash);
     assert!(free > 0);
-    assert_eq!(houses(&data, 1, true), free);
+    assert_eq!(houses(&data, 1, SchoolStart::Cash), free);
     // Off, any promised work holds back every category.
-    assert_eq!(houses(&data, 1, false), 0);
+    assert_eq!(houses(&data, 1, SchoolStart::Whole), 0);
     // Several going up were each paid whole by a month's share: promised like any other work.
-    assert_eq!(houses(&data, 2, true), 0);
+    assert_eq!(houses(&data, 2, SchoolStart::Cash), 0);
 }
 
 /// Orders a factory of the state in a poor country and returns the month of the order and the

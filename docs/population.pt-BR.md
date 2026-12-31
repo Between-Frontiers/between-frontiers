@@ -511,6 +511,14 @@ desligada); com ela ligada, médio e superior disputam a mesma verba, e a medida
 da verba do ensino (`level_points` e a prioridade do orçamento) e, com a chave ligada, a obra na
 fila com o que falta pagar.
 
+**A escola que o país não paga** (`school_fits_flow`, desligada). Os 24 meses de `schools_on_account` contam
+a parte do ensino do dinheiro **em caixa**, como se ele entrasse de novo todo mês. Um país pequeno com caixa
+junto e receita baixa começa uma escola que leva anos para pagar: a Islândia abre uma que custa 66 meses de toda
+a sua receita, o tesouro fica negativo e as compras do Estado param por três anos; Mongólia e Transjordânia, o
+mesmo com menos força. Com a chave, a escola começa quando custa até a parte do ensino do caixa mais 24 meses da
+parte do ensino do que sobra por mês: receita menos folha, bens, serviços e juros, mais o que o Estado pode tomar
+emprestado para obras. A obra que o jogador pede à mão não passa por esta conta.
+
 ## Demografia
 
 Código: `crates/bf-sim/src/demography.rs` (sistema `demography`, todo dia 15). Estado salvo em

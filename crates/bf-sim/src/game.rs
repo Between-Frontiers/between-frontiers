@@ -3574,6 +3574,10 @@ pub struct Switches {
     /// pays it as it goes up, out of the education share alone. Off: a level starts only when one
     /// month's share pays all of it.
     pub schools_on_account: bool,
+    /// With `schools_on_account`, the months a school may cost are of what comes in
+    /// (`econ::public::works_flow`), not of the cash put by: Iceland began a school worth 66 months
+    /// of its whole revenue and stopped buying for three years. Off: as before.
+    pub school_fits_flow: bool,
     /// The method switches spread over the year (`docs/confidence.pt-BR.md`, "O gargalo de
     /// ferramentas"): each month a twelfth of the regions looks at its methods and pays the
     /// switches from what the fund has free that month, instead of every plant on 1 January
@@ -4577,6 +4581,7 @@ impl Switches {
         "savings_follow_people",
         "schooling",
         "schools_on_account",
+        "school_fits_flow",
         "share_market",
         "scorched_earth",
         "born_volunteers",
@@ -4817,6 +4822,7 @@ impl Switches {
             "market_orders_trade" => self.market_orders_trade = true,
             "method_by_input_loss" => self.method_by_input_loss = true,
             "schools_on_account" => self.schools_on_account = true,
+            "school_fits_flow" => self.school_fits_flow = true,
             "savings_follow_people" => self.savings_follow_people = true,
             "last_plant_upkeep" => self.last_plant_upkeep = true,
             "builder_from_goods" => self.builder_from_goods = true,
@@ -5364,7 +5370,11 @@ pub fn schedule_with_diag(
             fixed_methods: switches.fixed_methods,
             state_industry: switches.state_industry,
             loop_fix: switches.construction_loop_fix,
-            schools_on_account: switches.schools_on_account,
+            school_start: match (switches.schools_on_account, switches.school_fits_flow) {
+                (false, _) => crate::econ::public::SchoolStart::Whole,
+                (true, false) => crate::econ::public::SchoolStart::Cash,
+                (true, true) => crate::econ::public::SchoolStart::Flow,
+            },
             crisis_works: switches.crisis_works,
             fear_keeps: switches.fear_keeps_money,
             dividend: dividend.clone(),

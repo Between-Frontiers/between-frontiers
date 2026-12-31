@@ -1103,6 +1103,10 @@
     // at a time (`econ::public::SCHOOL_MONTHS`, docs/population.pt-BR.md, "A escola que nunca
     // começa"). Off: a level starts only when one month's share pays all of it.
     schools_on_account: false,
+    // With `schools_on_account`: the 24 months are of what comes in (revenue less what the state
+    // already spends, plus what it may borrow for works), on top of the education share of the
+    // cash. Off: 24 times the share of the cash put by, which a small state may take years to earn.
+    school_fits_flow: false,
     // EF1 (`econ::last_plant`, docs/economy.pt-BR.md): each January the fund pays for the year's
     // wear of the country's last level of a kind while it earns. Off: a single level is gone 67
     // Januaries after it was built.

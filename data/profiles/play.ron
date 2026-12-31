@@ -83,6 +83,8 @@
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "civil_war_any":
             "on once the 101-year runs pass (docs/war.pt-BR.md, \"Guerra civil em qualquer país\")",
+        "school_fits_flow":
+            "off until measured in Iceland, Mongolia and Transjordan (docs/population.pt-BR.md, \"A escola que nunca começa\")",
         "state_tension":
             "on with the map lens that shows it (docs/politics.pt-BR.md, \"Tensão por estado\")",
         "laws_take_hold":
