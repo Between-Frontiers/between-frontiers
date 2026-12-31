@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bf_sim::game::GameWorld;
-use bf_sim::war::contingents::{CountryContingents, Stand};
+use bf_sim::war::contingents::{Contingent, CountryContingents, Stand};
 use bf_sim::war::fight::FightSetup;
 use bf_sim::war::fronts::Place;
 use bf_sim::war::moves::{Bottleneck, Destination, Net};
@@ -196,8 +196,14 @@ pub fn read(
         }
         let mut sent = cc.clone();
         sent.order(&ids, place, &[]);
+        // Their order taken back: they never left.
+        let stay = |c: &&Contingent| c.stand == stand && c.transit == 0;
+        let stay: BTreeSet<u32> = sent.list.iter().filter(stay).map(|c| c.id).collect();
         let held = after(&mut sent);
         let one = |id: &u32| {
+            if stay.contains(id) {
+                return (Arrival::There, None);
+            }
             let why = held.get(id).copied().map(&holds);
             (after_a_week(&sent, *id, stand), why)
         };

@@ -385,7 +385,15 @@ pub fn ordered(world: &mut GameWorld, command: &GameCommand, date: Date) {
             (tag, one(ix(world, partner).map(Ordered::Partner)))
         }
         G::Embargo { tag, target, .. } => (tag, one(ix(world, target).map(Ordered::Embargo))),
-        G::SetMethod { tag, kind, .. } => (tag, vec![Ordered::Method(*kind)]),
+        // The session turns the order for a public building, and with `state_levels_obey` for every
+        // kind, into a `FixMethod` of the whole country (`Session::method_order`).
+        G::SetMethod { tag, kind, .. }
+        | G::FixMethod {
+            tag,
+            region: None,
+            kind,
+            ..
+        } => (tag, vec![Ordered::Method(*kind)]),
         G::QueueWork { tag, work } | G::QueueStateWork { tag, work } => {
             (tag, vec![Ordered::Work(work.region, work.kind)])
         }

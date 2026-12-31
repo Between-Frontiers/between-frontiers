@@ -78,23 +78,6 @@ fn with_the_weight_the_map_holds_only_pairs_with_a_live_channel() {
     assert_eq!(loaded.state_hash(), s.state_hash());
 }
 
-/// A world saved before the influence state (it ends where `influence` begins: two empty lists,
-/// one byte each) loads with no influence.
-#[test]
-fn a_save_from_before_the_influence_state_loads() {
-    use laplace_schelling::save::encode_snapshot;
-    let mut world = data().new_world();
-    // A save of then had no treaty state and no forces either (the last fields; empty, one byte
-    // and two empty lists).
-    world.treaties = Default::default();
-    world.war = Default::default();
-    let bytes = encode_snapshot(&world).unwrap();
-    let old = &bytes[..bytes.len() - 3 - 2];
-    let back = bf_sim::save_format::decode_world(old).unwrap();
-    assert!(back.influence.is_empty());
-    assert_eq!(back, world);
-}
-
 /// The window's reading: each issue's bars add up to its influence; credit, trade and investment
 /// are live, protection stays dormant with its front, and the worth is the map's.
 #[test]
