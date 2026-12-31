@@ -544,12 +544,12 @@ pub struct TechOrders {
     /// By market, the week the reading is taken from: all of one settlement, so that a nuclear
     /// programme that grows or ends the Monday after does not enter it. As long as `line_share`.
     #[serde(default)]
-    pub settled: Vec<Settled>,
+    pub settled: Vec<PurchaseWeek>,
 }
 
 /// What a week's settlement says of the purchases of a state with an order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Settled {
+pub struct PurchaseWeek {
     /// The state's room for purchases by the budget's rule, and what its order and its programme
     /// asked for beside it, as the week began.
     pub room: Fixed,
@@ -692,7 +692,7 @@ impl TechOrders {
             *s = Fixed::ZERO;
         }
         for (s, _) in (self.settled.iter_mut().zip(&has)).filter(|(_, has)| !**has) {
-            *s = Settled::default();
+            *s = PurchaseWeek::default();
         }
     }
 
@@ -791,7 +791,7 @@ impl System<GameWorld> for OrdersWeek {
         });
         // The reading of who has an order, from its first week; nobody else keeps one.
         out.line_share.resize(world.econ.markets.len(), Fixed::ZERO);
-        (out.settled).resize(world.econ.markets.len(), Settled::default());
+        (out.settled).resize(world.econ.markets.len(), PurchaseWeek::default());
         out.tidy();
         for row in out.rows.chunk_by(|a, b| a.country == b.country) {
             let c = usize::from(row[0].country);
@@ -805,7 +805,7 @@ impl System<GameWorld> for OrdersWeek {
                 // Before its first settlement, the accounts of a week without it.
                 let bomb = (world.war.nuclear.of(c as u16))
                     .map_or(Fixed::ZERO, |p| delivered(m, &p.buying));
-                Settled {
+                PurchaseWeek {
                     room: goods_budget(m),
                     apart: bomb,
                     ..Default::default()
@@ -862,7 +862,7 @@ impl System<GameWorld> for OrdersWeek {
         for row in orders.rows.chunk_by(|a, b| a.country == b.country) {
             let c = usize::from(row[0].country);
             if let (Some(s), Some(m)) = (orders.settled.get_mut(c), world.econ.markets.get(c)) {
-                *s = Settled {
+                *s = PurchaseWeek {
                     room: goods_budget(m),
                     asked: m.ordered,
                     ..Default::default()
