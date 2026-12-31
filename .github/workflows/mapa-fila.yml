@@ -1,7 +1,4 @@
 name: Map queue
-on:
-  push:
-    branches: [diag/mapa-fila]
 permissions:
   contents: read
 env:
@@ -9,43 +6,89 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_PROFILE_RELEASE_DEBUG: 'false'
   CARGO_PROFILE_RELEASE_STRIP: debuginfo
-  RUSTUP_TOOLCHAIN: '1.100.0'
-
+  RUSTUP_TOOLCHAIN: 1.100.0
 jobs:
-  checks:
-    name: elo 5 R1, tests and hash
+  tests:
+    name: elo 5 R1, tests
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: 23e415e01325970f1bd438e324b52b695ef4d44c
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: tests
-          save-if: 'false'
-      - name: Tests, clippy and the rd1 hash
-        shell: bash
-        run: |
-          set -uo pipefail
-          rm -rf out; mkdir out; bad=0
-          step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
-          step fmt cargo fmt --all -- --check
-          BF_BLESS=1 cargo test --locked -p bf-sim --test world_schema > out/bless.txt 2>&1 || true
-          git diff > out/bless.patch; git diff --stat
-          step world cargo test --locked --no-fail-fast -p bf-sim --test war_wakes_colonies --test civil_war_any --test civil_war --test war_memory --test monuments --test subjects_break_away --test independence --test borders_ops --test regime_contrast --test plan_reinvests --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs -- --nocapture
-          grep -E '^test |^test result' out/world.txt
-          step clippy cargo clippy --locked -p bf-sim -p bf-client --all-targets -- -D warnings
-          exit $bad
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: checks
-          path: out
-          retention-days: 7
-  colonies:
+    - uses: actions/checkout@v5
+      with:
+        ref: 23e415e01325970f1bd438e324b52b695ef4d44c
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: dtolnay/rust-toolchain@1.100.0
+      with:
+        components: clippy, rustfmt
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: tests
+        save-if: 'false'
+    - name: Tests, clippy and the rd1 hash
+      shell: bash
+      run: 'set -uo pipefail
+
+        rm -rf out; mkdir out; bad=0
+
+        step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
+
+        BF_BLESS=1 cargo test --locked -p bf-sim --test world_schema > out/bless.txt 2>&1 || true
+
+        git diff > out/bless.patch; git diff --stat
+
+        step world cargo test --locked --no-fail-fast -p bf-sim --test war_wakes_colonies --test civil_war_any --test civil_war --test war_memory --test monuments --test subjects_break_away --test independence --test borders_ops --test regime_contrast --test plan_reinvests --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs -- --nocapture
+
+        grep -E ''^test |^test result'' out/world.txt
+
+        exit $bad
+
+        '
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: tests
+        path: out
+        retention-days: 7
+  clippy:
+    name: elo 5 R1, clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        ref: 23e415e01325970f1bd438e324b52b695ef4d44c
+        persist-credentials: false
+        fetch-depth: 0
+    - uses: dtolnay/rust-toolchain@1.100.0
+      with:
+        components: clippy, rustfmt
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: tests
+        save-if: 'false'
+    - name: Tests, clippy and the rd1 hash
+      shell: bash
+      run: 'set -uo pipefail
+
+        rm -rf out; mkdir out; bad=0
+
+        step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
+
+        step fmt cargo fmt --all -- --check
+
+        step clippy cargo clippy --locked -p bf-sim -p bf-client --all-targets -- -D warnings
+
+        exit $bad
+
+        '
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: clippy
+        path: out
+        retention-days: 7
+'on':
+  push:
+    branches:
+    - diag/mapa-fila
