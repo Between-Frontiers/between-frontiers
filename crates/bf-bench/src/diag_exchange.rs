@@ -55,6 +55,16 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
     println!(
         "world,year,gdp,net_reserves,mismatch,defaults,outside_50_200,longest_at_limit,at_limit_tag"
     );
+    let watched = std::env::var("BF_DIAG_GOODS").ok().map(|v| {
+        let (tag, goods) = v.split_once(':').expect("BF_DIAG_GOODS=TAG:good,good");
+        let mi = (data.countries.countries.iter())
+            .position(|c| c.tag == tag)
+            .expect("a country");
+        let list: Vec<usize> = (goods.split(','))
+            .map(|g| usize::from(data.catalogue.good(g).expect("a good")))
+            .collect();
+        (mi, tag.to_string(), list)
+    });
     let mut sums: Vec<Year> = Vec::new();
     // Weeks in a row each market has spent at 25 or 400, and the longest of the run.
     let mut stuck: Vec<u32> = Vec::new();
@@ -119,6 +129,56 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                 0
             };
             longest = longest.max((stuck[i], i));
+        }
+        // DIAG: `BF_DIAG_GOODS=BRA:coal,clothes`, by week.
+        if let Some((mi, tag, list)) = &watched {
+            let m = &ms[*mi];
+            let people: i64 = (w.econ.regions.iter())
+                .filter(|r| usize::from(r.market) == *mi)
+                .flat_map(|r| r.pops.iter().map(|p| p.size))
+                .sum();
+            for &g in list {
+                let n = f(m.net_import[g]);
+                let bought = (f(m.demand[g]) + n.min(0.0)).max(0.0) * f(m.buy_ratio[g]);
+                let imported = (m.arrival.crossed.get(g)).map_or(-1.0, |c| f(c.imported));
+                let (mut paid, mut got, mut levels) = (0.0, 0.0, 0);
+                // The margin of the plants that make steel: what they get less their inputs.
+                for r in (w.econ.regions.iter()).filter(|r| usize::from(r.market) == *mi) {
+                    for p in &r.plants {
+                        let b = &data.catalogue.buildings[usize::from(p.kind)];
+                        let me = &b.methods[usize::from(p.method)];
+                        if me.outputs.iter().any(|o| usize::from(o.0) == g) {
+                            levels += p.levels;
+                        }
+                        let key = |g: u16| &data.catalogue.goods[usize::from(g)].key;
+                        if !me.outputs.iter().any(|o| key(o.0) == "steel") {
+                            continue;
+                        }
+                        let run = p.levels as f64 * f(p.utilization);
+                        for (g, q) in &me.outputs {
+                            got += run * f(*q) * f(m.seller_price(usize::from(*g)));
+                        }
+                        for (g, q) in &me.inputs {
+                            paid += run * f(*q) * f(m.price[usize::from(*g)]);
+                        }
+                    }
+                }
+                println!(
+                    "good,{},{},{},{tag},{},{:.6e},{:.6e},{:.6e},{:.6e},{:.3},{:.3},{:.3},{people},{levels},{:.5}",
+                    d.year,
+                    d.month,
+                    d.day,
+                    data.catalogue.goods[g].key,
+                    (f(m.supply[g]) - n.max(0.0)).max(0.0),
+                    bought,
+                    n,
+                    imported,
+                    f(m.clearing_price(g)),
+                    f(m.price[g]),
+                    f(m.seller_price(g)),
+                    1.0 - paid / got.max(1e-9),
+                );
+            }
         }
         for (_, i) in &idx {
             let m = &ms[*i];
