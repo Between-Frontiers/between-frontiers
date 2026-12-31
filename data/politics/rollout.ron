@@ -23,7 +23,7 @@
         ),
         (
             group: "ownership",
-            effects: ["state_ownership", "state_profit_to_treasury"],
+            effects: ["state_ownership", "state_profit_to_treasury", "state_investment_share"],
             // CASE: Russia 1918-20 26; British steel, about half sold in 18 months.
             enter: 24, leave: 36,
         ),

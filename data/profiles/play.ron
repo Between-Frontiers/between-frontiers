@@ -76,6 +76,8 @@
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
         "generation_choice", "first_year_trade", "march_to_the_line",
         "laws_take_hold", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
+        "regime_contrast", "plan_reinvests", "subjects_break_away",
+        "war_wakes_colonies",
     ],
     left_out: {
         "agenda_demands":

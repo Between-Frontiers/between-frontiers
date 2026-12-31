@@ -123,6 +123,9 @@ pub enum Operation {
         heirs: Vec<Heir>,
         terms: Terms,
     },
+    /// The bond of subject `tag` changes its grade under the same overlord (a crown colony made a
+    /// dominion). Nothing happens to a country that is no subject by then.
+    Grade { tag: Tag, kind: SubjectKind },
 }
 
 /// The terms an operation carries, if it carries any.
@@ -133,7 +136,7 @@ pub fn terms_mut(op: &mut Operation) -> Option<&mut Terms> {
         | Operation::Annex { terms, .. }
         | Operation::Terms { terms }
         | Operation::Dissolve { terms, .. } => Some(terms),
-        Operation::Status { .. } => None,
+        Operation::Status { .. } | Operation::Grade { .. } => None,
     }
 }
 
@@ -533,7 +536,7 @@ impl Holdings {
                     }
                 }
             }
-            Operation::Status { .. } | Operation::Terms { .. } => {}
+            Operation::Status { .. } | Operation::Grade { .. } | Operation::Terms { .. } => {}
         }
     }
 }
@@ -737,6 +740,7 @@ fn check_on(now: &Holdings, rules: &BorderRules, op: &Operation) -> Result<(), W
             }
             Ok(())
         }
+        Operation::Grade { tag, .. } => alive(tag).map(|_| ()),
         Operation::Terms { terms } => {
             if terms.is_empty() {
                 return Err(Why::other("no terms"));
@@ -1546,6 +1550,13 @@ fn execute(
                     },
                 }
             });
+        }
+        Operation::Grade { tag, kind } => {
+            let c = ix(world, tag);
+            if let Some(s) = &mut world.borders.subjects[c] {
+                s.kind = kind.clone();
+                s.since = date;
+            }
         }
         Operation::Terms { terms } => apply_terms(world, rules, terms),
         Operation::Dissolve { from, heirs, terms } => {
