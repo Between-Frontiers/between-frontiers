@@ -8,7 +8,8 @@
 //! - **The value** ([`lines`]), the account's `ValueTerm::Trade`: only what changes against free
 //!   trade counts. A contract at the world price that moves nothing is worth nothing.
 //! - **The proposals** ([`offers`]), each January: a country short of a good looks for the seller
-//!   that gains the most by promising it. Firm, at the world price, for some years.
+//!   that gains the most by promising it. Firm, a little over the world price, for some years: at
+//!   the world price a seller that already sells all it has over gains nothing by a promise.
 
 use std::sync::Arc;
 
@@ -57,6 +58,12 @@ fn intention_worth() -> Fixed {
 /// DESIGN VALUE: the AI seeks a contract for a good its market finds less than this share of.
 fn seeks_below() -> Fixed {
     Fixed::from_ratio(9, 10)
+}
+
+/// DESIGN VALUE: what the AI pays over the world price for the promise, as a share of it. The
+/// buyer's treasury settles it with the seller's.
+fn premium() -> Fixed {
+    Fixed::from_ratio(1, 10)
 }
 
 /// DESIGN VALUES: the term and notice of the AI's proposals, years; how many sellers it weighs;
@@ -513,7 +520,7 @@ fn seek(view: &View<'_>, buyer: u16) -> Option<Found> {
                 buyer,
                 quantity: Fixed::from_int(quantity),
                 price: SupplyPrice::World {
-                    discount: Fixed::ZERO,
+                    discount: -premium(),
                 },
                 mode: SupplyMode::Firm,
             };

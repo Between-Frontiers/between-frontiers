@@ -111,9 +111,10 @@
         (key: "supply", once: false, needs: [], sovereignty: 0,
             concerns: [],
             source: "Vale and the Japanese steel mills (1962, 50 million t of ore in 15 years); US-Brazil rubber agreements (1942)",
-            // DESIGN CHOICE: up to half off the world price. The quantity is bounded by what the two
+            // DESIGN CHOICE: up to half off the world price or half over it (a negative discount).
+            // The quantity is bounded by what the two
             // countries make and use (`supply_deal::most`).
-            limits: [(param: "discount", unit: Fraction, min: "0", max: "0.5", step: "0.01")]),
+            limits: [(param: "discount", unit: Fraction, min: "-0.5", max: "0.5", step: "0.01")]),
         (key: "tribute", once: false, needs: [Ledger], sovereignty: 1,
             concerns: [("burden", -1), ("colonial_tribute", 1)],
             source: "Hay-Bunau-Varilla (1903, yearly payment for the zone); Guantanamo lease",

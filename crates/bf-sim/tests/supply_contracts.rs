@@ -136,7 +136,8 @@ fn a_contract_larger_than_the_surplus_leaves_whole_and_the_shortage_stays_at_hom
     let (s, b) = ends(free.world(), g);
     let (si, bi) = (usize::from(s), usize::from(b));
     let home = &free.world().econ.markets[si];
-    let q = home.supply[g] / 2;
+    // All it sold abroad and a tenth of what it had for its own.
+    let q = -home.net_import[g] + home.supply[g] / 10;
     let with = week_with(true, 3, &[lot(g, s, b, q)]);
     let w = with.world();
     conserves(w);

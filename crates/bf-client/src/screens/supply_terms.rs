@@ -156,7 +156,7 @@ pub(super) fn controls(
         set(with(Fixed::from_f64_lossy(q.round()), *price, *mode));
     }
 
-    // The price: the world's, less a discount, or one agreed for the whole term.
+    // The price: the world's, so much under or over it, or one agreed for the whole term.
     let agreed = matches!(price, SupplyPrice::Agreed { .. });
     let mut to = agreed;
     let options = [
@@ -192,23 +192,29 @@ pub(super) fn controls(
                 .and_then(|d| d.limits.iter().find(|l| l.param == "discount"))
                 .map_or(0.5, |l| f(l.max))
                 * 100.0;
-            let now = f(*discount) * 100.0;
+            // The screen says how far from the world price, over it above zero; the clause keeps a
+            // discount.
+            let now = 0.0 - f(*discount) * 100.0;
+            let shown = match now > 0.0 {
+                true => format!("+{}", pct(i18n, now, 0)),
+                false => pct(i18n, now, 0),
+            };
             let label = i18n.tr("table-param-discount");
             let id = format!("treaty.param.{ci}.discount");
             let out = control(ui, &label, wide, |ui| {
                 stepper_typed(
                     ui,
-                    &pct(i18n, now, 0),
+                    &shown,
                     STEP_VALUE_W,
                     &label,
-                    now > 0.0,
+                    now > -limit,
                     now < limit,
                     tips(&id),
-                    typed_pct(i18n, now, 0.0, limit, 0),
+                    typed_pct(i18n, now, -limit, limit, 0),
                 )
             });
-            if let Some(d) = stepped(out, now, 1.0, 0.0, limit) {
-                let discount = Fixed::from_f64_lossy(d.round() / 100.0);
+            if let Some(d) = stepped(out, now, 1.0, -limit, limit) {
+                let discount = Fixed::from_f64_lossy(0.0 - d.round() / 100.0);
                 set(with(*quantity, SupplyPrice::World { discount }, *mode));
             }
         }

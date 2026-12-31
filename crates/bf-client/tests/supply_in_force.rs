@@ -58,7 +58,7 @@ fn a_contract_in_force_tells_its_years_and_a_proposal_its_reason() {
                             "This year's count includes 40",
                         ],
                         _ => vec![
-                            "10 % abaixo do preço mundial",
+                            "10\u{a0}% abaixo do preço mundial",
                             "1924: 480 de 520",
                             "A conta deste ano inclui 40",
                         ],

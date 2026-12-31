@@ -729,7 +729,7 @@ casa, e entra no mercado do outro. É a promessa dura da seção 5. A mercadoria
 **A cláusula** (`supply`, em `docs/treaties.pt-BR.md`, seção 4) tem um vendedor e um comprador,
 produto, quantidade por ano, preço e modo.
 
-- Preço: acertado, fixo até o fim do acordo, ou o mundial com desconto de até 50 %.
+- Preço: acertado, fixo até o fim do acordo, ou o mundial, até 50 % abaixo ou acima.
 - Modo: firme, que entrega e cobra; ou intenção, que é meta: nada garante a entrega, mas no comércio
   livre o comprador prefere aquele vendedor 10 % mais.
 - Assina-se até metade do que o vendedor produz em um ano e até o que o mercado do comprador
@@ -773,8 +773,9 @@ Só conta o que muda em relação ao comércio livre. Os 30 % são os da prefer�
 
 **A IA propõe** (`supply_offer::offers`, com `negotiation`), em 7 de janeiro. Cada país olha o
 produto cuja falta lhe custa mais, se acha menos de 90 % do que procura. Pesa os três vendedores com
-mais sobra e escolhe o que mais ganha. Propõe contrato firme, a preço mundial, por cinco anos, se a
-conta dos dois for positiva. A pior falta é atendida primeiro. O jogador recebe no máximo duas
+mais sobra e escolhe o que mais ganha. Propõe contrato firme, 10 % acima do preço mundial, por cinco
+anos, se a conta dos dois for positiva. O ágio é valor de desenho: quem vende já coloca toda a sua
+sobra no comércio livre e, a preço mundial, nada ganharia por prometê-la. A pior falta é atendida primeiro. O jogador recebe no máximo duas
 cartas por ano, as de maior ganho para ele, e só de contrato que valha 1 % do que ele vendeu, ou
 comprou, no ano anterior. Se é ele quem tem a falta, a carta vem do vendedor.
 

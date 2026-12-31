@@ -260,7 +260,10 @@ fn who_is_short_asks_once_and_both_sides_gain() {
         assert!(!o.to_player);
         let c = &o.proposal.clauses[0];
         let d = draft_of(w, &rules, &o.proposal, c).unwrap();
-        assert_eq!((d.price, d.mode), (WORLD_PRICE, SupplyMode::Firm));
+        let over = SupplyPrice::World {
+            discount: Fixed::from_ratio(-1, 10),
+        };
+        assert_eq!((d.price, d.mode), (over, SupplyMode::Firm));
         assert_eq!(tag(w, d.buyer), o.from);
         assert!(w.econ.markets[usize::from(d.buyer)].buy_ratio[usize::from(d.good)] < Fixed::ONE);
         assert!(violations(w, &cat, &o.proposal).is_empty(), "{o:?}");

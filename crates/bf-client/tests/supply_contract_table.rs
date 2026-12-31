@@ -114,7 +114,11 @@ fn a_good_left_over_leads_to_the_table() {
     let i18n =
         bf_i18n::I18n::load(&root().join("assets/i18n"), bf_i18n::Locale::PtBr).expect("the texts");
     let name = i18n.tr(&format!("good-{}", row.key));
-    h.get_by_label(&name).scroll_to_me();
+    // The list goes in pages: the search finds the good on whichever it is.
+    let search = by().role(egui::accesskit::Role::TextInput);
+    (h.query_all(search).next().expect("the search")).click();
+    settle(&mut h);
+    h.event(egui::Event::Text(name.clone()));
     settle(&mut h);
     h.get_by_label(&name).click();
     settle(&mut h);
@@ -180,7 +184,12 @@ fn it_fits_every_screen_in_both_languages() {
                 weighed(&mut h);
                 settle(&mut h);
                 let case = format!("{case} {what}");
-                failures.extend(check(&h, &case));
+                let off = check(&h, &case);
+                if !off.is_empty() {
+                    let bars = h.query_all(by().role(egui::accesskit::Role::ScrollBar));
+                    failures.extend(bars.map(|b| format!("{case}: a bar at {:?}", b.rect())));
+                }
+                failures.extend(off);
                 failures.extend(no_overlapping_text(&h, &case));
             }
             let _ = std::fs::remove_dir_all(&user);
