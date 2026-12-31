@@ -15,49 +15,19 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: cambio-b
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: esquema
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema'
-            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema'
-          - branch: cinco
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: base_0
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cinco
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: chave_0
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cinco
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: base_4
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_PERTURB_PERMILLE=4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cinco
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: chave_4
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cinco
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: base_-4
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_PERTURB_PERMILLE=-4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cinco
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: chave_-4
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
-            vars: 'BF_PROFILE=play BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=-4 BF_DIAG_EXCHANGE=ALL:9 BF_DIAG_WEEKS=1929-1933'
-          - branch: cambio-b
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
+          - branch: trem
+            sha: '354f20d3137b459b39634ebd533438d2cf6cca1b'
+            part: cliente
+            args: 'test --release --locked -j 1 -p bf-client --no-fail-fast --lib --test city_places --test drawing_ratchet --test i18n_keys --test one_panel --test player_commands'
+          - branch: trem
+            sha: '354f20d3137b459b39634ebd533438d2cf6cca1b'
             part: clippy
-            args: 'clippy --locked -j 1 -p bf-sim -p bf-bench --all-targets -- -D warnings'
-          - branch: cambio-b
-            sha: 'babddd7ca6633e5231737f0d2d2dd4a3e31d9d22'
-            part: lib
-            args: 'test --release --locked -j 1 -p bf-sim --lib'
+            args: 'clippy --locked -j 1 -p bf-client --all-targets -- -D warnings'
+          - branch: trem
+            sha: '354f20d3137b459b39634ebd533438d2cf6cca1b'
+            part: hash
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --years 10 --profile rd1'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
 
     env:
       CARGO_INCREMENTAL: '0'
