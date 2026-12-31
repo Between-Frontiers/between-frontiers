@@ -9,11 +9,18 @@ use laplace_schelling::named::{Added, Changes, Renamed, Retired};
 /// Fields that earlier saves lack. Each needs `#[serde(default)]` (or `default = "..."`), and the
 /// default must be what the world of before was: an empty list for what no one had, not the start
 /// value of a new campaign.
-const ADDED: &[Added] = &[Added {
-    ty: "GameWorld",
-    field: "tech_orders",
-    why: "no state ordered a technology before the orders existed",
-}];
+const ADDED: &[Added] = &[
+    Added {
+        ty: "GameWorld",
+        field: "tech_orders",
+        why: "no state ordered a technology before the orders existed",
+    },
+    Added {
+        ty: "Fighting",
+        field: "battles",
+        why: "no save had an open battle: the switch was off in every profile until they were saved",
+    },
+];
 
 /// Fields that only earlier saves have.
 const RETIRED: &[Retired] = &[];

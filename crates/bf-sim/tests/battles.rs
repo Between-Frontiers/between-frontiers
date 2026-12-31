@@ -8,7 +8,7 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::treaty::{Clause, ClauseKind, Proposal, Side};
 use bf_sim::war::WarOn;
-use bf_sim::war::battles::{End, KEPT};
+use bf_sim::war::battles::{BattleEnd, KEPT};
 use laplace_schelling::{Date, Fixed};
 
 /// A Tuesday: the war's first week is fought on the 19th.
@@ -85,7 +85,7 @@ fn the_battles_add_up_to_the_front() {
             for g in f.last_week.iter().filter(|g| g.outcome.engaged) {
                 // Those that ended this week are in the past.
                 let past = f.battles.past.iter().filter(|x| {
-                    x.end != Some(End::BrokenOff)
+                    x.end != Some(BattleEnd::BrokenOff)
                         && x.since + 7 * i64::from(x.weeks - 1) > today - 7
                 });
                 let here: Vec<_> = (f.battles.open.iter().chain(past))
@@ -200,4 +200,25 @@ fn nothing_is_drawn_by_lot() {
         s.state_hash()
     };
     assert_eq!(run(), run());
+}
+
+/// A campaign saved with battles open goes on as the one that never stopped.
+#[test]
+fn a_reload_goes_on_the_same() {
+    let d = data(true);
+    let mut s = at_war(&d, "FRA", "GER");
+    week(&mut s, 4);
+    let kept = s.world().war.fighting.battles.clone();
+    assert!(!kept.open.is_empty(), "nothing open to save");
+    let bytes = s.save("test", "").unwrap();
+    let mut back = Session::load(&bytes, 2, Some(d.rules())).unwrap();
+    assert_eq!(back.world().war.fighting.battles, kept);
+    assert_eq!(back.state_hash(), s.state_hash());
+    week(&mut s, 10);
+    week(&mut back, 10);
+    assert_eq!(
+        back.world().war.fighting.battles,
+        s.world().war.fighting.battles
+    );
+    assert_eq!(back.state_hash(), s.state_hash());
 }

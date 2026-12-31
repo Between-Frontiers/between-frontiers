@@ -4310,7 +4310,7 @@ mora o seu povo:
 Código em `war::opening`, `war::fight::fight_week` e `war::contingents::week`; testes em
 `tests/march_to_the_line.rs`.
 
-**Batalhas (atrás de `battles`, desligada).** Sem ela, a baixa da frente sai de todas as divisões na
+**Batalhas (atrás de `battles`, desligada no `rd1` e ligada no `play`).** Sem ela, a baixa da frente sai de todas as divisões na
 mesma parte. Com ela, cada trecho atacado abre batalhas, e perde quem está na linha delas:
 - **A conta da semana é a de antes:** uma chamada de `land_step` por trecho. Homens, baixas e
   quilômetros se repartem entre as batalhas, homem por homem. O total de baixas e o ritmo não mudam.
@@ -4328,7 +4328,7 @@ mesma parte. Com ela, cada trecho atacado abre batalhas, e perde quem está na l
   continua a atacar, numa batalha nova.
 - **O nome** sai do estado do defensor, da vaga e da ordem naquela guerra; a tela o monta.
 - **A IA** não tem divisões e perde do exército inteiro. Ficam guardadas as batalhas abertas e as
-  últimas 40 encerradas do jogador.
+  últimas 40 encerradas do jogador. As duas listas vão ao save: a campanha reaberta continua igual.
 - O tipo `Landing` espera a invasão naval.
 - Os valores sem fonte estão marcados no código como de desenho.
 
