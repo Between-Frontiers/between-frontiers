@@ -1,8 +1,8 @@
 //! Heights for the light up close, worked out of the shading of `relief.png`.
 //!
 //! The image is a shade and not a height: it says how much the ground rises from the north-west to
-//! the south-east. Spread over many pixels it is a dark smear, and it cannot be lit from the
-//! south-west as the cities and the trees are. Here we look for the smoothest heights whose rise
+//! the south-east. Spread over many pixels it is a dark smear, and nothing finer can be
+//! laid on it. Here we look for the smoothest heights whose rise
 //! that way is the shade; the map's shader (`close.wgsl`) takes the slope from them.
 //!
 //! With `s` the shade and `L` the way from the north-west to the south-east, the heights `h` make
@@ -12,7 +12,7 @@
 use super::Relief;
 
 /// How much a slope across the light, which the shade does not tell, is held back.
-const SMOOTH: f32 = 0.6;
+const SMOOTH: f32 = 0.25;
 /// Holds the heights near zero, so that no slope runs on across a continent. Per cell of the
 /// finest grid.
 const LEVEL: f32 = 0.008;

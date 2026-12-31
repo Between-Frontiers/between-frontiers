@@ -53,16 +53,6 @@ pub struct Uniforms {
 /// The shader of the map: `close.wgsl` only makes sense joined to `map.wgsl`.
 const SHADER: &str = concat!(include_str!("map.wgsl"), include_str!("close.wgsl"));
 
-// DIAG: read at run time while the look is being settled.
-fn shader_text() -> String {
-    match std::env::var("BF_SHADERS") {
-        Ok(d) => ["map.wgsl", "close.wgsl"]
-            .map(|f| std::fs::read_to_string(format!("{d}/{f}")).unwrap())
-            .concat(),
-        Err(_) => SHADER.to_owned(),
-    }
-}
-
 /// The map as last drawn, but for what moves on the water: drawn again only when something else
 /// on it changes.
 #[derive(Default)]
@@ -107,7 +97,7 @@ impl MapGpu {
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("map"),
-            source: wgpu::ShaderSource::Wgsl(shader_text().into()),
+            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
         });
 
         let ids = upload(

@@ -1,5 +1,5 @@
 // The map up close, on top of `map.wgsl`, to which this file is joined: the slopes lit from the
-// south-west, the shallows along the coast and the moving water. Nothing here runs on the low
+// north-west, the shallows along the coast and the moving water. Nothing here runs on the low
 // quality, nor from far.
 
 // Heights worked out of the shading (`heights.rs`), and the same spread around.
@@ -11,8 +11,9 @@
 // The map as it was last drawn whole, while nothing on it changes but the water.
 @group(2) @binding(0) var still: texture_2d<f32>;
 
-// Towards the sun, as in `city.wgsl`.
-const SUN: vec3<f32> = vec3<f32>(-0.50, 0.45, 0.74);
+// The light on the ground comes from the north-west, as on any printed map and as in `relief.png`:
+// the only slopes the image tells are the ones facing that way, and a sun along a range hides it.
+const LAMP: vec3<f32> = vec3<f32>(-0.477, -0.477, 0.74);
 const SHALLOWS: vec3<f32> = vec3<f32>(0.400, 0.585, 0.575);
 const BEACH_WATER: vec3<f32> = vec3<f32>(0.640, 0.705, 0.610);
 const SAND: vec3<f32> = vec3<f32>(0.850, 0.780, 0.600);
@@ -28,19 +29,31 @@ fn dice(p: vec2<i32>) -> f32 {
     return f32(h >> 8u) / 16777216.0;
 }
 
-// Smooth noise: its two slopes, and its value.
+// A direction for a corner of the noise.
+fn way(p: vec2<i32>) -> vec2<f32> {
+    let a = dice(p) * 6.2831853;
+    return vec2<f32>(cos(a), sin(a));
+}
+
+// Smooth noise: its two slopes, and its value around 0. Each corner holds a slope and not a height:
+// heights at the corners draw the squares of the grid on the ground.
 fn sloped(p: vec2<f32>) -> vec3<f32> {
     let i = vec2<i32>(floor(p));
     let f = fract(p);
     let s = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     let ds = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-    let a = dice(i);
-    let b = dice(i + vec2<i32>(1, 0));
-    let c = dice(i + vec2<i32>(0, 1));
-    let d = dice(i + vec2<i32>(1, 1));
+    let ga = way(i);
+    let gb = way(i + vec2<i32>(1, 0));
+    let gc = way(i + vec2<i32>(0, 1));
+    let gd = way(i + vec2<i32>(1, 1));
+    let a = dot(ga, f);
+    let b = dot(gb, f - vec2<f32>(1.0, 0.0));
+    let c = dot(gc, f - vec2<f32>(0.0, 1.0));
+    let d = dot(gd, f - vec2<f32>(1.0, 1.0));
     let k = a - b - c + d;
+    let g = ga + s.x * (gb - ga) + s.y * (gc - ga) + s.x * s.y * (ga - gb - gc + gd);
     return vec3<f32>(
-        ds * (vec2<f32>(b - a, c - a) + k * s.yx),
+        g + ds * (vec2<f32>(b - a, c - a) + k * s.yx),
         a + (b - a) * s.x + (c - a) * s.y + k * s.x * s.y,
     );
 }
@@ -83,22 +96,22 @@ fn lie_of_land(t: vec2<f32>) -> vec3<f32> {
 // enough to show it, and weighs less where the ground is already steep. The slope they add.
 fn crags(t: vec2<f32>, px: f32) -> vec2<f32> {
     let most = select(3.0, 7.0, u.quality > 1u);
-    let shown = clamp(log2(px / 5.0), 0.0, most);
+    let shown = clamp(log2(px / 8.0), 0.0, most);
     let turn = mat2x2<f32>(0.8, 0.6, -0.6, 0.8);
-    var p = t * 0.9;
-    var back = mat2x2<f32>(1.0, 0.0, 0.0, 1.0);
+    var p = turn * t * 0.7;
+    var back = transpose(turn);
     var d = vec2<f32>(0.0);
-    var a = 1.0;
+    var a = 0.36;
     for (var i = 0; i < 7; i++) {
         let k = min(shown - f32(i), 1.0);
         if (k <= 0.0) { break; }
         let n = sloped(p);
         // Folded at the middle: a crest there.
-        let fold = clamp((0.5 - n.z) * 8.0, -1.0, 1.0);
-        d += back * (n.xy * fold) * a * k / (1.0 + dot(d, d) * 1.2);
+        let fold = clamp(-n.z * 6.0, -1.0, 1.0);
+        d += back * (n.xy * fold) * a * k / (1.0 + dot(d, d) * 6.0);
         p = turn * p * 2.03;
         back = back * transpose(turn);
-        a *= 0.80;
+        a *= 0.72;
     }
     return d;
 }
@@ -116,9 +129,9 @@ fn volume(t: vec2<f32>) -> vec4<f32> {
     let fine = mix(0.35, 1.0, u.ground);
     let rough = 0.025 + 0.42 * smoothstep(0.03, 0.40, steep);
     slope += crags(t, px) * rough * fine;
-    slope *= 1.7 * u.relief * mix(0.7, 1.0, u.ground);
+    slope *= 1.6 * u.relief * mix(0.7, 1.0, u.ground);
     let n = normalize(vec3<f32>(-slope, 1.0));
-    let light = dot(n, SUN) / SUN.z - 1.0;
+    let light = dot(n, LAMP) / LAMP.z - 1.0;
     let lit = clamp(select(light * 1.05, light * 1.7, light > 0.0), -1.0, 0.9);
     let around = textureSampleLevel(broad, field_sampler, t / u.map_size, 0.0).r;
     let low = clamp((around - land.z) * 0.16, 0.0, 0.30) * u.relief * mix(0.5, 1.0, u.ground);
