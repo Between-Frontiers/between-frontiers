@@ -463,6 +463,12 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
   e esperam: o chefe com 5 anos completos no cargo **e** a legitimidade acima do piso do arquivo (500 por mil, a linha em que o movimento de mudança de regime ganha causa). Sem chefe
   com nome, contam os anos da forma de governo adotada na campanha. Enquanto uma delas espera, as
   seguintes da lista esperam também.
+- **Regime trazido pela rua (chave `street_regime_at_once`, desligada).** Quando um movimento derruba
+  a forma de governo, o regime novo aprova de uma vez, no janeiro seguinte, todas as leis do programa
+  dele que já pode aprovar. As que esperam a consolidação continuam esperando, e o que sobra segue no
+  ritmo da tabela. Regime que veio de guerra, dos grupos ou de decisão do jogador não corre. Sem a
+  chave, a Alemanha que muda de regime em 1933 só acaba com as eleições em 1937, e a agenda contra
+  Versalhes, que pede essa lei, espera junto.
 - **Valores de desenho:** a ordem das listas, o ritmo, a consolidação e quem recebe cada programa. Os
   atos vêm de `laws.ron`, citados no campo `source`.
 

@@ -936,6 +936,12 @@ rules! {
         /// reckoned every month. Only a reading: nothing acts on it. Off: nothing is reckoned.
         Experiment state_tension = false,
             "Tensão por estado: todo mês o jogo mede quanto o povo de cada estado tem motivo para se revoltar, de 0 a 1000, e por quê: fome, terra, leis que discriminam, governo sem legitimidade, impostos, guerra que vai mal, homens em armas e vizinhos revoltados. A tensão sobe mais depressa do que desce. É só leitura: nada no jogo muda por causa dela. Desligada, nada é medido.";
+        /// A form of government a movement brings enacts, the January after, every law of its
+        /// programme already open to it (`crate::programmes`, docs/politics.pt-BR.md, "Programa de
+        /// governo"); the laws that wait for a settled government still wait. Needs
+        /// `government_programmes`. Off: one law at a time, at the programme's pace.
+        Experiment street_regime_at_once = false,
+            "Quando um movimento de rua derruba a forma de governo, o regime novo aprova de uma vez, no janeiro seguinte, todas as leis do programa dele que já pode aprovar. As que esperam um governo consolidado continuam esperando. Precisa da chave `government_programmes`. Desligada, sai uma lei por vez, no ritmo do programa.";
         /// Technologies the state orders, and public programmes for the practices
         /// (`crate::tech_orders`, `data/research/orders.ron`, docs/research.pt-BR.md, "Encomenda
         /// tecnológica"): a share of GDP and part of the country's researchers take one technology to
