@@ -100,7 +100,7 @@ fn a_country_is_opened_and_dealt_with_on_the_map() {
         let y = lines.map(|n| n.rect.top()).max_by(f32::total_cmp);
         y.unwrap_or_else(|| panic!("no {what}"))
     };
-    let apart = line_of("Importação") - line_of("Exportação");
+    let apart = line_of("Compramos dele") - line_of("Vendemos a ele");
     assert!((1.0..60.0).contains(&apart), "{apart} apart");
 
     let before = points(&h, line.country);

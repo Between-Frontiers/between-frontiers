@@ -80,6 +80,11 @@ fn kept(i18n: &I18n, s: &StateOccupation) -> String {
     i18n.tr_args("occupation-kept", &[("kept", arg(men(i18n, s.kept))), need])
 }
 
+/// Whether a step of so many tenths of a point is said in the plural: in Portuguese, from two on.
+pub(super) fn many_points(tenths: i32) -> Arg<'static> {
+    arg(if tenths.abs() >= 20 { "yes" } else { "no" }.into())
+}
+
 /// "23 %, subindo 1,2 ponto por semana".
 fn resistance(i18n: &I18n, s: &StateOccupation) -> String {
     let level = arg(pct_text(
@@ -99,6 +104,7 @@ fn resistance(i18n: &I18n, s: &StateOccupation) -> String {
             ("level", level),
             ("way", arg(way.into())),
             ("step", arg(i18n.decimal(step, 1))),
+            ("many", many_points(s.trend)),
         ],
     )
 }

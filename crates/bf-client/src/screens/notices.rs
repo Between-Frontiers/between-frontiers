@@ -509,6 +509,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 ),
                 ("level", arg(pct_text(i18n, tenth(*level, 0)))),
                 ("step", arg(tenth(*trend, 1))),
+                ("many", super::occupation::many_points(*trend)),
             ];
             (
                 i18n.tr_args("notices-resistance", &places(src, states)),
