@@ -392,7 +392,11 @@ pub fn want(ctx: &Context, ask: Ask) {
 
 /// What the screens asked for since the last call.
 pub fn wanted(ctx: &Context) -> Option<Ask> {
-    ctx.data_mut(|d| d.remove_temp(asked_id()))
+    ctx.data_mut(|d| {
+        let ask = d.get_temp::<Ask>(asked_id());
+        d.remove::<Ask>(asked_id());
+        ask
+    })
 }
 
 /// Keeps the answer for the frame's screens.
@@ -401,9 +405,7 @@ pub fn keep(ctx: &Context, view: Option<&Arc<AheadView>>) {
         Some(v) => {
             d.insert_temp(given_id(), Arc::clone(v));
         }
-        None => {
-            d.remove_temp::<Arc<AheadView>>(given_id());
-        }
+        None => d.remove::<Arc<AheadView>>(given_id()),
     });
 }
 

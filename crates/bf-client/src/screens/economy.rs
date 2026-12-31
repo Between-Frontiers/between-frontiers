@@ -635,7 +635,7 @@ fn buildings(
                     bf_ui_kit::gap(ui, space::XS);
                 }
                 let open = window.open == Some(k.kind);
-                let symbols = methods.zip(of(k));
+                let symbols = of(k);
                 let figures = [
                     levels_text(i18n, k.levels, k.building),
                     count(i18n, k.workers),
@@ -677,7 +677,7 @@ fn buildings(
                     k.profit < 0.0 && !k.public,
                     color::TEXT,
                     i % 2 == 1,
-                    symbols.map(|(_, m)| room_of(m, Target::Country)),
+                    symbols.map(|m| room_of(m, Target::Country)),
                 );
                 let typed = keys::item(
                     ui,
@@ -689,8 +689,8 @@ fn buildings(
                 if r.clicked() || typed {
                     window.open = if open { None } else { Some(k.kind) };
                 }
-                if let Some(((v, m), room)) = symbols.zip(room) {
-                    act = strip(ui, i18n, v, m, Target::Country, room).or(act.take());
+                if let Some((m, room)) = symbols.zip(room) {
+                    act = strip(ui, i18n, m, Target::Country, room).or(act.take());
                 }
                 if open {
                     let (goto, a) = states(ui, i18n, world, k, symbols, (name_w, col));
@@ -705,7 +705,7 @@ fn buildings(
             }
             for k in &missing {
                 let offered = works.is_some_and(|w| w.buildable.iter().any(|b| b.kind == k.kind));
-                let (build, a) = none_yet(ui, i18n, k, methods.zip(of(k)), offered);
+                let (build, a) = none_yet(ui, i18n, k, of(k), offered);
                 if build {
                     window.build = Some((k.kind, false));
                 }
@@ -721,7 +721,7 @@ fn none_yet(
     ui: &mut Ui,
     i18n: &I18n,
     k: &KindRow,
-    symbols: Option<(&MethodsView, &KindMethods)>,
+    symbols: Option<&KindMethods>,
     offered: bool,
 ) -> (bool, Option<Act>) {
     let mut build = false;
@@ -737,8 +737,8 @@ fn none_yet(
             bf_ui_kit::small(ui, &i18n.tr("economy-no-work-offered"));
         }
     });
-    let act = symbols.and_then(|(v, m)| {
-        let act = methods::strip(ui, i18n, v, m, Target::Country);
+    let act = symbols.and_then(|m| {
+        let act = methods::strip(ui, i18n, m, Target::Country);
         methods::given_rows(ui, i18n, m, Target::Country);
         act
     });
@@ -793,14 +793,7 @@ fn room_of(k: &KindMethods, target: Target<'_>) -> egui::Vec2 {
 }
 
 /// The symbols in the room [`line`] kept for them, and under the line the orders that wait.
-fn strip(
-    ui: &mut Ui,
-    i18n: &I18n,
-    v: &MethodsView,
-    k: &KindMethods,
-    target: Target<'_>,
-    room: Rect,
-) -> Option<Act> {
+fn strip(ui: &mut Ui, i18n: &I18n, k: &KindMethods, target: Target<'_>, room: Rect) -> Option<Act> {
     // Over the line, whose room is taken already: it moves nothing.
     let mut over = ui.new_child(
         egui::UiBuilder::new()
@@ -808,7 +801,7 @@ fn strip(
             .max_rect(room)
             .layout(Layout::top_down(Align::Min)),
     );
-    let act = methods::strip(&mut over, i18n, v, k, target);
+    let act = methods::strip(&mut over, i18n, k, target);
     if methods::has_given(ui, k) {
         ui.horizontal_top(|ui| {
             ui.add_space(space::LG);
@@ -949,7 +942,7 @@ fn states(
     i18n: &I18n,
     world: Option<&crate::world::World>,
     k: &KindRow,
-    symbols: Option<(&MethodsView, &KindMethods)>,
+    symbols: Option<&KindMethods>,
     widths: (f32, f32),
 ) -> (Option<u16>, Option<Act>) {
     let (mut goto, mut act) = (None, None);
@@ -962,7 +955,7 @@ fn states(
         } else {
             format!("    {state} · {}", i18n.tr(&format!("method-{}", s.method)))
         };
-        let run = symbols.and_then(|(v, m)| Some((v, m, Target::State(m.run_in(s.region)?))));
+        let run = symbols.and_then(|m| Some((m, Target::State(m.run_in(s.region)?))));
         let (r, room) = line(
             ui,
             widths,
@@ -972,7 +965,7 @@ fn states(
             s.profit < 0.0 && !k.public,
             color::TEXT_MUTED,
             false,
-            run.map(|(_, m, target)| room_of(m, target)),
+            run.map(|(m, target)| room_of(m, target)),
         );
         let r = r.on_hover_text(i18n.tr("economy-goto-state"));
         let typed = keys::item(
@@ -985,8 +978,8 @@ fn states(
         if r.clicked() || typed {
             goto = Some(s.state);
         }
-        if let Some(((v, m, target), room)) = run.zip(room) {
-            act = strip(ui, i18n, v, m, target, room).or(act.take());
+        if let Some(((m, target), room)) = run.zip(room) {
+            act = strip(ui, i18n, m, target, room).or(act.take());
         }
     }
     bf_ui_kit::gap(ui, space::XS);

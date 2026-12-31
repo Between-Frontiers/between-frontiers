@@ -8,10 +8,9 @@
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
 use bf_sim::order_dates::Dated;
-use bf_ui_kit::figures::{Cell, CompareRow, Head, compare};
 use bf_ui_kit::methods::{Gate, Sign, card, strip as symbols};
 use bf_ui_kit::tokens::{color, size, space};
-use egui::{Id, RichText, Ui};
+use egui::{RichText, Ui};
 
 use super::method_sheet;
 use crate::keys;
@@ -135,13 +134,7 @@ fn given(ui: &Ui, k: &KindMethods) -> Vec<Dated> {
 }
 
 /// The symbols of `k` and the word that opens the page of the one in use.
-pub fn strip(
-    ui: &mut Ui,
-    i18n: &I18n,
-    v: &MethodsView,
-    k: &KindMethods,
-    target: Target<'_>,
-) -> Option<Act> {
+pub fn strip(ui: &mut Ui, i18n: &I18n, k: &KindMethods, target: Target<'_>) -> Option<Act> {
     let mut out = None;
     let texts: Vec<(String, String)> = k
         .methods

@@ -16,8 +16,9 @@ use super::{Economy, WAGE_WEIGHT, prof, public, workers};
 pub(crate) fn month_step(gap: i64, fixed: bool) -> i64 {
     match gap {
         1.. => (gap / 10).max(1),
+        0 => 0,
         ..0 if fixed => -(-gap / PAYROLL_CUT_PER_MONTH).max(1),
-        _ => 0,
+        ..0 => 0,
     }
 }
 

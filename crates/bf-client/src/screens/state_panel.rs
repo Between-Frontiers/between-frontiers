@@ -300,11 +300,11 @@ pub fn show(
                 }
             }
             // Its production methods, fixed from here for the whole country.
-            if let Some((v, m)) = methods.and_then(|v| Some((v, v.kind(p.kind)?)))
+            if let Some(m) = methods.and_then(|v| v.kind(p.kind))
                 && let Some(run) = m.run_in(p.region)
             {
                 let target = super::methods::Target::State(run);
-                let act = super::methods::strip(ui, i18n, v, m, target);
+                let act = super::methods::strip(ui, i18n, m, target);
                 super::methods::given_rows(ui, i18n, m, target);
                 out.method = act.or(out.method.take());
             }
