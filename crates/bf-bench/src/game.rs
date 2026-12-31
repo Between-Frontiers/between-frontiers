@@ -1594,6 +1594,18 @@ fn probe_goods(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
 /// Prints the markets whose investors went into panic (below −400) or out of it, and whose
 /// households started or ended a bank run, since the last month.
 fn confidence_changes(w: &bf_sim::game::GameWorld, d: Date, seen: &mut Vec<(bool, bool)>) {
+    for (mi, (_, x)) in w.countries.iter().enumerate() {
+        if ["SOV", "USA", "GER"].contains(&x.tag.as_str())
+            && let (Some(c), Some(m)) = (w.confidence.markets.get(mi), w.econ.markets.get(mi))
+        {
+            println!(
+                "CONF {} {}-{:02} inv {} bank {} house {} run {} insured {} loss {:?} contagion {} effects {:?} pool {} treasury {} gdp {} own {}",
+                x.tag, d.year, d.month, c.investor, c.bank, c.household, c.run, c.insured,
+                c.loss, c.contagion, c.effects, m.pool, m.treasury, m.gdp_last_year,
+                m.laws.effects[0].state_ownership,
+            );
+        }
+    }
     let markets = &w.confidence.markets;
     seen.resize(markets.len(), (false, false));
     for (mi, (c, was)) in markets.iter().zip(seen.iter_mut()).enumerate() {

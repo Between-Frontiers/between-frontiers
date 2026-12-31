@@ -1319,7 +1319,16 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     // State firms: the ownership law's share of the owners' payout goes to the state, which
     // books part of it as revenue and reinvests the rest.
     let state_take = owners_industry * laws.state_ownership;
-    let state_revenue = state_take * laws.state_profit_to_treasury + state_firm_profit;
+    // DIAG: half of a planned economy's profit goes back to the investment fund.
+    static KEEP: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var("BF_DIAG_PLAN").is_ok_and(|v| v.contains("keep"))
+    });
+    let to_treasury = if *KEEP && laws.state_ownership >= crate::foreign_stakes::PLANNED_OWNERSHIP {
+        laws.state_profit_to_treasury * milli(500)
+    } else {
+        laws.state_profit_to_treasury
+    };
+    let state_revenue = state_take * to_treasury + state_firm_profit;
     owners_industry -= state_take;
     pool += state_take - state_revenue;
     if firm_profit_once {
