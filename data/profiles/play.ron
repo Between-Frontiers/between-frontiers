@@ -76,8 +76,12 @@
         "generation_choice", "first_year_trade",
     ],
     left_out: {
+        "battles":
+            "a campaign that reloads would not go on the same: the save does not keep the open battles yet (docs/war.pt-BR.md, \"Batalhas\")",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
+        "march_to_the_line":
+            "on once its runs of a war of Brazil and of the United States are read (docs/war.pt-BR.md, \"A viagem até a frente\")",
         "no_army_no_purchases":
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "laws_take_hold":
