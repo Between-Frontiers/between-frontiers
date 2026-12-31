@@ -80,7 +80,10 @@ fn method_icons() {
             } else {
                 "Ver números"
             };
+            wheel(&mut h, (size * 0.5).to_pos2());
             click_containing(&mut h, numbers);
+            settle(&mut h);
+            wheel(&mut h, (size * 0.5).to_pos2());
             shot(&mut h, "methods", &format!("173-numbers-{name}"));
             h.key_press(egui::Key::Escape);
             h.run_steps(4);
@@ -91,10 +94,28 @@ fn method_icons() {
             assert!(click_label(&mut h, close), "the window does not close");
             capital_state(&mut h, "BRA");
             settle(&mut h);
+            // The buildings stand far down the panel.
+            if let Some(n) = h.query_all(by().label(see)).next() {
+                n.scroll_to_me();
+            }
+            settle(&mut h);
             shot(&mut h, "methods", &format!("175-state-{name}"));
         }
     }
     let _ = std::fs::remove_dir_all(&user);
+}
+
+/// Turns the wheel over `at` to the end of what scrolls there.
+fn wheel(h: &mut egui_kittest::Harness<'_, bf_client::App>, at: egui::Pos2) {
+    h.hover_at(at);
+    h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Wheel,
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -4000.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    settle(h);
 }
 
 /// Selects the state that holds `tag`'s capital, as a click on it does.
