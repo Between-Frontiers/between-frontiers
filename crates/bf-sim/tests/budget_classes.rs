@@ -13,7 +13,8 @@ fn play(on: bool) -> GameData {
     let profile = GameData::profile(&root.join("data"), "play").unwrap();
     let rules = profile
         .split(',')
-        .filter(|&name| on || name != "budget_classes")
+        .filter(|&name| name != "budget_classes")
+        .chain(on.then_some("budget_classes"))
         .collect::<Vec<_>>()
         .join(",");
     let data = GameData::load_with(&root, &rules).unwrap();
@@ -45,6 +46,15 @@ fn a_weekly_appropriation_survives_a_reload_on_another_thread_count() {
     }
     let bytes = s.save("test", "budget").unwrap();
     let mut loaded = Session::load(&bytes, 2, Some(data.rules())).unwrap();
+    let off = Session::load(&bytes, 1, Some(play(false).rules())).unwrap();
+    assert!(off.world().budget_classes.countries.is_empty());
+    assert!(
+        off.world()
+            .econ
+            .markets
+            .iter()
+            .all(|m| m.budget.class_pay.is_none())
+    );
     for session in [&mut s, &mut loaded] {
         session.sim.run_until(Date::new(1925, 2, 12));
     }
@@ -85,8 +95,10 @@ fn measure_budget_classes() {
         Session::load(&std::fs::read(path).unwrap(), 1, Some(data.rules())).unwrap()
     } else {
         let mut w = data.new_world();
+        let k = var("BF_PERTURB").map_or(0, |s| s.parse::<i64>().unwrap());
         let n = var("BF_PERTURB_PERMILLE").map_or(0, |s| s.parse::<i64>().unwrap());
         for m in &mut w.econ.markets {
+            m.pool += Fixed::from_int(k);
             m.pool = m.pool.mul_ratio(1000 + n, 1000);
         }
         Session::new(w, 1925, Date::new(1925, 1, 1), 1, Some(data.rules()))
@@ -109,7 +121,7 @@ fn measure_budget_classes() {
             .min(Date::days_in_month(start.year + years, start.month)),
     );
     let mut out = BufWriter::new(std::fs::File::create_new(var("BF_BUDGET_CSV").unwrap()).unwrap());
-    writeln!(out,"year,month,day,tag,population,gdp,cash,debt,revenue,smoothed,interest,payroll,services,goods,works,pay_mille,room,discretionary,crisis,school,hospital,railway").unwrap();
+    writeln!(out,"year,month,day,tag,population,gdp,cash,debt,revenue,smoothed,interest,payroll,services,goods,works,pay_mille,room,discretionary,crisis,school,hospital,railway,pool,reserve,unpaid_estimate,start_budget,unused_starts,recent").unwrap();
     let kinds =
         ["school", "hospital", "railway"].map(|name| data.catalogue.building(name).unwrap() as u16);
     while s.clock().date < end {
@@ -140,17 +152,22 @@ fn measure_budget_classes() {
         for (i, ((_, c), m)) in w.countries.iter().zip(&w.econ.markets).enumerate() {
             let b = &m.budget;
             let [pop, schools, hospitals, rail] = totals[i];
-            let (pay, room, optional) = if let Some(a) = w.budget_classes.countries.get(i) {
-                (
-                    a.pay,
-                    a.room.raw().to_string(),
-                    a.discretionary.raw().to_string(),
-                )
+            let account = w.budget_classes.countries.get(i);
+            let pay = account.map_or_else(|| before[i], |a| a.pay);
+            let unpaid = if pay.is_positive() {
+                b.payroll / pay - b.payroll
             } else {
-                (before[i], String::new(), String::new())
+                Fixed::ZERO
             };
-            writeln!(out,"{},{},{},{},{pop},{},{},{},{},{},{},{},{},{},{},{},{room},{optional},{},{schools},{hospitals},{rail}",
-                date.year,date.month,date.day,c.tag,m.gdp_running.raw(),m.treasury.raw(),b.debt.raw(),b.revenue.raw(),b.revenue_avg.raw(),b.interest.raw(),b.payroll.raw(),b.services.raw(),b.goods.raw(),b.works.raw(),pay.raw(),w.crisis_orders.of(i).works).unwrap();
+            let reserve = b.revenue_avg * m.levers.reserve_weeks();
+            let [room, optional, starts, unused, recent] = account
+                .map(|a| {
+                    [a.room, a.discretionary, a.starts, a.unused_starts, a.recent]
+                        .map(|v| v.raw().to_string())
+                })
+                .unwrap_or_default();
+            writeln!(out,"{},{},{},{},{pop},{},{},{},{},{},{},{},{},{},{},{},{room},{optional},{},{schools},{hospitals},{rail},{},{},{},{starts},{unused},{recent}",
+                date.year,date.month,date.day,c.tag,m.gdp_running.raw(),m.treasury.raw(),b.debt.raw(),b.revenue.raw(),b.revenue_avg.raw(),b.interest.raw(),b.payroll.raw(),b.services.raw(),b.goods.raw(),b.works.raw(),pay.raw(),w.crisis_orders.of(i).works,m.pool.raw(),reserve.raw(),unpaid.raw()).unwrap();
         }
     }
     out.flush().unwrap();

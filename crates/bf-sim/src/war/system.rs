@@ -101,7 +101,7 @@ fn add(list: &mut Vec<(u16, Fixed)>, g: u16, q: Fixed) {
     }
 }
 
-fn held(list: &[(u16, Fixed)], g: u16) -> Fixed {
+pub(crate) fn held(list: &[(u16, Fixed)], g: u16) -> Fixed {
     list.iter()
         .find(|(k, _)| *k == g)
         .map_or(Fixed::ZERO, |e| e.1)
@@ -468,18 +468,7 @@ impl Forces {
             let mut q = p.clone();
             q.share = q.share.min(rule.max_share as u16);
             // Last week's purchases, as the market delivered them.
-            let delivered = |list: &[(u16, Fixed)]| -> Fixed {
-                list.iter()
-                    .map(|(g, x)| {
-                        *x * m.price[*g as usize]
-                            * m.buy_ratio.get(*g as usize).copied().unwrap_or(Fixed::ZERO)
-                    })
-                    .sum()
-            };
-            let research = delivered(&p.research);
-            let all = delivered(&p.buying);
-            q.month = q.month * 3 / 4 + research;
-            q.spent += all;
+            q.credit_delivery(m);
             // This week's money.
             let money = weekly_money(m.gdp_last_year, q.share);
             let ready = warhead.is_some_and(|ty| can_equip(mil, world, ci, ty, 0));
@@ -1705,8 +1694,19 @@ impl Forces {
         // At war on land (`Switches::war`), the forces order the ammunition of combat.
         let combat = self.fight.is_some() && in_a_war(world, ci);
         let needs = |c: &CountryWar| needs_of(mil, &self.peace, c, combat, Some((world, ci)));
-        let (first, _) = needs(&c);
-        let mut spare = room - price(&first);
+        let first = needs(&c);
+        let mut spare = room - price(&first.0);
+        if self.budget_classes && !combat {
+            // Raising recruits precedes the weekly clearing. Require an appropriation
+            // before committing them. The economy prices their first order as expansion.
+            let limit = world
+                .budget_classes
+                .countries
+                .get(ci)
+                .map_or(Fixed::ZERO, |a| a.extras);
+            spare = spare.min(limit);
+            c.maintenance = first;
+        }
         // The room over the needs: what goes to the depot when nothing else takes it.
         let surplus = spare;
         let before: Vec<(Fixed, Fixed)> = c

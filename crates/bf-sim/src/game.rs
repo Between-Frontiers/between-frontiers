@@ -5624,6 +5624,13 @@ impl Rules {
     /// Hands the world the rules that a command reads from it. They are not state: neither saved
     /// nor hashed, so a session takes them as it starts, new or loaded.
     fn mark(&self, world: &mut GameWorld) {
+        if !self.switches.budget_classes && !world.budget_classes.countries.is_empty() {
+            // A profile change must take effect before the first monthly or military order.
+            world.budget_classes = Default::default();
+            for m in &mut world.econ.markets {
+                m.budget.class_pay = None;
+            }
+        }
         world.borders.defence = self.overlord_defends.clone();
         let crisis = self.war.as_ref().and(self.crisis.as_ref());
         world.war.ai_calls = crisis.is_some_and(|c| c.rules.ai_honour.is_some());

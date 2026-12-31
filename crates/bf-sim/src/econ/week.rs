@@ -917,6 +917,7 @@ struct MarketExtra {
     orders: Vec<(GoodIx, Fixed)>,
     /// Where the forces' orders are in `orders`, as the budget cut them.
     forces: std::ops::Range<usize>,
+    retool_from: usize,
     propaganda: Fixed,
 }
 
@@ -969,6 +970,7 @@ fn market_extra(
                 .filter(|(g, q)| exists[*g as usize] && q.is_positive()),
         );
     }
+    let retool_from = orders.len();
     // The retooling of the war economy's levels in conversion (`war::conversion`), on top.
     if let Some(p) = retool {
         orders.extend(
@@ -977,9 +979,10 @@ fn market_extra(
         );
     }
     if let Some(p) = plan {
-        for (_, q) in &mut orders[before_armament..] {
-            *q *= p.armament();
-        }
+        p.fund_orders(
+            &mut orders[before_armament..],
+            retool_from - before_armament,
+        );
     }
     for (gi, q) in &orders {
         demand[*gi as usize] += *q;
@@ -1008,6 +1011,7 @@ fn market_extra(
         demand,
         orders,
         forces,
+        retool_from,
         propaganda,
     }
 }
@@ -2281,13 +2285,18 @@ impl System<GameWorld> for Week {
                     .copied()
                     .unwrap_or(Fixed::ZERO);
                 let want = per_thousand.mul_ratio(servants, 1000);
-                let want = match plans.get_mut(mi) {
+                let (want, ordered) = match plans.get_mut(mi) {
                     Some(p) if exists[rules.good as usize] => {
                         p.admin(want, econ.markets[mi].price[rules.good as usize])
                     }
-                    _ => want,
+                    Some(_) => (Fixed::ZERO, Fixed::ZERO),
+                    None => (want, Fixed::ONE),
                 };
-                Some((rules.good, want, super::admin::efficiency(factor, found)))
+                Some((
+                    rules.good,
+                    want,
+                    super::admin::efficiency(factor, found * ordered),
+                ))
             })
             .collect();
         // Paid propaganda (`media`, MD4): what each government fixed asks this week.
@@ -2375,7 +2384,11 @@ impl System<GameWorld> for Week {
             .enumerate()
             .map(|(mi, (m, extra))| {
                 let (d, s, t) = (&demand[mi], &supply[mi], &trade[mi]);
+                let retool_from = extra.retool_from;
                 let (mut m, orders, spent) = clear_market(cat, m.clone(), d, s, t, extra);
+                if let Some(plan) = plans.get_mut(mi) {
+                    plan.record_conversion(&orders[retool_from..], &m);
+                }
                 m.budget.class_pay = plans.get(mi).map(|p| p.pay());
                 if let Some((gi, want, worth)) = offices[mi] {
                     m.admin_efficiency = Some(worth);

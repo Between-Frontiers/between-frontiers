@@ -23,10 +23,10 @@ fn plan(revenue: i64, cash: i64) -> Allocation {
 #[test]
 fn cuts_extras_and_starts_then_normal_goods_then_ongoing_works() {
     // Due 140, then 20 for ongoing works and 45 to reach normal purchases.
-    let rich = plan(275, 0);
+    let rich = plan(290, 0);
     assert_eq!(
         (rich.starts, rich.extra, rich.normal, rich.ongoing),
-        (n(20), n(50), n(45), n(20))
+        (n(10), n(75), n(45), n(20))
     );
     let tight = plan(175, 0);
     assert_eq!(
@@ -66,7 +66,9 @@ fn war_protects_expansion_and_transport_alongside_replacement() {
     b.war = true;
     let war = b.allocate(n(175), n(0), n(0), 13, n(20));
     assert_eq!(war.ongoing + war.extra + war.normal, F::ZERO);
-    assert_eq!(war.pay, n(165) / n(175));
+    assert_eq!(war.pay, F::ONE);
+    let war = b.allocate(n(115), n(0), n(0), 13, n(20));
+    assert_eq!(war.pay, n(105) / n(175));
     assert_eq!(war.expansion, war.pay);
 }
 
@@ -151,8 +153,8 @@ fn partial_capacity_is_independent_of_bond_sales_for_a_year() {
     for _ in 0..52 {
         let credit = allowed(&m, n(35), n(0), false);
         assert_eq!(credit, n(35));
-        let a = b.allocate(n(205), credit, n(0), 13, n(20));
-        assert_eq!((a.starts, a.extra), (n(10), n(25)));
+        let a = b.allocate(n(185), credit, n(0), 13, n(5));
+        assert_eq!((a.starts, a.ongoing, a.extra), (n(5), n(5), n(25)));
     }
     m.levers.deficit_cap = Some(30);
     assert_eq!(allowed(&m, n(35), F::ZERO, false), n(30));
@@ -236,4 +238,168 @@ fn crisis_permission_never_starts_a_project_during_arrears() {
     }
     w.fund(n(0), n(0), F::ONE);
     assert_eq!(w.total(), F::ZERO);
+}
+
+#[test]
+fn revenue_covering_debt_and_mandatory_costs_keeps_pay_whole_even_in_overdraft() {
+    let a = plan(120, -1000);
+    assert_eq!(a.room, n(-20));
+    assert_eq!(a.pay, F::ONE);
+    assert_eq!(a.ongoing + a.starts + a.normal + a.extra, F::ZERO);
+}
+
+#[test]
+fn crisis_works_can_redirect_only_funded_extras_and_cannot_jump_the_queue() {
+    let mut m = Market::empty(0);
+    m.queue = vec![work(0, 260), work(1, 260)];
+    let mut w = Works::new(&m, Default::default(), None);
+    w.public[1].crisis = true;
+    w.crisis_credit = n(10);
+    w.fund(n(0), n(9), F::ONE);
+    assert_eq!(w.total(), F::ZERO);
+    let mut w = Works::new(&m, Default::default(), None);
+    w.public[1].crisis = true;
+    w.crisis_credit = n(6);
+    w.fund(n(0), n(14), F::ONE);
+    assert_eq!(w.total(), n(20));
+    assert_eq!(w.crisis_credit, F::ZERO);
+}
+
+#[test]
+fn a_new_formation_does_not_turn_its_first_order_into_maintenance() {
+    let c = crate::war::CountryWar {
+        orders: vec![(0, n(12)), (1, n(10))],
+        maintenance: (vec![(0, n(5))], vec![(0, n(3))]),
+        ..Default::default()
+    };
+    let mut p = Plan::default();
+    p.forces_of(&c, &[n(2), n(1)]);
+    assert_eq!(p.bills.military, n(10));
+    assert_eq!(p.bills.expansion, n(24));
+    assert_eq!(p.forces, vec![(0, n(5)), (1, n(0))]);
+    assert_eq!(p.additions, vec![n(7), n(10)]);
+}
+
+#[test]
+fn a_stalled_queue_leaves_a_year_of_unspent_works_in_cash_not_civilian_goods() {
+    let mut cash = [F::ZERO; 2];
+    let mut m = Market::empty(0);
+    m.queue = vec![work(0, 260), work(1, 260), work(0, 260), work(1, 260)];
+    let mut markets = [m.clone(), m];
+    for week in 0..52 {
+        // 140 protected, 45 normal, S=70. The queue uses at most the 20 earmarked for works.
+        let mut civil = [F::ZERO; 2];
+        for (i, stopped) in [true, false].into_iter().enumerate() {
+            let m = &mut markets[i];
+            let mut queue = Works::new(m, construction::Waiting::new(Some(&[stopped; 2])), None);
+            let a = bills().allocate(n(255), n(0), cash[i], 13, queue.ongoing(F::ONE));
+            queue.fund(a.ongoing, a.starts, F::ONE);
+            civil[i] = a.civil_min + a.normal + a.extra;
+            let cost = queue.deliver(m, F::ONE, F::ONE).public_cost;
+            cash[i] += n(255) - n(125) - civil[i] - cost;
+        }
+        assert_eq!(civil, [n(110); 2]);
+        assert_eq!(cash[0] - cash[1], n(20 * (week + 1)));
+    }
+}
+
+#[test]
+fn unused_start_money_never_increases_purchases_even_when_no_project_fits() {
+    for ongoing in [0, 5, 20, 30, 70, 90] {
+        let a = bills().allocate(n(255), n(0), n(0), 13, n(ongoing));
+        assert_eq!(a.extra, n((70 - ongoing).clamp(0, 50)));
+        assert_eq!(a.starts, n((20 - ongoing).max(0)));
+    }
+}
+
+#[test]
+fn a_computer_cut_reduces_demand_spending_and_the_efficiency_gain_together() {
+    for (money, ordered) in [(20, 10), (10, 5), (0, 0)] {
+        let mut p = Plan {
+            civil: n(100),
+            extras: n(money),
+            ..Default::default()
+        };
+        let (q, share) = p.admin(n(10), n(2));
+        assert_eq!(q, n(ordered));
+        assert_eq!(n(100) - p.civil, n(money));
+        assert_eq!(
+            super::super::admin::efficiency(n(2), share),
+            F::ONE + n(ordered) / 10
+        );
+    }
+}
+
+#[test]
+fn half_the_programme_budget_halves_demand_and_delivered_research_credit() {
+    use crate::war::programme::Programme;
+    let mut b = bills();
+    b.expansion = n(100);
+    let share = b.allocate(n(255), n(0), n(0), 13, n(0)).expansion;
+    assert_eq!(share, milli(500));
+    let mut p = Programme {
+        buying: vec![(0, n(50))],
+        research: vec![(0, n(40))],
+        ..Default::default()
+    };
+    let mut demand = p.buying.clone();
+    Plan {
+        expansion: share,
+        ..Default::default()
+    }
+    .fund_orders(&mut demand, 1);
+    p.fund(share);
+    assert_eq!(demand, vec![(0, n(25))]);
+    assert_eq!(p.buying, demand);
+    let mut market = Market::empty(1);
+    market.price[0] = n(2);
+    market.buy_ratio[0] = F::ONE;
+    p.credit_delivery(&market);
+    assert_eq!((p.spent, p.month), (n(50), n(40)));
+    market.buy_ratio[0] = milli(500);
+    p.credit_delivery(&market);
+    assert_eq!((p.spent, p.month), (n(75), n(50)));
+}
+
+#[test]
+fn started_conversions_are_works_in_peace_and_protected_in_war() {
+    let mut b = bills();
+    b.retool = n(20);
+    let a = b.allocate(n(150), n(0), n(0), 13, n(0));
+    assert_eq!((a.retool, a.normal, a.extra), (milli(500), n(0), n(0)));
+    b.war = true;
+    let a = b.allocate(n(150), n(0), n(0), 13, n(0));
+    assert_eq!(a.retool, a.pay);
+    assert_eq!(a.ongoing + a.starts, F::ZERO);
+}
+
+#[test]
+fn conversion_credit_tracks_both_demand_and_payment_even_in_a_five_week_month() {
+    let mut market = Market::empty(1);
+    market.price[0] = n(2);
+    let mut plan = Plan {
+        bills: Bills {
+            retool: n(100),
+            ..Default::default()
+        },
+        retool: milli(500),
+        ..Default::default()
+    };
+    for _ in 0..5 {
+        let mut orders = [(0, n(50))];
+        plan.fund_orders(&mut orders, 0);
+        assert_eq!(orders[0].1, n(25));
+        market.buy_ratio[0] = F::ONE;
+        plan.record_conversion(&orders, &market);
+    }
+    assert_eq!(
+        plan.account.retool_paid / plan.account.retool_weeks,
+        milli(500)
+    );
+    market.buy_ratio[0] = milli(500);
+    plan.record_conversion(&[(0, n(25))], &market);
+    assert_eq!(plan.account.retool_paid, milli(2750));
+    plan.record_conversion(&[], &market);
+    assert_eq!(plan.account.retool_weeks, n(7));
+    assert_eq!(plan.account.retool_paid, milli(2750));
 }

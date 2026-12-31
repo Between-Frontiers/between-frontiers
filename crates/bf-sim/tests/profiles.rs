@@ -184,10 +184,13 @@ fn a_campaign_of_before_goes_on_under_play() {
 }
 
 #[test]
-fn budget_classes_are_opt_in_and_only_play_enables_them() {
-    let off: Switches=ron::from_str("()").unwrap();
+fn budget_classes_wait_for_the_paired_runs_before_play() {
+    let off: Switches = ron::from_str("()").unwrap();
     assert!(!off.budget_classes);
-    for (name,enabled) in [("rd1",false),("play",true)] {
-        assert_eq!(off.with(&GameData::profile(&data(),name).unwrap()).unwrap().budget_classes,enabled);
+    for name in ["rd1", "play"] {
+        let profile = GameData::profile(&data(), name).unwrap();
+        let rules = off.with(&profile).unwrap();
+        assert!(!rules.budget_classes);
+        assert!(rules.with("budget_classes").unwrap().budget_classes);
     }
 }
