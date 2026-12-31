@@ -15,14 +15,22 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: trem2
-            sha: '3d4b3820f4aa0072f42d642c12439151ebf22cc9'
-            part: lib
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib -- --test-threads 2'
-          - branch: trem2
-            sha: '3d4b3820f4aa0072f42d642c12439151ebf22cc9'
-            part: schema
+          - branch: isl
+            sha: '98dd1dc284654f8a064290e354dc9de909814065'
+            part: sim
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test schools_on_account --test foreign_flow --test profiles -- --test-threads 2'
+          - branch: isl
+            sha: '98dd1dc284654f8a064290e354dc9de909814065'
+            part: bless
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference'
+          - branch: isl
+            sha: '98dd1dc284654f8a064290e354dc9de909814065'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: isl
+            sha: '98dd1dc284654f8a064290e354dc9de909814065'
+            part: hash
+            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
