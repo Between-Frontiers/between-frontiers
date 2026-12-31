@@ -46,6 +46,19 @@ pub(super) fn read(body: &[u8]) -> Result<(GameWorld, Differences), SaveError> {
     named::from_slice(&bytes, &super::CHANGES).map_err(malformed)
 }
 
+/// How many of the bytes are version 128's world: the fields that came after it follow them when a
+/// test writes today's world in postcard.
+#[cfg(test)]
+pub(super) fn length(body: &[u8]) -> usize {
+    let left = Cell::new(body);
+    let world = Saved {
+        bytes: &left,
+        shape: Shape::Type("GameWorld"),
+    };
+    named::to_vec(&world).unwrap();
+    body.len() - left.get().len()
+}
+
 #[derive(Clone, Copy)]
 enum Shape {
     Type(&'static str),

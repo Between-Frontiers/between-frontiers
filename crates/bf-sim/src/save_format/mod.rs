@@ -671,7 +671,11 @@ mod tests {
                 supported: WORLD_VERSION
             })
         );
-        for cut in [10, 40, bytes.len() / 2, bytes.len() - 1] {
+        // The fields that came after version 128 are not part of its world.
+        let body = split(&bytes).unwrap().body;
+        let end = bytes.len() - body.len() + postcard_128::length(body);
+        assert!(decode(&bytes[..end]).is_ok());
+        for cut in [10, 40, end / 2, end - 1] {
             assert!(decode(&bytes[..cut]).is_err(), "cut at {cut}");
         }
     }
