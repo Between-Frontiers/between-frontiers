@@ -15,22 +15,40 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: trem
-            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
-            part: check
-            args: 'check --workspace --tests --keep-going'
-          - branch: trem
-            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
+          - branch: lutas
+            sha: '33dac07ff9839c3c204baf71b0ad37a5efb604ab'
+            part: lutas
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test battles --test world_schema --test profiles --test wiki_reference --test save_threads'
+          - branch: terra
+            sha: 'd27addc47416d9014f7ab03c6d02d3ba00f2bf65'
+            part: terra
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test land_in_war --test war_will --test peace_request_stays --test peace_more_land --test own_offer --test world_schema --test profiles --test wiki_reference'
+          - branch: terra
+            sha: 'd27addc47416d9014f7ab03c6d02d3ba00f2bf65'
             part: clippy
             args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
-          - branch: trem
-            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
-            part: relogio
-            args: 'test -j 1 -p bf-client --no-fail-fast --test urgent_pause --test peace_table --test refused_order_notice'
-          - branch: trem
-            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
-            part: pedido
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test peace_request_stays'
+          - branch: lutas
+            sha: '33dac07ff9839c3c204baf71b0ad37a5efb604ab'
+            part: clippy
+            args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
+          - branch: terra
+            sha: 'd27addc47416d9014f7ab03c6d02d3ba00f2bf65'
+            part: rd1
+            args: 'run --release -j 2 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
+          - branch: lutas
+            sha: '33dac07ff9839c3c204baf71b0ad37a5efb604ab'
+            part: rd1
+            args: 'run --release -j 2 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
+          - branch: terra
+            sha: 'd27addc47416d9014f7ab03c6d02d3ba00f2bf65'
+            part: telas
+            args: 'test -j 1 -p bf-client --no-fail-fast --lib --test peace_table --test urgent_pause --test i18n_keys --test drawing_ratchet --test player_commands'
+          - branch: lutas
+            sha: '33dac07ff9839c3c204baf71b0ad37a5efb604ab'
+            part: telas
+            args: 'test -j 1 -p bf-client --no-fail-fast --test fronts_layout --test fronts_tab --test urgent_pause --test defence_table_layout --test war_decisions'
 
     env:
       CARGO_INCREMENTAL: '0'
