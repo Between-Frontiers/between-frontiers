@@ -750,6 +750,12 @@ rules! {
         /// (`crate::remainders`, docs/rounding.pt-BR.md). Off: they are dropped, and small territories lose few people.
         Experiment carry_vital_rest = false,
             "A fração de nascimento e de morte de cada mês fica para o mês seguinte. Desligada, ela se perde, e em território de poucos milhares de pessoas morre gente de menos.";
+        /// Each condition of a movement's cause may say where it already holds in full
+        /// (`politics::FullMarks`, docs/politics.pt-BR.md, "Onde a condição já é plena"), short of the
+        /// end of its range, and the movement may then grow faster. Only the revisionists have marks.
+        /// Read at load. Off: a condition holds in full only at the end of its range.
+        Experiment cause_full_mark = false,
+            "Cada condição de um movimento diz onde já vale por inteiro. No revisionismo, perder terra com 10 % do povo e ter 25 % de desempregados já é a força toda, e o movimento cresce até 15 pontos por ano. Desligada, a força toda só viria com o país inteiro perdido e todos sem emprego, e o movimento quase não cresce.";
         /// H7, historical characters (`characters`, `data/history/characters.ron`,
         /// `docs/history-rails.pt-BR.md`): each appears with a chance of 1/24 a month in its window
         /// while its condition holds, dies with its country's mortality, and a head of government

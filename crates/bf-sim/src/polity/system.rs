@@ -498,7 +498,7 @@ impl PoliticsSystem {
                     Measure::Indicator(x) => f.indicator(usize::from(x), row),
                     Measure::Effect(e) => Some(effects[scope][usize::from(e)]),
                 };
-                let mg = value.map_or(0, |v| margin(b, v, m.range()));
+                let mg = value.map_or(0, |v| margin(b, v, kind.range(i)));
                 if mg < pressure {
                     pressure = mg;
                     weakest = i as u8;

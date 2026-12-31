@@ -236,6 +236,26 @@ por renda: sem voto só o dinheiro fala; com sufrágio universal, cabeça e dinh
 - Movimentos de comunidade (`Targeted`) ficam parados até as comunidades entrarem nos pops;
   `independence` e `revisionism` crescem mas nunca vencem (pedem fronteira e guerra).
 
+### Onde a condição já é plena (chave `cause_full_mark`, desligada)
+
+A força de um movimento vai de zero, no limite de cada condição, a 1000, no fim da régua dela, e a
+condição mais fraca é a que manda. Para a terra perdida, o fim da régua é o país inteiro: a
+Alemanha, com 97 por mil do povo de 1925 em terra perdida, fica com força 49 por mais que o
+desemprego suba, e o revisionismo cresce no máximo 3 por mil ao ano.
+
+Com a chave, cada condição pode dizer onde já vale por inteiro (`full` em
+`data/politics/movements.ron`). O começo não muda. Por ora só o revisionismo tem marcas:
+
+| Condição | Começa | Plena sem a chave | Plena com a chave |
+|---|---:|---:|---:|
+| Terra perdida, por mil do povo | 50 | 1000 | 100 |
+| Desemprego, por mil de quem o movimento recruta | 80 | 1000 | 250 |
+| Crescimento por ano com força plena, por mil | – | 60 | 150 |
+
+São valores de desenho. A régua é o partido nazista, com 37 % dos votos em julho de 1932
+(`docs/ai.pt-BR.md`): três anos de crise plena levam o movimento a cerca de 45 % de quem ele
+recruta. A conta vale também para os movimentos das colônias, que ainda não têm marcas.
+
 ### Desemprego em lei própria (PV1, chave `unemployment_law_apart`, desligada)
 
 Hoje a lei de previdência traz dois efeitos juntos, a aposentadoria (`pension`) e o auxílio ao
