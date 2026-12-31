@@ -102,6 +102,10 @@ pub struct SupportRules {
     /// the enemy's falls below this, per mille. 0 off.
     #[serde(default)]
     pub peace_ratio: u32,
+    /// `Switches::declarer_fights_on`: that ratio does not count for the side that declared. Set
+    /// at load, never read from the file.
+    #[serde(skip)]
+    pub declarer_fights_on: bool,
     /// FN9 (`Switches::coalition_peace`): the peace between coalitions. The AI's account of a
     /// proposal with an enemy adds its forces' cost for this many thousandths of a year (the war
     /// that stops), and the losing leader proposes for its whole side, each member of the other
@@ -863,6 +867,7 @@ pub fn support_week(
                 || (player != Some(m)
                     && r.peace_ratio > 0
                     && super::will::power_ratio(mil, world, w, m) < r.peace_ratio
+                    && !(r.declarer_fights_on && w.side_a.contains(&m))
                     && !map
                         .colonial
                         .as_ref()

@@ -883,6 +883,35 @@ pub fn states_at_stake(
     at_stake.into_keys().collect()
 }
 
+/// The state an agenda of expansion asks `b` for (`Switches::agenda_demands`): of those of `b` on
+/// a land border of `a`'s (its colonies' too), the one with the most people. `None` without such
+/// a border, or if `a` recognises `b`'s border (`Switches::claim_treaty`).
+pub fn state_over_the_border(
+    s: &RelationsSetup,
+    world: &GameWorld,
+    (a, b): (u16, u16),
+) -> Option<u16> {
+    if s.claim_land.treaty && renounced(world, a, b) {
+        return None;
+    }
+    let mut ours = BTreeSet::new();
+    let mut theirs: BTreeMap<u16, i128> = BTreeMap::new();
+    for r in &world.econ.regions {
+        if r.market == a {
+            ours.insert(r.state);
+        } else if r.market == b {
+            *theirs.entry(r.state).or_default() += i128::from(r.population().max(0));
+        }
+    }
+    s.state_borders
+        .iter()
+        .flat_map(|&(x, y)| [(x, y), (y, x)])
+        .filter(|(x, _)| ours.contains(x))
+        .filter_map(|(_, y)| theirs.get(&y).map(|&p| (p, std::cmp::Reverse(y))))
+        .max()
+        .map(|(_, y)| y.0)
+}
+
 /// Measures the world.
 pub fn measure(
     s: &RelationsSetup,

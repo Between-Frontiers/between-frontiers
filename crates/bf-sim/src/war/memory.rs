@@ -15,6 +15,7 @@
 
 use std::collections::BTreeMap;
 
+use laplace_schelling::Date;
 use laplace_schelling::hash::{HashState, StateHasher};
 use laplace_schelling::schedule::{Cadence, TickCtx};
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,8 @@ use crate::econ::Economy;
 
 use super::state::WarState;
 
+use super::crisis::War;
+
 /// A whole memory, in the state's unit (per million).
 pub const WHOLE: u32 = 1_000_000;
 
@@ -34,6 +37,9 @@ pub struct MemoryRules {
     /// The dead of a war per million of the country's people that give a whole memory of
     /// losses.
     pub killed_full: u32,
+    /// `Switches::peace_memory`: each country's state when it leaves a war is kept.
+    #[serde(default)]
+    pub keeps_peace: bool,
 }
 
 /// What `country` remembers of its wars against `against`, each per million of a whole memory.
@@ -54,15 +60,51 @@ impl Memory {
     }
 }
 
+/// How `country` stood when the peace took it out of its last war against `against`: a record of
+/// that day, which does not fade.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeaceMemory {
+    pub country: u16,
+    /// The leader of the other side.
+    pub against: u16,
+    pub until: Date,
+    /// Its war support, per mille.
+    pub support: i32,
+    /// Weeks at war.
+    pub weeks: u32,
+    /// Its dead of the war, per million of its people.
+    pub killed_per_million: u64,
+}
+
 /// The memories, sorted by (country, against); empty with the switch off.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WarMemory {
     pub pairs: Vec<Memory>,
+    /// `Switches::peace_memory`: sorted by (country, against); `None` with the switch off.
+    #[serde(default)]
+    pub peaces: Option<Vec<PeaceMemory>>,
 }
 
 impl WarMemory {
     pub fn is_empty(&self) -> bool {
-        self.pairs.is_empty()
+        self.pairs.is_empty() && self.peaces.is_none()
+    }
+
+    /// How `country` stood at the end of each war it left, by enemy.
+    pub fn peaces_of(&self, country: u16) -> impl Iterator<Item = &PeaceMemory> {
+        let all = self.peaces.iter().flatten();
+        all.filter(move |p| p.country == country)
+    }
+
+    /// Keeps `p`, in the place of an earlier war against the same enemy.
+    fn keep(&mut self, p: PeaceMemory) {
+        let Some(all) = &mut self.peaces else {
+            return;
+        };
+        match all.binary_search_by_key(&(p.country, p.against), |x| (x.country, x.against)) {
+            Ok(i) => all[i] = p,
+            Err(i) => all.insert(i, p),
+        }
     }
 
     /// The memory of `country` against `against`.
@@ -99,6 +141,18 @@ impl HashState for WarMemory {
             h.write_u16(m.against);
             h.write_u32(m.losses);
             h.write_u32(m.occupation);
+        }
+        // Worlds without the state at the peace keep their hash.
+        if let Some(all) = &self.peaces {
+            h.write_len(all.len());
+            for p in all {
+                h.write_u16(p.country);
+                h.write_u16(p.against);
+                p.until.hash_state(h);
+                h.write_i64(i64::from(p.support));
+                h.write_u32(p.weeks);
+                h.write_u64(p.killed_per_million);
+            }
         }
     }
 }
@@ -180,6 +234,37 @@ pub fn month(rules: &MemoryRules, world: MemoryReads<'_>) -> WarMemory {
                 occupation,
             })
             .collect(),
+        peaces: (rules.keeps_peace).then(|| world.war_memory.peaces.clone().unwrap_or_default()),
+    }
+}
+
+/// `Switches::peace_memory`: writes how each country of the wars `over` stands, for those that
+/// `fights` says are in no other war. Called before the peace drops their support.
+pub fn at_peace(world: &mut GameWorld, over: &[War], fights: &dyn Fn(u16) -> bool, until: Date) {
+    if world.war_memory.peaces.is_none() {
+        return;
+    }
+    for w in over {
+        for (side, other) in [(&w.side_a, &w.side_b), (&w.side_b, &w.side_a)] {
+            let Some(&against) = other.first() else {
+                continue;
+            };
+            for &country in side.iter().filter(|&&c| !fights(c)) {
+                let Some(s) = world.war.fighting.support_of(country) else {
+                    continue;
+                };
+                let read = world.war.record.inputs_of(country);
+                let p = PeaceMemory {
+                    country,
+                    against,
+                    until,
+                    support: s.value,
+                    weeks: s.weeks,
+                    killed_per_million: read.map_or(0, |i| i.killed_per_million),
+                };
+                world.war_memory.keep(p);
+            }
+        }
     }
 }
 
@@ -259,6 +344,7 @@ mod tests {
                     occupation: 0,
                 },
             ],
+            peaces: None,
         };
         assert_eq!(w.term(1, 2), 600);
         assert_eq!(w.term(2, 1), 600);

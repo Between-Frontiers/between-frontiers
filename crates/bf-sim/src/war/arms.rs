@@ -493,6 +493,16 @@ pub fn breaches_by_category(rules: &ArmsRules, mil: &Military, world: &GameWorld
     out
 }
 
+/// Whether `tag` keeps a cap by type in agreement `a`.
+pub fn gives_caps(a: &crate::treaty::Agreement, tag: &str) -> bool {
+    a.kept.iter().any(|c| match &c.kind {
+        ClauseKind::ArmsLimit { caps } => {
+            caps.iter().any(|x| x.party == tag && x.category.by_type())
+        }
+        _ => false,
+    })
+}
+
 /// `tag` denounces the caps it gives in agreement `agreement` (AL6, `GameCommand::DenounceArms`):
 /// they fall at once; the week's step prices the breach of each clause ([`ArmsWeek`]).
 pub fn denounce(world: &mut GameWorld, tag: &str, agreement: u32) {

@@ -12,7 +12,7 @@
 //! weights are DESIGN VALUES; a dated milestone would follow HR12 (none here). Nothing is kept in
 //! the save: the condition is the memory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laplace_schelling::Fixed;
 use serde::Deserialize;
@@ -65,6 +65,10 @@ pub struct AgendaDef {
     /// Whether it adds its weight to the drive to rearm (IA15).
     #[serde(default)]
     pub rearm: bool,
+    /// What must hold too for it to demand land of those it is `against`
+    /// (`Switches::agenda_demands`); empty: whenever it holds; absent: it never demands.
+    #[serde(default)]
+    pub demands: Option<Vec<AgendaCondition>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -91,6 +95,7 @@ pub struct Agenda {
     pub weight: i32,
     pub against: Vec<u16>,
     pub rearm: bool,
+    demands: Option<Vec<Cond>>,
 }
 
 /// The agendas resolved against the catalogues and the countries, for the AI.
@@ -116,14 +121,13 @@ impl AgendasFile {
                     .map(|i| i as u16)
                     .ok_or_else(|| at(&format!("unknown country {t}")))
             };
-            let mut when = Vec::new();
-            for c in &a.when {
+            let cond = |c: &AgendaCondition| -> Result<Cond, String> {
                 let entry = |c: Condition| {
                     crate::history_entries::resolve_condition(p, &c)
                         .map(Cond::Entry)
                         .map_err(|m| at(&m))
                 };
-                when.push(match c {
+                Ok(match c {
                     AgendaCondition::Law(k) => entry(Condition::Law(k.clone()))?,
                     AgendaCondition::NotLaw(k) => entry(Condition::NotLaw(k.clone()))?,
                     AgendaCondition::Movement(k, v) => entry(Condition::Movement(k.clone(), *v))?,
@@ -135,8 +139,13 @@ impl AgendasFile {
                             .ok_or_else(|| at(&format!("unknown good {g}")))?,
                         *v,
                     ),
-                });
-            }
+                })
+            };
+            let when = a.when.iter().map(cond).collect::<Result<_, _>>()?;
+            let demands = match &a.demands {
+                Some(d) => Some(d.iter().map(cond).collect::<Result<_, _>>()?),
+                None => None,
+            };
             if a.name.pt.trim().is_empty() || a.name.en.trim().is_empty() {
                 return Err(at("a name in both languages"));
             }
@@ -150,10 +159,29 @@ impl AgendasFile {
                 weight: a.weight,
                 against: a.against.iter().map(|t| tag(t)).collect::<Result<_, _>>()?,
                 rearm: a.rearm,
+                demands,
             });
         }
         Ok(AgendasSetup { agendas })
     }
+}
+
+/// Whether every condition holds in country `c`; `idle` keeps the unemployment already measured.
+fn all_hold(when: &[Cond], world: &GameWorld, c: usize, idle: &mut BTreeMap<usize, Fixed>) -> bool {
+    if c >= world.econ.markets.len() {
+        return false;
+    }
+    when.iter().all(|w| match *w {
+        Cond::Entry(ref r) => {
+            let u = if matches!(r, Resolved::Unemployment(_)) {
+                *idle.entry(c).or_insert_with(|| unemployment_of(world, c))
+            } else {
+                Fixed::ZERO
+            };
+            crate::history_entries::holds(r, world, c, u)
+        }
+        Cond::Dependence(g, at) => dependence(world, c, g) >= u32::from(at),
+    })
 }
 
 /// The share of `c`'s demand for good `g` met by imports last week, per mille.
@@ -241,25 +269,25 @@ impl AgendasSetup {
         let mut idle: BTreeMap<usize, Fixed> = BTreeMap::new();
         self.agendas
             .iter()
-            .map(|a| {
-                let c = usize::from(a.country);
-                if c >= world.econ.markets.len() {
-                    return false;
-                }
-                a.when.iter().all(|w| match *w {
-                    Cond::Entry(ref r) => {
-                        let needs = matches!(r, Resolved::Unemployment(_));
-                        let u = if needs {
-                            *idle.entry(c).or_insert_with(|| unemployment_of(world, c))
-                        } else {
-                            Fixed::ZERO
-                        };
-                        crate::history_entries::holds(r, world, c, u)
-                    }
-                    Cond::Dependence(g, at) => dependence(world, c, g) >= u32::from(at),
-                })
-            })
+            .map(|a| all_hold(&a.when, world, usize::from(a.country), &mut idle))
             .collect()
+    }
+
+    /// The pairs (country, target) of the agendas that demand land now
+    /// (`Switches::agenda_demands`).
+    pub fn demands(&self, world: &GameWorld) -> BTreeSet<(u16, u16)> {
+        let mut idle: BTreeMap<usize, Fixed> = BTreeMap::new();
+        let mut out = BTreeSet::new();
+        for a in &self.agendas {
+            let c = usize::from(a.country);
+            if let Some(d) = &a.demands
+                && all_hold(&a.when, world, c, &mut idle)
+                && all_hold(d, world, c, &mut idle)
+            {
+                out.extend(a.against.iter().map(|&t| (a.country, t)));
+            }
+        }
+        out
     }
 
     /// The term of every pair (country, target) the agendas that hold aim at, summed.

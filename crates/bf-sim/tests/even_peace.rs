@@ -163,11 +163,18 @@ fn the_war_ends_on_the_day_of_the_signature() {
         assert_eq!(w.econ.regions[*region as usize].market, owner, "{kind:?}");
         assert!(w.war.fighting.control.is_empty());
         assert!(w.war.fighting.support.is_empty());
+        // `peace_memory`: how the new country stood that day outlives its support.
+        let kept: Vec<_> = w.war_memory.peaces_of(new).collect();
+        assert_eq!(kept.len(), 1, "{kind:?}");
+        assert_eq!((kept[0].against, kept[0].until), (bra, MONDAY));
+        assert!(kept[0].weeks >= 1, "{:?}", kept[0]);
         for c in [bra, new] {
             assert!(!w.war.countries[usize::from(c)].mobilized);
         }
         // And the week after finds nothing left to end.
         s.sim.run_until(Date::new(1925, 2, 17));
         assert_eq!(s.world().records.wars.len(), 1);
+        let after = s.world().war_memory.peaces_of(new).count();
+        assert_eq!(after, 1, "the month of the memories keeps it");
     }
 }

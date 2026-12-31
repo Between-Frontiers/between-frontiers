@@ -37,6 +37,12 @@ const ADDED: &[Added] = &[
               no war, no law refused and no movement for the land",
     },
     Added {
+        ty: "WarMemory",
+        field: "peaces",
+        why: "how a country stood when it left a war was lost at the peace; the first month with the \
+              switch on starts the record",
+    },
+    Added {
         ty: "GameWorld",
         field: "tension",
         why: "no state's tension was reckoned; the first month with the switch on reckons it",

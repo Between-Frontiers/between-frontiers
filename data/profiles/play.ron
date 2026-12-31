@@ -11,6 +11,7 @@
 // campaign still turns them off together.
 (
     switches: [
+        "agenda_demands", "agenda_rearms", "declarer_fights_on", "join_to_contain", "peace_memory",
         "account_by_people", "account_full_value", "agenda_tension", "power_lines", "power_rivalry",
         "rival_race", "ai_agreements", "ai_alliance", "ai_budget", "ai_cause", "ai_crisis",
         "ai_currency", "ai_denounce", "ai_deterrence", "ai_economic_pressure", "ai_fleet",

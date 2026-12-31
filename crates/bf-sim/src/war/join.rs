@@ -117,6 +117,23 @@ pub fn entries(s: &ShadowSetup, rel: &Relations, world: &GameWorld, year: i32) -
         .as_deref()
         .map(|g| g.pairs(&g.active(world)))
         .unwrap_or_default();
+    // `join_to_contain`: what a great power `c` stands to lose if the stronger side wins, per
+    // mille: the power of its great power most hostile to `c` with what it would take, over
+    // `c`'s, times that hostility.
+    let danger = |c: u16, win: &[u16], lose: &[u16]| -> Option<(u16, u32)> {
+        let k = r.contain.filter(|_| great(c))?;
+        let taken: u64 = lose.iter().map(|&x| u64::from(cinc(x))).sum();
+        win.iter()
+            .filter(|&&e| great(e))
+            .map(|&e| (rel.hostility(c, e), e))
+            .filter(|(h, _)| *h >= k.hostility_min.max(1))
+            .max_by_key(|&(h, e)| (h, std::cmp::Reverse(e)))
+            .map(|(h, e)| {
+                let v = (u64::from(cinc(e)) + taken) * h.unsigned_abs() as u64
+                    / u64::from(cinc(c).max(1));
+                (e, v.min(1000) as u32)
+            })
+    };
     let mut out = Vec::new();
     for c in 0..world.countries.len() as u16 {
         if Some(c) == player || super::budget::at_war(world, usize::from(c)) || power(c) == 0 {
@@ -142,6 +159,44 @@ pub fn entries(s: &ShadowSetup, rel: &Relations, world: &GameWorld, year: i32) -
                 );
                 if pw <= pl {
                     continue;
+                }
+                // Entering to hold the stronger side back, by the same cost.
+                if let Some((against, st)) = danger(c, win, lose)
+                    && let Some(k) = r.contain
+                    && !win.iter().any(|&e| {
+                        (world.treaties.duties(&tc, &tag(world, e)).iter())
+                            .any(|d| d.party == tc && d.kind == DutyKind::NotAttack)
+                    })
+                    && !crate::shadow::escalation_bars(r, &s.military, world, c, win)
+                {
+                    let mine = pl + power(c) * reach(c, against) / 1000;
+                    let ratio = (mine * 1000 / pw.max(1)).min(1_000_000) as u32;
+                    let cost = (per_year * u64::from(r.war_years) * 1000 / u64::from(ratio.max(1)))
+                        .min(1_000_000) as u32;
+                    let score = i64::from(st) - i64::from(cost);
+                    if ratio >= k.ratio
+                        && score >= 0
+                        && best.as_ref().is_none_or(|(x, _)| score > *x)
+                    {
+                        let side = match side {
+                            CallSide::Attacker => CallSide::Defender,
+                            CallSide::Defender => CallSide::Attacker,
+                        };
+                        best = Some((
+                            score,
+                            Entry {
+                                war: w.id,
+                                party: c,
+                                side,
+                                against,
+                                stake: st,
+                                ratio,
+                                cost,
+                                push: 0,
+                                agenda: 0,
+                            },
+                        ));
+                    }
                 }
                 // The stake: the largest against a member of the losing side.
                 let Some((against, st)) = lose
