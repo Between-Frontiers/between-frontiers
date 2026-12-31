@@ -543,10 +543,13 @@ encomendadas viram níveis do Estado; as outras ficam com os donos privados, que
   não há quem o feche, e a planta encolhe pela regra de sempre, primeiro nos níveis privados.
 - **Só com** `state_industry` e `state_levels_obey`. Não muda o save.
 
-`Aberto`: a chave entra no perfil `play` depois do par de rodadas de 1925 a 1935, com receita, dívida
-e calotes por país.
+**Medida (31/12), que deixa a chave fora do `play`.** Um par de rodadas do `play` de 1925 a 1935, com
+e sem ela, contra o limite escrito antes: nenhum país perde mais de 1 % da receita nem ganha um
+calote. Dos 83 países, 11 perdem mais de 1 % (Suécia 6,3 %, Butão 3,0 %, Nepal 2,5 %) e Liechtenstein
+tem um calote a mais; a receita mediana cai 0,1 %. Um par só não separa a regra do ruído em cada
+país. `Aberto`: por que a Suécia perde tanto.
 
-## Vender o que é do Estado (chave `state_sales`, desligada)
+## Vender o que é do Estado (chave `state_sales`, só no perfil `play`)
 
 O governo põe à venda níveis do Estado de um prédio num estado do país (`SellStateLevels`); escola,
 hospital e universidade são prédio público e ficam fora. A ordem fica aberta até o último nível ou
@@ -594,6 +597,11 @@ até o governo desistir. O que já foi vendido não volta. O código é `econ/st
 
 - **No orçamento** (`screens/budget.rs`): a semana da venda mostra o que entrou numa linha própria. O
   valor não é anual e fica fora da receita e do saldo, porque entra uma vez só.
+
+**Medida (31/12): há quem compre.** No `play` de 1925 a 1935, em 132 meses, metade dos 83 países tem
+dinheiro livre no fundo em todos os meses, e três quartos em 116 ou mais; 1 país nunca tem e 4 têm em
+menos de um décimo dos meses. No melhor mês, o fundo das grandes economias paga de 0,4 % a 0,9 % do
+PIB.
 
 `Aberto`: a venda decidida pelos outros países.
 
