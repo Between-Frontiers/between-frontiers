@@ -47,8 +47,9 @@ pub fn campaign_alike(alike: usize, n: usize) -> Session {
         )
         .expect("the works");
         if round == 0 && alike > 0 {
-            let trade = v.buildable.iter().find(|b| b.building == "trade_center");
-            let trade = trade.expect("trade takes works");
+            // Trade is not a public service: the state orders it with the factories.
+            let trade = v.factories.iter().find(|b| b.building == "trade_center");
+            let trade = trade.expect("the state builds trade");
             for _ in 0..alike {
                 s.submit(GameCommand::AddWork {
                     tag: TAG.into(),
