@@ -15,10 +15,22 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: trem
-            sha: '68c80c147494cfceeeb4afda1cf8b1a8b84336ea'
-            part: viagem
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test march_to_the_line -- --nocapture'
+          - branch: terra
+            sha: '9ca4b2c3a4d7b2deccf874444dfd3835dfbfefa8'
+            part: regra
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test land_in_war'
+          - branch: terra
+            sha: '9ca4b2c3a4d7b2deccf874444dfd3835dfbfefa8'
+            part: medida
+            args: 'test --release -j 2 -p bf-sim --test land_in_war -- --ignored --nocapture --test-threads 1'
+          - branch: terra
+            sha: '9ca4b2c3a4d7b2deccf874444dfd3835dfbfefa8'
+            part: mesa
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test war_will --test even_peace --test own_offer --test land_price --test peace_asks_return --test treaty_whole --test treaties_table --test peace_more_land --test peace_request_stays --test profiles --test wiki_reference --test world_schema'
+          - branch: terra
+            sha: '9ca4b2c3a4d7b2deccf874444dfd3835dfbfefa8'
+            part: check
+            args: 'check --workspace --tests --keep-going'
 
     env:
       CARGO_INCREMENTAL: '0'
