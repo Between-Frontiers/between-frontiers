@@ -94,6 +94,8 @@ pub struct Yearly {
     pub if_sold: bool,
     /// `Switches::nuclear_capital` ([`SwitchRule::nuclear_capital`]).
     pub nuclear_capital: bool,
+    /// `Switches::deep_power_lack_asks` ([`SwitchRule::deep_lack`]).
+    pub deep_lack: bool,
     /// ES1 (`Switches::taxes_climb_back`): see `public::yearly_taxes`.
     pub taxes_climb_back: bool,
     /// `Switches::taxes_come_down`: see `public::yearly_taxes`.
@@ -173,6 +175,7 @@ impl System<GameWorld> for Yearly {
                     tractor: self.tractor,
                     if_sold: self.if_sold,
                     nuclear_capital: self.nuclear_capital,
+                    deep_lack: self.deep_lack,
                     // Only with `gradual`, which leaves this branch.
                     weekly_orders: false,
                     state_levels: false,

@@ -62,6 +62,7 @@ fn switched(d: &GameData, mut w: GameWorld, if_sold: bool) -> (Vec<usize>, Vec<u
             tractor: false,
             if_sold,
             nuclear_capital: false,
+            deep_lack: false,
             state_levels: false,
             weekly_orders: false,
         },

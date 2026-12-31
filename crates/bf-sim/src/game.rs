@@ -3601,6 +3601,7 @@ pub fn schedule_with_diag(
             real_loss: switches.switch_by_real_loss,
             if_sold: switches.staple_farms_switch_if_sold,
             nuclear_capital: switches.nuclear_capital,
+            deep_lack: switches.deep_power_lack_asks,
             taxes_climb_back: switches.taxes_climb_back,
             taxes_come_down: switches.taxes_come_down,
             crisis_works: switches.crisis_works,
