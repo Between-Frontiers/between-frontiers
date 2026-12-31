@@ -304,7 +304,7 @@ fn conference() {
             .war
             .colonial
             .iter()
-            .filter(|x| k.civil_of(x).is_some())
+            .filter(|x| k.civil_of(w, x).is_some())
             .map(|x| (x.owner, x.colony))
             .collect();
         for x in &now {
