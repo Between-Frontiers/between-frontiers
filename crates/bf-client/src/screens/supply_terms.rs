@@ -7,12 +7,12 @@ use bf_sim::supply_offer::Home;
 use bf_sim::treaty::{Clause, ClauseKind, Side, SupplyMode, SupplyPrice};
 use bf_ui_kit::theme::sans_medium;
 use bf_ui_kit::tokens::{control, size, space};
-use bf_ui_kit::{Button, ButtonSize, figure};
+use bf_ui_kit::{Button, ButtonSize};
 use egui::{Align, Layout, Popup, PopupCloseBehavior, Rect, Ui, vec2};
 use laplace_schelling::Fixed;
 
 use super::budget::pct;
-use super::gov_ui::{STEP_VALUE_W, StepOut, StepTips, Typed, stepper_typed, typed_pct};
+use super::gov_ui::{STEP_VALUE_W, StepOut, StepTips, Typed, step_width, stepper_typed, typed_pct};
 use super::list_tools::{self, ListTools};
 use super::treaty_sheet::{Cast, control, width_of};
 use super::treaty_table::{Edit, TableUi, f, years};
@@ -142,8 +142,7 @@ pub(super) fn controls(
     let label = i18n.tr("table-param-quantity");
     // "13,5 milhões" is wider than the figures the stepper was made for.
     let shown = i18n.compact(now);
-    let text_w = width_of(ui, &shown, figure(ui, sans_medium(size::BODY))) + 2.0 * space::SM;
-    let value_w = STEP_VALUE_W.max(text_w);
+    let value_w = step_width(ui, std::slice::from_ref(&shown));
     let out = control(ui, &label, wide - STEP_VALUE_W + value_w, |ui| {
         stepper_typed(
             ui,
@@ -232,11 +231,13 @@ pub(super) fn controls(
             let max = (world * DEAREST).max(now).max(step);
             let label = i18n.tr("table-param-price");
             let id = format!("treaty.param.{ci}.price");
-            let out = control(ui, &label, wide, |ui| {
+            let shown = money(i18n, now);
+            let value_w = step_width(ui, std::slice::from_ref(&shown));
+            let out = control(ui, &label, wide - STEP_VALUE_W + value_w, |ui| {
                 stepper_typed(
                     ui,
-                    &money(i18n, now),
-                    STEP_VALUE_W,
+                    &shown,
+                    value_w,
                     &label,
                     now > step,
                     now < max,
