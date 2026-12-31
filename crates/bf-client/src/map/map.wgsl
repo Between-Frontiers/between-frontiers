@@ -514,7 +514,7 @@ fn sheet(uv: vec2<f32>, at: vec2<f32>) -> vec4<f32> {
             // last row of the palette holds by the number in the alpha.
             let row = i32(textureDimensions(palette).y) - 1;
             let by = textureLoad(palette, vec2<i32>(i32(mark * 255.0 + 0.5) - 1, row), 0).rgb;
-            let stripe = fract((in.pos.x - in.pos.y) / 11.0);
+            let stripe = fract((at.x - at.y) / 11.0);
             let ink = smoothstep(0.22, 0.30, stripe) * (1.0 - smoothstep(0.70, 0.78, stripe));
             col = mix(col, by * (0.95 + grain * 0.07), ink * 0.88);
         } else if (mark < 0.75) {
