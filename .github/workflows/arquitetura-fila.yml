@@ -1,0 +1,21 @@
+name: arquitetura fila
+on:
+  push:
+    branches: ["diag/arquitetura-fila"]
+concurrency: { group: arquitetura-fila, cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  rd1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      # The measured profile: 10 and 101 years, to compare with 7c5e4305 and 5e00c221.
+      - run: |
+          for y in 10 101; do ./target/release/bf-bench --game --profile rd1 --years $y --out rd1-$y.json --history-out history-$y.json | tail -40 & done; wait
+          grep -oE '"[a-z_]*hash[a-z_]*": *"?[0-9a-f]{16,}' rd1-10.json rd1-101.json
+      # The profile the game opens with, a player's orders, saved and reopened.
+      - run: ./target/release/bf-bench --game --years 1 --profile play --orders tools/ci/play-orders.ron --check-determinism --save-at 1925-01-20,1925-03-02 --out play.json | tail -40
