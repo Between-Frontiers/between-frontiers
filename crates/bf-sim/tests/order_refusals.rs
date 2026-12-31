@@ -57,7 +57,7 @@ fn a_work_refused_says_why_and_changes_nothing() {
     let whys: Vec<WorkRefusal> = (s.take_refused().into_iter())
         .map(|r| match r {
             Refused::Work { why, .. } => why,
-            Refused::Line { .. } => panic!("no line was asked for"),
+            _ => panic!("only works were asked for"),
         })
         .collect();
     assert_eq!(whys, [WorkRefusal::NoCoast, WorkRefusal::Foreign]);
@@ -97,7 +97,7 @@ fn a_line_refused_says_why_and_is_not_asked_for() {
         let all = s.take_refused().into_iter();
         all.map(|r| match r {
             Refused::Line { why, .. } => why,
-            Refused::Work { .. } => panic!("no work was asked for"),
+            _ => panic!("only lines were asked for"),
         })
         .collect()
     };

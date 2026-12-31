@@ -143,7 +143,7 @@ fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow) -> Option<Act> {
 fn sent(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>, act: &Act) -> bool {
     let mut goes = true;
     if let Act::Command(GameCommand::SetMethod { method, .. }) = act {
-        let refused = method.is_some() && !v.may_fix;
+        let refused = method.is_some() && !v.can_fix(k);
         goes = !refused || waiting::counts_from(ui.ctx(), Order::Method).is_none();
         ui.data_mut(|d| {
             if refused {
@@ -256,7 +256,7 @@ pub fn strip(
 
 fn refused(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>) -> bool {
     let at = ui.data(|d| d.get_temp::<Refused>(refused_id()));
-    at == Some((k.kind, target.region())) && !v.may_fix
+    at == Some((k.kind, target.region())) && !v.can_fix(k)
 }
 
 /// [`opened`] has something to show under the strip.
@@ -553,7 +553,7 @@ fn figures(
     }
     who(ui, i18n, v, k, m);
     if k.methods.len() > 1 {
-        when(ui, i18n, v, target);
+        when(ui, i18n, v, k, target);
     }
 }
 
@@ -652,6 +652,9 @@ fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow
     }
     if !v.rule_on {
         bf_ui_kit::small(ui, &i18n.tr("methods-fixed-off"));
+    } else if v.own_only(k) {
+        bf_ui_kit::small(ui, &own_note(i18n, k));
+        waiting::from_line(ui, i18n, Order::Method);
     } else if !v.may_fix {
         let key = if k.fixed.is_some() {
             "methods-fixed-resting"
@@ -678,8 +681,46 @@ fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow
     }
 }
 
+/// Under laissez-faire, with levels of the state's: what the government picks, and how far its
+/// order is.
+fn own_note(i18n: &I18n, k: &KindMethods) -> String {
+    let n = |v: i64| Arg::String(i18n.int(v));
+    let who = i18n.tr_args(
+        "methods-own",
+        &[
+            ("own", n(k.own)),
+            ("all", n(k.levels)),
+            ("count", Arg::Num(k.own as f64)),
+            ("private", Arg::Num((k.levels - k.own) as f64)),
+            ("others", n(k.levels - k.own)),
+        ],
+    );
+    let mut out = vec![who, i18n.tr("methods-own-pays")];
+    let Some(o) = &k.order else {
+        return out.join(" ");
+    };
+    if o.to_switch == 0 && o.coming == 0 {
+        out.push(i18n.tr("methods-own-done"));
+    } else {
+        let args = [
+            ("on", n(o.on_it)),
+            ("own", n(o.own)),
+            ("coming", n(o.coming)),
+        ];
+        out.push(i18n.tr_args("methods-own-progress", &args));
+    }
+    let unpaid = o.to_switch - o.cannot - o.pays_now;
+    if unpaid > 0 {
+        out.push(i18n.tr_args("methods-own-cash", &[("n", n(unpaid))]));
+    }
+    if o.cannot > 0 {
+        out.push(i18n.tr_args("methods-own-cannot", &[("n", n(o.cannot))]));
+    }
+    out.join(" ")
+}
+
 /// When the plants switch.
-fn when(ui: &mut Ui, i18n: &I18n, v: &MethodsView, target: Target<'_>) {
+fn when(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, target: Target<'_>) {
     let month = match target {
         Target::State(r) => r.month,
         Target::Country => None,
@@ -700,6 +741,9 @@ fn when(ui: &mut Ui, i18n: &I18n, v: &MethodsView, target: Target<'_>) {
         (None, None) => i18n.tr("methods-when-january"),
     };
     bf_ui_kit::small(ui, &text);
+    if v.weekly_orders && v.can_fix(k) {
+        bf_ui_kit::small(ui, &i18n.tr("methods-when-order"));
+    }
     if v.first_year {
         bf_ui_kit::small(ui, &i18n.tr("methods-when-first"));
     }

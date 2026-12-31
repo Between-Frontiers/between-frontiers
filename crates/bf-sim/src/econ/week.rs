@@ -167,6 +167,8 @@ pub struct Week {
     pub basics_by_own_goods: bool,
     /// `game::Switches::state_firm_profit_once`: the fund does not pay the state firms' profit.
     pub state_firm_profit_once: bool,
+    /// `Switches::state_levels_obey`: under an order the state's levels are those that run it.
+    pub state_levels_obey: bool,
     /// Capital crosses borders (`game::Switches::foreign_flow`); off, the week runs as before
     /// it: no foreign owner is read, no profit is remitted, no work becomes a stake.
     pub foreign_flow: bool,
@@ -1105,7 +1107,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     abroad: &[(u16, u16, Fixed)],
     fiscal_capacity: Option<Fixed>,
     fade: &[Fixed],
-    owned: &[(u16, i64)],
+    owned: &[super::industry::Owned],
     terms: &[Vec<MethodTerms>],
     // EW1 (A): what the state's empty manual places raise its wage share by (`econ::scarcity`);
     // 1 with the switch off.
@@ -1224,15 +1226,12 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
         }
         // The state's levels of a common plant (`econ::industry`, E0): their share of the
         // profit, or of the loss, is the treasury's, as a state firm's (E2).
-        let own = owned
-            .iter()
-            .find(|e| e.0 == p.kind)
-            .map_or(0, |e| e.1.min(p.levels));
-        let (theirs, profit_kept) = if own > 0 && p.levels > 0 {
-            let s = profit.mul_ratio(own, p.levels);
-            (s, profit - s)
-        } else {
-            (Fixed::ZERO, profit)
+        let (theirs, profit_kept) = match super::industry::state_part(&r.plants, i, owned) {
+            Some((own, all)) => {
+                let s = profit.mul_ratio(own, all);
+                (s, profit - s)
+            }
+            None => (Fixed::ZERO, profit),
         };
         state_firm_profit += theirs;
         if b.state_firm {
@@ -2406,7 +2405,17 @@ impl System<GameWorld> for Week {
         let local = cleared.regions;
         let wages = super::monthly::market_wages(econ, self.wage_floor);
         // The state's levels of each region's common plants (`econ::industry`, E0).
-        let state_levels = &world.industry.state_levels;
+        let state_levels: Vec<Vec<super::industry::Owned>> = (world.industry.state_levels.iter())
+            .enumerate()
+            .map(|(ri, list)| {
+                let order = |kind| {
+                    (self.state_levels_obey)
+                        .then(|| super::industry::state_order(world, ri, kind))
+                        .flatten()
+                };
+                list.iter().map(|&(k, n)| (k, n, order(k))).collect()
+            })
+            .collect();
         let owned = |ri: usize| state_levels.get(ri).map_or(&[][..], Vec::as_slice);
         let terms = method_terms(cat);
         // Capital across borders is tested once: off, this is the loop of before it.
@@ -3297,7 +3306,7 @@ mod tests {
             // A week with no buyer turns the same plants' profit into a loss.
             let mut unsold = View::last_week(cat, m, r, nat);
             unsold.sell.iter_mut().for_each(|s| *s = Fixed::ZERO);
-            let settle = |v: &View, owned: &[(u16, i64)], once: bool| {
+            let settle = |v: &View, owned: &[super::super::industry::Owned], once: bool| {
                 settle_region::<true, false>(
                     cat,
                     m,
@@ -3318,7 +3327,7 @@ mod tests {
                     once,
                 )
             };
-            let all: Vec<(u16, i64)> = r.plants.iter().map(|p| (p.kind, p.levels)).collect();
+            let all: Vec<_> = r.plants.iter().map(|p| (p.kind, p.levels, None)).collect();
             for v in [&v, &unsold] {
                 assert_eq!(settle(v, &[], false), settle(v, &[], true));
                 let (off, mut on) = (settle(v, &all, false), settle(v, &all, true));
@@ -3331,6 +3340,99 @@ mod tests {
             }
         }
         assert!(gains > 0 && losses > 0, "{gains} gains, {losses} losses");
+    }
+
+    /// A kind changing method runs in two plants side by side: the state that owns five of ten
+    /// levels gets the profit of five, or bears the loss of five, however they are split.
+    #[test]
+    fn the_state_earns_on_its_levels_once_whatever_their_split() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let data = crate::data::GameData::load(&root).unwrap();
+        let cat = &*data.catalogue;
+        let world = data.new_world();
+        let econ = &world.econ;
+        let unlocks = Unlocks::new(cat, 1925, data.tree.as_deref(), &world.research);
+        let national = super::super::local::national(
+            cat,
+            data.tree.as_deref(),
+            &world.research,
+            econ.markets.len(),
+        );
+        let terms = method_terms(cat);
+        let (mut gains, mut losses) = (0, 0);
+        for r in &econ.regions {
+            let nat = &national[r.market as usize];
+            let m = &econ.markets[r.market as usize];
+            let Some(at) = r.plants.iter().position(|p| {
+                let b = &cat.buildings[p.kind as usize];
+                p.levels > 0 && !(b.public || b.informal || b.state_firm)
+            }) else {
+                continue;
+            };
+            // Ten levels: whole, and as six and four on the same method, so that nothing but the
+            // split tells the two apart.
+            let mut whole = r.clone();
+            whole.plants[at].levels = 10;
+            let mut split = whole.clone();
+            split.plants[at].levels = 6;
+            let twin = super::super::Plant {
+                levels: 4,
+                ..split.plants[at].clone()
+            };
+            split.plants.insert(at + 1, twin);
+            let kind = r.plants[at].kind;
+            let mixes = NeedMixes::new(cat, &m.price, &unlocks.goods);
+            let firms = |r: &Region, sold: bool, own: i64| {
+                let orders = region_orders::<true>(
+                    cat,
+                    econ,
+                    r,
+                    &unlocks.goods,
+                    nat,
+                    &[],
+                    Fixed::ZERO,
+                    &[],
+                    &mixes,
+                    Fixed::ZERO,
+                );
+                let mut v = View::last_week(cat, m, r, nat);
+                if !sold {
+                    v.sell.iter_mut().for_each(|s| *s = Fixed::ZERO);
+                }
+                let s = settle_region::<true, false>(
+                    cat,
+                    m,
+                    r,
+                    &orders,
+                    Fixed::from_int(3),
+                    &v,
+                    &[],
+                    None,
+                    &[],
+                    &[(kind, own, None)],
+                    &terms,
+                    Fixed::ONE,
+                    &[],
+                    Fixed::ONE,
+                    false,
+                    false,
+                    true,
+                );
+                s.firms
+            };
+            for sold in [true, false] {
+                let ten = firms(&whole, sold, 10) - firms(&whole, sold, 0);
+                let five = firms(&whole, sold, 5) - firms(&whole, sold, 0);
+                let twins = firms(&split, sold, 5) - firms(&split, sold, 0);
+                // Rounding of the staffing of six and four levels, and of each part.
+                let near = |a: Fixed, b: Fixed| (a - b).abs() <= milli(20) + ten.abs() / 200;
+                assert!(near(five * 2, ten), "{five} twice is not {ten}");
+                assert!(near(twins, five), "split {twins}, whole {five}, ten {ten}");
+                gains += usize::from(five > Fixed::ONE);
+                losses += usize::from(five < -Fixed::ONE);
+            }
+        }
+        assert!(gains > 20 && losses > 20, "{gains} gains, {losses} losses");
     }
 
     /// `basics_by_own_goods` moves only the satisfaction of tier 1: in every state of 1925, with

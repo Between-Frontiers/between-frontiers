@@ -1,9 +1,10 @@
 //! Yearly systems: the change of production methods, schooling, and the statistics.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use laplace_schelling::Fixed;
 use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
+use laplace_schelling::{Fixed, Weekday};
 use rayon::prelude::*;
 
 use super::catalogue::Catalogue;
@@ -172,10 +173,13 @@ impl System<GameWorld> for Yearly {
                     tractor: self.tractor,
                     if_sold: self.if_sold,
                     nuclear_capital: self.nuclear_capital,
+                    // Only with `gradual`, which leaves this branch.
+                    weekly_orders: false,
+                    state_levels: false,
                 },
                 world,
                 year,
-                None,
+                Turn::Year,
             )
         };
         // Schooling: literacy closes part of its gap each year, faster where people are richer
@@ -552,6 +556,37 @@ pub struct SwitchRule {
     /// `Switches::nuclear_capital`: the capital of the method a plant already runs does not count
     /// against changing it.
     pub nuclear_capital: bool,
+    /// `Switches::orders_on_monday`: the methods the government fixed are [`OrderedMethods`]'s,
+    /// every week, and the state's turn leaves them alone.
+    pub weekly_orders: bool,
+    /// `Switches::state_levels_obey`: an order holds for the state's own levels under any law, and
+    /// the treasury pays their switch ([`state_switches`]).
+    pub state_levels: bool,
+}
+
+/// Whose turn it is to look at the methods.
+#[derive(Clone, Copy)]
+enum Turn<'a> {
+    /// Every region's, on 1 January.
+    Year,
+    /// That of the regions whose index is this month (0 to 11) modulo 12.
+    Month(usize),
+    /// Only the government's orders, in the regions marked (`Switches::orders_on_monday`).
+    Orders(&'a [bool]),
+}
+
+impl Turn<'_> {
+    fn of(self, region: usize) -> bool {
+        match self {
+            Self::Year => true,
+            Self::Month(c) => usize::from(switch_month(region)) - 1 == c,
+            Self::Orders(due) => due[region],
+        }
+    }
+
+    fn orders(self) -> bool {
+        matches!(self, Self::Orders(_))
+    }
 }
 
 impl SwitchRule {
@@ -577,6 +612,10 @@ impl SwitchRule {
             real_loss: switches.switch_by_real_loss,
             if_sold: switches.staple_farms_switch_if_sold,
             nuclear_capital: switches.nuclear_capital,
+            weekly_orders: switches.gradual_switches
+                && switches.fixed_methods
+                && switches.orders_on_monday,
+            state_levels: switches.state_levels_on(),
         }
     }
 }
@@ -595,6 +634,8 @@ struct Switched {
     /// By region that looked at its methods, what the switches that wait for power ask of the
     /// lines (`econ::line_works`); empty without `power_lines`.
     asked: Vec<(usize, Asked)>,
+    /// By market, what the treasury hands the fund for the machines of the state's levels.
+    by_treasury: Vec<Fixed>,
 }
 
 /// Whether a method that scores `new` (`monthly::method_score`) beats the one in use, `current`,
@@ -656,15 +697,23 @@ struct Wishes {
 /// the state has too little transport or power to spare for it. Every region as if it were its
 /// turn, before asking whether the fund can pay. Reads only, for the bench.
 pub fn held_switches(rule: &SwitchRule, world: &GameWorld, year: i32) -> Vec<Vec<i64>> {
-    wishes(rule, world, year, None)
+    wishes(rule, world, year, Turn::Year, None)
         .into_iter()
         .map(|w| w.held)
         .collect()
 }
 
-/// The methods the plants of every region want, as far as the state can feed them. `cohort`: see
-/// [`method_switches`].
-fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>) -> Vec<Wishes> {
+/// The methods the plants of the regions whose `turn` it is want, as far as the state can feed
+/// them. With `moves`, only what the state's levels in it want: by region and plant, the method
+/// ordered and how many levels go to it.
+fn wishes(
+    rule: &SwitchRule,
+    world: &GameWorld,
+    year: i32,
+    turn: Turn<'_>,
+    moves: Option<&StateMoves>,
+) -> Vec<Wishes> {
+    let part = |ri: usize, i: usize| moves.and_then(|m| m.get(&(ri, i)).copied());
     let cat = &*rule.cat;
     let econ = &world.econ;
     let unlocks = Unlocks::new(cat, year, rule.tree.as_deref(), &world.research)
@@ -689,16 +738,29 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
         .enumerate()
         .map(|(ri, r)| {
             let m = &econ.markets[r.market as usize];
-            // Not this month's turn: the plants keep their methods.
-            let turn = cohort.is_none_or(|c| usize::from(switch_month(ri)) - 1 == c);
+            // Not its turn: the plants keep their methods.
+            let looks = turn.of(ri);
             // Transport and power are judged at the state's price and supply.
             let view = super::local::View::last_week(cat, m, r, &national[r.market as usize])
                 .with_split(cat, super::split::of(&world.split_goods, ri))
                 .with_received(cat, world.sales.of(ri));
             r.plants
                 .iter()
-                .map(|p| {
-                    if !turn {
+                .enumerate()
+                .map(|(i, p)| {
+                    if moves.is_some() {
+                        let country = usize::from(r.market);
+                        let kind = usize::from(p.kind);
+                        return part(ri, i)
+                            .filter(|&(to, _)| {
+                                let to = usize::from(to);
+                                super::monthly::method_usable(
+                                    cat, kind, to, &unlocks, country, &view.buy,
+                                )
+                            })
+                            .map(|(to, _)| (to, MANDATED));
+                    }
+                    if !looks {
                         return None;
                     }
                     let b = &cat.buildings[p.kind as usize];
@@ -736,7 +798,12 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                     ) {
                         return fixed
                             .filter(|&(mi, _)| mi != p.method)
+                            .filter(|_| turn.orders() || !rule.weekly_orders)
                             .map(|(mi, _)| (mi, MANDATED));
+                    }
+                    // What no order holds waits for its state's month.
+                    if turn.orders() {
+                        return None;
                     }
                     // Nobody modernizes a farm whose harvest finds no buyer.
                     if unsold
@@ -798,8 +865,10 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                 let more: Fixed = r
                     .plants
                     .iter()
+                    .enumerate()
                     .zip(wants)
-                    .filter_map(|(p, c)| {
+                    .filter_map(|((i, p), c)| {
+                        let p = &moving(p, part(ri, i));
                         let extra = more_use(cat, r, m, p, (*c)?.0, cat.local[li]);
                         Some(extra.max(Fixed::ZERO))
                     })
@@ -834,7 +903,9 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
             } else {
                 Vec::new()
             };
-            let (methods, held, left) = power_at_hand(cat, r, m, national, by_line, candidates);
+            let part = |i| part(ri, i);
+            let (methods, held, left) =
+                power_at_hand(cat, r, m, national, by_line, candidates, part);
             let asked = by_line.map_or_else(Asked::default, |(li, arrives, _)| {
                 let mut asked = waiting_for_power(cat, r, m, li, &wanted, &methods);
                 // What the lines would still bring is there for them, but not enough.
@@ -852,25 +923,22 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
         .collect()
 }
 
-/// The methods the plants run next and the equipment the switches order, by market. `cohort`:
-/// only the regions whose index is that month modulo 12 look at their methods (the others keep
-/// theirs); `None`, all of them.
-fn method_switches(
-    rule: &SwitchRule,
-    world: &GameWorld,
-    year: i32,
-    cohort: Option<usize>,
-) -> Switched {
+/// The methods the plants run next and the equipment the switches order, by market. Only the
+/// regions whose `turn` it is look at their methods; the others keep theirs.
+fn method_switches(rule: &SwitchRule, world: &GameWorld, year: i32, turn: Turn<'_>) -> Switched {
     let cat = &*rule.cat;
     let econ = &world.econ;
     let mut asked = Vec::new();
-    let methods = wishes(rule, world, year, cohort)
+    let state = match rule.state_levels {
+        true => state_switches(rule, world, year, turn),
+        false => StateSwitches::default(),
+    };
+    let methods = wishes(rule, world, year, turn, None)
         .into_iter()
         .enumerate()
         .map(|(ri, w)| {
-            if cat.power_lines.is_some()
-                && cohort.is_none_or(|c| usize::from(switch_month(ri)) - 1 == c)
-            {
+            // An order asks nothing of the lines, and must not wipe what the state's turn asked.
+            if cat.power_lines.is_some() && !turn.orders() && turn.of(ri) {
                 asked.push((ri, w.asked));
             }
             (w.methods, w.gains)
@@ -894,9 +962,242 @@ fn method_switches(
         rule.loop_fix,
         rule.fear_keeps,
         waiting,
+        &state.theirs,
         tractor,
     );
-    Switched { asked, ..paid }
+    let mut out = Switched { asked, ..paid };
+    state.join(cat, econ, &mut out);
+    out
+}
+
+/// By region and plant, the method ordered for the state's levels there and how many of them have
+/// still to go to it.
+type StateMoves = BTreeMap<(usize, usize), (u8, i64)>;
+
+/// The switches of the state's own levels (`Switches::state_levels_obey`).
+#[derive(Default)]
+struct StateSwitches {
+    /// By region and plant, the levels that are the state's under an order: the owners' switches,
+    /// and the fund's money, leave them alone.
+    theirs: BTreeMap<(usize, usize), i64>,
+    started: Vec<Switching>,
+    /// By market, their price today.
+    cost: Vec<Fixed>,
+}
+
+impl StateSwitches {
+    /// Adds the switches to `out`: the machines go to the country's orders, which the fund buys
+    /// week by week, and the treasury hands it their price of today.
+    fn join(self, cat: &Catalogue, econ: &super::Economy, out: &mut Switched) {
+        for s in &self.started {
+            let r = &econ.regions[s.region as usize];
+            let mi = usize::from(r.market);
+            let m = &econ.markets[mi];
+            let kind = usize::from(s.kind);
+            let tfp = plant_tfp(r, m, &cat.buildings[kind]);
+            let capital = switch_capital(cat, kind, s.to, tfp) * s.levels;
+            for &(g, share, work) in &cat.buildings[kind].construction {
+                if !work {
+                    let money = capital.mul_ratio(share, 1000);
+                    out.orders[mi].push((g, money / m.price[usize::from(g)]));
+                }
+            }
+        }
+        out.started.extend(self.started);
+        out.by_treasury = self.cost;
+    }
+}
+
+/// Where the state's levels of `kind` in region `ri` are under an order for `to`, those already
+/// waiting for its machines left out ([`super::industry::state_split`]).
+fn split_for(world: &GameWorld, ri: usize, kind: u16, to: u8) -> Vec<(usize, i64)> {
+    let plants = &world.econ.regions[ri].plants;
+    let levels = world.econ.regions[ri].levels_of(kind);
+    let own = world.industry.state_level(ri, kind).min(levels);
+    let own = (own - world.switching.coming(ri, kind, to)).max(0);
+    super::industry::state_split(plants, kind, own, to, |p| {
+        p.levels - world.switching.waiting(ri, kind, p.method)
+    })
+}
+
+/// The orders that stand for the state's levels in the regions `of` picks: (region, kind, method).
+fn state_orders(
+    world: &GameWorld,
+    of: impl Fn(usize) -> bool,
+) -> impl Iterator<Item = (usize, u16, u8)> {
+    (world.industry.state_levels.iter().enumerate())
+        .filter(move |(ri, _)| of(*ri))
+        .flat_map(move |(ri, list)| {
+            list.iter().filter_map(move |&(kind, _)| {
+                let to = super::industry::state_order(world, ri, kind)?;
+                Some((ri, kind, to))
+            })
+        })
+}
+
+/// The state's levels that go to the method ordered for them, in the regions whose `turn` it is,
+/// as far as the treasury pays ([`super::public::machines_cash`]).
+fn state_switches(
+    rule: &SwitchRule,
+    world: &GameWorld,
+    year: i32,
+    turn: Turn<'_>,
+) -> StateSwitches {
+    let mut out = StateSwitches::default();
+    let mut moves = StateMoves::new();
+    let looks = turn.orders() || !rule.weekly_orders;
+    for (ri, kind, to) in state_orders(world, |ri| turn.of(ri)) {
+        for (i, n) in split_for(world, ri, kind, to) {
+            out.theirs.insert((ri, i), n);
+            if looks && world.econ.regions[ri].plants[i].method != to {
+                moves.insert((ri, i), (to, n));
+            }
+        }
+    }
+    if moves.is_empty() {
+        return out;
+    }
+    let weeks = match turn {
+        Turn::Orders(_) => Fixed::ONE,
+        _ => Fixed::from_ratio(52, 12),
+    };
+    let paid = pay_moves(rule, world, year, turn, &moves, weeks);
+    out.started = paid.started;
+    out.cost = paid.cost;
+    out
+}
+
+/// What of `moves` starts: the levels whose method runs there (known, with its inputs, power and
+/// transport at hand), and of them those the treasury pays, in the order of the regions.
+struct PaidMoves {
+    can_run: i64,
+    price: Fixed,
+    started: Vec<Switching>,
+    cost: Vec<Fixed>,
+}
+
+fn pay_moves(
+    rule: &SwitchRule,
+    world: &GameWorld,
+    year: i32,
+    turn: Turn<'_>,
+    moves: &StateMoves,
+    weeks: Fixed,
+) -> PaidMoves {
+    let cat = &*rule.cat;
+    let econ = &world.econ;
+    let want = wishes(rule, world, year, turn, Some(moves));
+    let mut out = PaidMoves {
+        can_run: 0,
+        price: Fixed::ZERO,
+        started: Vec::new(),
+        cost: vec![Fixed::ZERO; econ.markets.len()],
+    };
+    let mut cash: BTreeMap<usize, Fixed> = BTreeMap::new();
+    for (&(ri, i), &(to, n)) in moves {
+        if want[ri].methods[i] != to {
+            continue;
+        }
+        let r = &econ.regions[ri];
+        let p = &r.plants[i];
+        let mi = usize::from(r.market);
+        let tfp = plant_tfp(r, &econ.markets[mi], &cat.buildings[usize::from(p.kind)]);
+        let level = switch_cost(cat, usize::from(p.kind), to, tfp);
+        out.can_run += n;
+        out.price += level * n;
+        let left = cash
+            .entry(mi)
+            .or_insert_with(|| super::public::machines_cash(cat, world, mi, rule.loop_fix, weeks));
+        let n = match level > Fixed::ZERO {
+            true => n.min((*left / level).to_int_floor()),
+            false => n,
+        };
+        if n <= 0 {
+            continue;
+        }
+        *left -= level * n;
+        out.cost[mi] += level * n;
+        out.started.push(Switching {
+            region: ri as u32,
+            kind: p.kind,
+            from: p.method,
+            to,
+            levels: n,
+            done: 0,
+            left: Fixed::ONE,
+        });
+    }
+    out
+}
+
+/// What an order for `method` does to the state's levels of a kind, read before it is given or
+/// while it stands (`Switches::state_levels_obey`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StateOrderReading {
+    /// Levels of the kind, and of them the state's.
+    pub all: i64,
+    pub own: i64,
+    /// Of the state's: those that already run the method, and those waiting for its machines.
+    pub on_it: i64,
+    pub coming: i64,
+    /// Those still to switch, and of them those that cannot run it where they are (unknown, or
+    /// short of its inputs, power or transport).
+    pub to_switch: i64,
+    pub cannot: i64,
+    /// The treasury's price for the ones that can, and how many it pays with this week's cash.
+    pub price: Fixed,
+    pub pays_now: i64,
+}
+
+/// Reads an order for `method` on the state's levels of `kind` in market `mi`, in the one `region`
+/// or in the whole country. Changes nothing.
+pub fn read_state_order(
+    rule: &SwitchRule,
+    world: &GameWorld,
+    year: i32,
+    mi: usize,
+    region: Option<usize>,
+    kind: u16,
+    method: u8,
+) -> StateOrderReading {
+    let mut out = StateOrderReading::default();
+    let mut moves = StateMoves::new();
+    for (ri, r) in world.econ.regions.iter().enumerate() {
+        if usize::from(r.market) != mi || region.is_some_and(|x| x != ri) {
+            continue;
+        }
+        let levels = r.levels_of(kind);
+        let own = world.industry.state_level(ri, kind).min(levels);
+        out.all += levels;
+        out.own += own;
+        out.coming += world.switching.coming(ri, kind, method).min(own);
+        for (i, n) in split_for(world, ri, kind, method) {
+            if r.plants[i].method == method {
+                out.on_it += n;
+            } else {
+                out.to_switch += n;
+                moves.insert((ri, i), (method, n));
+            }
+        }
+    }
+    if !moves.is_empty() {
+        let paid = pay_moves(rule, world, year, Turn::Year, &moves, Fixed::ONE);
+        out.cannot = out.to_switch - paid.can_run;
+        out.price = paid.price;
+        out.pays_now = paid.started.iter().map(|s| s.levels).sum();
+    }
+    out
+}
+
+/// Plant `p` with only the levels of `part`, when only they switch.
+fn moving(p: &super::Plant, part: Option<(u8, i64)>) -> std::borrow::Cow<'_, super::Plant> {
+    match part {
+        Some((_, levels)) => std::borrow::Cow::Owned(super::Plant {
+            levels,
+            ..p.clone()
+        }),
+        None => std::borrow::Cow::Borrowed(p),
+    }
 }
 
 /// `Switches::gradual_switches`: the month (1 to 12) on whose first day region `ri` looks at its
@@ -937,13 +1238,19 @@ impl System<GameWorld> for MethodSwitches {
             &self.rule,
             world,
             ctx.date.year,
-            Some(cohort),
+            Turn::Month(cohort),
         )))
     }
     fn apply(&self, _ctx: &TickCtx, changes: Option<SwitchChanges>, world: &mut GameWorld) {
-        let Some(SwitchChanges(changes)) = changes else {
-            return;
-        };
+        if let Some(changes) = changes {
+            changes.apply(world);
+        }
+    }
+}
+
+impl SwitchChanges {
+    fn apply(self, world: &mut GameWorld) {
+        let Self(changes) = self;
         world.switching.orders.extend(changes.started);
         world.tractors.spend(&changes.crossed);
         if !changes.asked.is_empty() {
@@ -965,7 +1272,77 @@ impl System<GameWorld> for MethodSwitches {
                 m.construction[g as usize] += q;
             }
         }
+        // The state's machines: the fund buys them with what the treasury hands it, a public
+        // work in the week's budget.
+        for (m, cost) in econ.markets.iter_mut().zip(changes.by_treasury) {
+            m.treasury -= cost;
+            m.pool += cost;
+            m.budget.works += cost;
+        }
     }
+}
+
+/// `Switches::orders_on_monday`: each Monday the plants that do not run the method the government
+/// fixed for them start on it, whatever their state's month, from the first year on. Same price
+/// and same purse as in the state's turn ([`paid_switches`]): what the fund cannot pay this week
+/// is asked again the next. The owners' own switches stay with [`MethodSwitches`].
+pub struct OrderedMethods {
+    pub rule: SwitchRule,
+}
+
+impl System<GameWorld> for OrderedMethods {
+    type Changes = Option<SwitchChanges>;
+    fn name(&self) -> &'static str {
+        "economy-ordered-methods"
+    }
+    fn cadence(&self) -> Cadence {
+        Cadence::Weekly(Weekday::Monday)
+    }
+    fn access(&self) -> Access {
+        Access::new().read(ECON).write(ECON)
+    }
+    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> Option<SwitchChanges> {
+        let due = due(&self.rule, world);
+        due.contains(&true).then(|| {
+            SwitchChanges(method_switches(
+                &self.rule,
+                world,
+                ctx.date.year,
+                Turn::Orders(&due),
+            ))
+        })
+    }
+    fn apply(&self, _ctx: &TickCtx, changes: Option<SwitchChanges>, world: &mut GameWorld) {
+        if let Some(changes) = changes {
+            changes.apply(world);
+        }
+    }
+}
+
+/// By region, whether some plant still has levels to move to the method the government fixed:
+/// those already waiting for their machines are not asked again.
+fn due(rule: &SwitchRule, world: &GameWorld) -> Vec<bool> {
+    let regions = world.econ.regions.iter().enumerate();
+    if world.industry.methods.is_empty() && world.state_methods.is_empty() {
+        return vec![false; regions.len()];
+    }
+    regions
+        .map(|(ri, r)| {
+            r.plants.iter().any(|p| {
+                let waiting = if rule.by_level {
+                    world.switching.waiting(ri, p.kind, p.method)
+                } else {
+                    0
+                };
+                p.levels > waiting
+                    && super::industry::ordered_method(&rule.cat, world, ri, p.kind)
+                        .is_some_and(|m| m != p.method)
+            }) || rule.state_levels
+                && state_orders(world, |x| x == ri).any(|(_, kind, to)| {
+                    (split_for(world, ri, kind, to).iter()).any(|&(i, _)| r.plants[i].method != to)
+                })
+        })
+        .collect()
 }
 
 /// A new method is new equipment: the switches the plants want (`wanted`: methods by region
@@ -984,6 +1361,8 @@ fn paid_switches(
     fear_keeps: bool,
     // The switches under way when they go level by level.
     by_level: Option<&SwitchingState>,
+    // By region and plant, the state's levels: neither the owners nor the fund switch them.
+    theirs: &BTreeMap<(usize, usize), i64>,
     // The methods with a tractor and the levels each market may still put on one.
     tractor: Option<(tractor::Methods, Vec<i64>)>,
 ) -> Switched {
@@ -1027,7 +1406,8 @@ fn paid_switches(
             );
             let level_cost = switch_cost(cat, p.kind as usize, new, tfp);
             // Level by level, those already waiting for their machines are out.
-            let free = by_level.map_or(p.levels, |s| p.levels - s.waiting(ri, p.kind, p.method));
+            let free = by_level.map_or(p.levels, |s| p.levels - s.waiting(ri, p.kind, p.method))
+                - theirs.get(&(ri, i)).copied().unwrap_or(0);
             if by_level.is_some() && free <= 0 {
                 continue;
             }
@@ -1068,6 +1448,7 @@ fn paid_switches(
             if by_level.is_some() || apart {
                 // As many levels as the money pays.
                 n -= by_level.map_or(0, |s| s.waiting(ri, p.kind, p.method));
+                n -= theirs.get(&(ri, i)).copied().unwrap_or(0);
                 if crosses {
                     n = n.min(open[mi]);
                 }
@@ -1135,6 +1516,7 @@ fn paid_switches(
         moved,
         crossed,
         asked: Vec::new(),
+        by_treasury: Vec::new(),
     }
 }
 
@@ -1253,6 +1635,8 @@ fn power_at_hand(
     national: &[bool],
     by_line: Option<(usize, Fixed, Fixed)>,
     candidates: Vec<Option<(u8, Fixed)>>,
+    // The levels that would switch of each plant, when not all of them.
+    part: impl Fn(usize) -> Option<(u8, i64)>,
 ) -> (Vec<u8>, Vec<i64>, Vec<Fixed>) {
     let mut methods: Vec<u8> = r.plants.iter().map(|p| p.method).collect();
     let nl = cat.local.len();
@@ -1275,7 +1659,7 @@ fn power_at_hand(
         .collect();
     wanted.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     for (_, i, mi) in wanted {
-        let p = &r.plants[i];
+        let p = &moving(&r.plants[i], part(i));
         let extra: Vec<Fixed> = cat
             .local
             .iter()
@@ -1419,16 +1803,31 @@ mod tests {
             Some((1, Fixed::from_int(5))),
             Some((1, Fixed::from_int(9))),
         ];
-        let (methods, held, _) =
-            power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants.clone());
+        let (methods, held, _) = power_at_hand(
+            &cat,
+            &r,
+            &Market::empty(3),
+            &[false],
+            None,
+            wants.clone(),
+            |_| None,
+        );
         assert_eq!((methods, held), (vec![0, 0, 1], vec![1]));
         // With the grid across the country, the state's own plants do not limit anyone.
-        let (methods, held, _) =
-            power_at_hand(&cat, &r, &Market::empty(3), &[true], None, wants.clone());
+        let (methods, held, _) = power_at_hand(
+            &cat,
+            &r,
+            &Market::empty(3),
+            &[true],
+            None,
+            wants.clone(),
+            |_| None,
+        );
         assert_eq!((methods, held), (vec![0, 1, 1], vec![0]));
         // Nothing to spare: both wait.
         let (cat, r) = world(100);
-        let (methods, held, _) = power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants);
+        let (methods, held, _) =
+            power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants, |_| None);
         assert_eq!((methods, held), (vec![0, 0, 0], vec![2]));
     }
 }

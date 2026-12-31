@@ -881,6 +881,14 @@ const SWITCHES: &[(&str, &str)] = &[
         "Lei que entra aos poucos: as leis da terra, da propriedade da indústria e do serviço público valem para uma parte maior do país a cada mês, e a economia lê a média das leis pela parte que vive sob cada uma. Faltar servidor, o Tesouro atrasar salários ou os grupos apoiarem a volta à lei anterior atrasa tudo. Lei revogada no meio só desfaz o que já mudou. Vale para todos os países. Desligada, a lei vale no país inteiro no dia em que entra.",
     ),
     (
+        "orders_on_monday",
+        "Método fixado na segunda-feira: as fábricas que não usam o método que o governo fixou começam a trocar na segunda-feira seguinte à ordem, em todos os estados, desde 1925. O preço e o fundo que paga são os mesmos, e o que o fundo não paga numa semana é pedido de novo na outra. A troca que os donos decidem continua no mês do estado. Precisa da troca de método espalhada pelo ano e do método fixado pelo governo. Desligada, a ordem espera o mês do estado, até um ano.",
+    ),
+    (
+        "state_levels_obey",
+        "O governo manda no método dos níveis que são do Estado, sob qualquer lei de propriedade: a ordem vale para tantos níveis quantos o Estado tem no lugar, também no laissez-faire, o Tesouro paga as máquinas deles pela regra de caixa das obras públicas, e os níveis privados seguem com os donos. O que o caixa não paga numa semana é pedido de novo na seguinte. Sem nível do Estado, a ordem é recusada com o motivo. Precisa do método fixado pelo governo, da troca nível a nível e da troca espalhada pelo ano. Desligada, nenhuma ordem vale no laissez-faire e o fundo de investimento paga todas as trocas.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
