@@ -56,7 +56,7 @@ fn on_first(w: &GameWorld, ri: usize, kind: u16) -> (i64, i64) {
 }
 
 /// A laissez-faire country and a kind that left its first method in two of its regions, one of
-/// them with levels to share, while some region still runs it (its inputs are at hand).
+/// them with levels to share, that the state's levels there could run again.
 fn case(d: &GameData) -> Case {
     let s = session(d, |_| {});
     let w = s.world();
@@ -73,21 +73,26 @@ fn case(d: &GameData) -> Case {
                 .filter(|&ri| usize::from(w.econ.regions[ri].market) == mi)
                 .map(|ri| (ri, on_first(w, ri, kind)))
                 .collect();
-            let known = at.iter().any(|x| x.1.0 > 0);
-            let ri = at.iter().find(|x| x.1.0 == 0 && x.1.1 >= 3 * OWN);
-            let Some(&(ri, _)) = ri.filter(|_| known) else {
-                continue;
-            };
-            let other = at.iter().find(|x| x.0 != ri && x.1.0 == 0 && x.1.1 > 0);
-            if let Some(&(other, _)) = other {
+            for &(ri, _) in at.iter().filter(|x| x.1.0 == 0 && x.1.1 >= 3 * OWN) {
+                let other = at.iter().find(|x| x.0 != ri && x.1.0 == 0 && x.1.1 > 0);
+                let Some(&(other, _)) = other else {
+                    continue;
+                };
                 let tag = w.countries.iter().nth(mi).unwrap().1.tag.clone();
-                return Case {
+                let c = Case {
                     mi,
                     tag,
                     kind,
                     ri,
                     other,
                 };
+                // The market has the method's inputs, and its machines cost something.
+                let mut owned = w.clone();
+                owned.industry.add_state_level(ri, kind, OWN);
+                let said = read(d, &owned, &c);
+                if (said.to_switch, said.cannot) == (OWN, 0) && said.price.is_positive() {
+                    return c;
+                }
             }
         }
     }

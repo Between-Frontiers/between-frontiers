@@ -117,6 +117,8 @@ pub struct Snapshot {
     /// The production methods of the player's buildings, read once a week (the economy
     /// window).
     pub methods: Option<Arc<crate::methods_view::MethodsView>>,
+    /// The state's levels the player may sell; `None` with `state_sales` off.
+    pub sales: Option<Arc<crate::sales_view::SalesView>>,
     /// The blocs, read once a month, for the "Blocs" lens.
     pub blocs: Option<Arc<crate::blocs_view::BlocsView>>,
     /// The player's armed forces, read once a month; `None` without forces.
@@ -843,6 +845,7 @@ struct Monthly {
     power: Option<Arc<crate::power_view::PowerView>>,
     monuments: Option<Arc<crate::monuments_view::MonumentsView>>,
     methods: Option<Arc<crate::methods_view::MethodsView>>,
+    sales: Option<Arc<crate::sales_view::SalesView>>,
     tech_orders: Option<Arc<crate::tech_orders_view::OrdersView>>,
     agreements: Option<Arc<crate::agreements_view::AgreementsView>>,
     trade: Option<Arc<crate::trade_view::TradeView>>,
@@ -1115,6 +1118,29 @@ fn tech_orders_of(
     let tag = session.player()?;
     let c = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     crate::tech_orders_view::read(w, rules.as_ref()?, session.clock().date, c, last)
+}
+
+/// The state's levels the player may sell, read again when a week closed, on a new month and when a
+/// sale changed.
+fn sales_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::sales_view::SalesView>>,
+    week_closed: bool,
+) -> Option<Arc<crate::sales_view::SalesView>> {
+    let date = session.clock().date;
+    let tag = session.player()?;
+    match last {
+        Some(v)
+            if !week_closed
+                && v.month == (date.year, date.month)
+                && v.tag == tag
+                && v.orders == session.world().state_sales.orders =>
+        {
+            Some(Arc::clone(v))
+        }
+        _ => crate::sales_view::read(session.world(), tag, rules.as_ref()?, date).map(Arc::new),
+    }
 }
 
 /// The player's production methods, read again when a week closed or on a new month.
@@ -2017,6 +2043,7 @@ impl Monthly {
             power: power_of(session, rules, &last.power),
             monuments: monuments_of(session, rules, &last.monuments),
             methods: methods_of(session, rules, &last.methods, week_closed),
+            sales: sales_of(session, rules, &last.sales, week_closed),
             tech_orders: tech_orders_of(session, rules, &last.tech_orders),
             agreements: agreements_of(session, rules, &last.agreements),
             trade: trade_of(session, rules, &last.trade),
@@ -2132,6 +2159,7 @@ fn snapshot_of(
         power: monthly.power,
         monuments: monthly.monuments,
         methods: monthly.methods,
+        sales: monthly.sales,
         agreements: monthly.agreements,
         trade: monthly.trade,
         closed_trade: monthly.closed_trade,

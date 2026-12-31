@@ -81,6 +81,7 @@ pub mod seek;
 pub mod settings;
 pub mod shortcuts_chip;
 pub mod state_panel;
+pub mod state_sale;
 pub mod states_table;
 pub mod status;
 pub mod tariff_goods;

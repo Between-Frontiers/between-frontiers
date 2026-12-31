@@ -1985,6 +1985,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let mut go_up = false;
     let mut open_history = false;
     let mut close_state: Option<(u32, u16, u16)> = None;
+    let mut sale = None;
     let mut method = None;
     let mut occupation = None;
     if let (Some(country), Some(side)) = (
@@ -2040,9 +2041,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                                 snap.date.year,
                                 mine,
                                 snap.methods.as_deref().filter(|_| mine),
+                                snap.sales.as_deref().filter(|_| mine),
                                 here.as_ref(),
                             );
                             close_state = res.close_state;
+                            sale = res.sale;
                             method = res.method;
                             occupation = res.occupation;
                             true
@@ -2089,6 +2092,30 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     if open_history {
         open_track(state);
+    }
+    match (sale, snap.player.clone()) {
+        (
+            Some(super::state_sale::Act::Sell {
+                region,
+                kind,
+                levels,
+                floor,
+            }),
+            Some(tag),
+        ) => {
+            (state.sim).send(Command::Issue(GameCommand::SellStateLevels {
+                tag,
+                region,
+                kind,
+                levels,
+                floor,
+            }));
+        }
+        (Some(super::state_sale::Act::Law(law)), Some(_)) => {
+            let go = super::desk::Go::Laws(Some(law));
+            open_from_desk(ui.ctx(), shared, state, &snap, go);
+        }
+        _ => {}
     }
     // Closing the state's levels of a factory cannot be undone: a point to go back to first.
     if let (Some((region, kind, levels)), Some(tag)) = (close_state, snap.player.clone()) {

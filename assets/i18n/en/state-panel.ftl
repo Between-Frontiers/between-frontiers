@@ -62,3 +62,48 @@ state-panel-scarcity-pull-note = Immigration from abroad follows the empty manua
 state-panel-scarcity-none = No empty job in the buildings here.
 state-panel-scarcity-by-prof = Empty jobs by profession
 state-panel-scarcity-closed = A new building that asks for a profession with { $limit } or more of its jobs empty cannot hire from the others: it opens only if there are enough idle hands.
+# Selling the state's levels (rule `state_sales`).
+state-sale-start = Sell the state's levels…
+state-sale-change = Change the sale…
+state-sale-stop = Stop the sale
+state-sale-yes = Put on sale
+state-sale-no = Cancel
+state-sale-open = On sale: { $sold } of { $asked } levels sold, { $money } received. Lowest price: { $floor } of the cost.
+state-sale-levels = Levels to sell
+state-sale-levels-tip = A twelfth of the order goes on sale each month, one level at least, at the month's price.
+state-sale-floor = Lowest price, as a part of what the level costs to replace
+state-sale-floor-tip = Below it the month's lot does not go and the order waits. Nobody pays more than the level costs to replace.
+state-sale-worth = A level costs { $cost } to build and is worth { $worth } today.
+state-sale-worth-tip = It earns its owner { $yearly } a year, and the country's fund asks { $least } a year: the price is the one divided by the other. Where fares are low for what it cost to build, as on the railway, a level goes cheap.
+state-sale-pace = Today { $n ->
+    [one] 1 level goes
+   *[other] { $n } levels go
+} a month: { $months ->
+    [one] 1 month
+   *[other] { $months } months
+} to the last one, and { $total } in all.
+state-sale-buyer = { $who }: { $n ->
+    [one] 1 level
+   *[other] { $n } levels
+} a month, at { $price } each
+state-sale-own-fund = The country's investment fund
+state-sale-abroad = Foreign capital ({ $country })
+state-sale-buyers-more = and { $n ->
+    [one] 1 more buyer
+   *[other] { $n } more buyers
+} from abroad
+state-sale-gives-up = The treasury gives up { $money } of profit a year.
+state-sale-years = What comes in now is worth { $years } years of that profit.
+state-sale-rid-of = The treasury is rid of { $money } of losses a year.
+state-sale-works = The country's fund puts { $money } a month into the purchase instead of new works: the cost of { $works } levels of this building.
+state-sale-groups = It is { $part } of the state's capital. For: { $for }. Against: { $against }. If all goes within a year, January's legitimacy changes by { $effect }.
+state-sale-groups-tip = Each group weighs the sale as it weighs the state's ownership in a law, by its political weight.
+state-sale-nobody = nobody
+state-sale-movement = There is already a movement for nationalization: while there is unemployment, the sale makes it grow.
+state-sale-planned = In a planned economy no buyer is independent of the state.
+state-sale-law = See the law on ownership
+state-sale-occupied = The enemy holds the state: nobody buys.
+state-sale-no-level = The state has no level of this building left here.
+state-sale-loss = It runs at a loss: nobody buys. Change the method or close it.
+state-sale-no-money = No buyer has the money for a level this month: the sale waits.
+state-sale-below = Worth { $worth } of its cost today, and the lowest price is { $floor }: lower it or change the method.

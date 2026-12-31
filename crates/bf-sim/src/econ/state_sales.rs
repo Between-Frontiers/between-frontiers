@@ -171,19 +171,31 @@ pub fn reaction(
     country: usize,
     year: i32,
 ) -> i32 {
-    let sold = i64::from(world.state_sales.sold_in(country, year));
-    let Some(effect) = crate::politics::effect_index("state_ownership").filter(|_| sold > 0) else {
-        return 0;
-    };
+    match world.state_sales.sold_in(country, year) {
+        0 => 0,
+        sold => reaction_to(minds(p, world, country).iter().sum(), sold),
+    }
+}
+
+/// How much each interest group is for a sale (above zero) or against it, by its clout.
+pub fn minds(p: &crate::politics::Politics, world: &GameWorld, country: usize) -> Vec<i64> {
+    let effect = crate::politics::effect_index("state_ownership");
     let clout = world.politics.clout(country);
-    let mind: i64 = (p.interest_groups.iter().zip(clout))
-        .flat_map(|(g, &c)| {
-            (g.interests.iter())
-                .filter(|(e, _)| usize::from(*e) == effect)
-                .map(move |&(_, w)| -i64::from(w) * i64::from(c))
+    (p.interest_groups.iter().enumerate())
+        .map(|(g, group)| {
+            let clout = i64::from(clout.get(g).copied().unwrap_or(0));
+            (group.interests.iter())
+                .filter(|(e, _)| Some(usize::from(*e)) == effect)
+                .map(|&(_, w)| -i64::from(w) * clout)
+                .sum()
         })
-        .sum();
-    (mind * sold * REACTION / (MOST_CARE * 1_000_000)) as i32
+        .collect()
+}
+
+/// What groups of `mind` in all ([`minds`]) make of a year in which `sold` per mille of the state's
+/// capital went, in the legitimacy, per mille.
+pub fn reaction_to(mind: i64, sold: i32) -> i32 {
+    (mind * i64::from(sold) * REACTION / (MOST_CARE * 1_000_000)) as i32
 }
 
 /// Why no level goes this month.
@@ -325,7 +337,7 @@ impl Purse {
         }
     }
 
-    fn pay(&mut self, buyer: u16, seller: u16, money: Fixed) {
+    pub fn pay(&mut self, buyer: u16, seller: u16, money: Fixed) {
         let fund = &mut self.funds[usize::from(buyer)];
         fund.0 -= money;
         if buyer != seller {
@@ -400,7 +412,7 @@ impl<'a> Eyes<'a> {
     }
 
     /// What the levels the state of `mi` owns would cost to put up again, by their methods.
-    fn state_capital(&self, mi: usize) -> Fixed {
+    pub fn state_capital(&self, mi: usize) -> Fixed {
         let econ = &self.world.econ;
         (self.world.industry.state_levels.iter().enumerate())
             .filter(|&(ri, l)| {
@@ -573,22 +585,17 @@ impl<'a> Eyes<'a> {
         if out.hold.is_some() {
             return out;
         }
-        let mut left = here.min(lot);
-        for (buyer, price) in self.prices(ri, kind, &out.worth) {
-            if price <= Fixed::ZERO || price < out.floor {
-                continue;
-            }
-            let cash = purse.has(buyer, r.market);
-            let levels = left.min((cash / price).to_int_floor()).max(0);
-            left -= levels;
-            out.goes += levels;
-            out.bids.push(Bid {
+        let offers: Vec<Bid> = (self.prices(ri, kind, &out.worth).into_iter())
+            .filter(|&(_, price)| price > Fixed::ZERO)
+            .map(|(buyer, price)| Bid {
                 buyer,
                 price,
-                cash,
-                levels,
-            });
-        }
+                cash: purse.has(buyer, r.market),
+                levels: 0,
+            })
+            .collect();
+        out.bids = shared_out(&offers, here.min(lot), out.floor);
+        out.goes = out.bids.iter().map(|b| b.levels).sum();
         if out.bids.is_empty() {
             out.hold = Some(Hold::BelowFloor);
         } else if out.goes == 0 {
@@ -596,6 +603,19 @@ impl<'a> Eyes<'a> {
         }
         out
     }
+}
+
+/// A lot of `lot` levels among the buyers that pay the floor, in the order they buy.
+pub fn shared_out(offers: &[Bid], lot: i64, floor: Fixed) -> Vec<Bid> {
+    let mut left = lot;
+    (offers.iter())
+        .filter(|b| b.price >= floor)
+        .map(|b| {
+            let levels = left.min((b.cash / b.price).to_int_floor()).max(0);
+            left -= levels;
+            Bid { levels, ..*b }
+        })
+        .collect()
 }
 
 /// The price of a level that earns `yearly` for a buyer that asks `least` a year of its money:

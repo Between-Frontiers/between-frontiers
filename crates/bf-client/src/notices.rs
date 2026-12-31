@@ -1220,6 +1220,9 @@ fn orders(snap: &Snapshot, out: &mut Vec<Event>) {
         let to = match &r.what {
             Dropped::Work { .. } => Goto::Works,
             Dropped::Line { border, .. } => Goto::Line(border.0, border.1),
+            Dropped::Method { state: Some(s), .. } => Goto::State(*s),
+            // For the whole country it is the law on ownership that would have to change.
+            Dropped::Method { state: None, .. } => Goto::Laws,
         };
         out.push(news(
             format!("order.{}", r.n),

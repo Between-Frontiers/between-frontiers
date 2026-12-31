@@ -239,6 +239,11 @@ const PLAYER: &[Surface] = &[
         files: &["screens/game.rs", "screens/state_panel.rs"],
     },
     Surface {
+        variant: "SellStateLevels",
+        command: id::ECONOMY,
+        files: &["screens/game.rs", "screens/state_sale.rs"],
+    },
+    Surface {
         variant: "SetPropaganda",
         command: id::TAB_BUDGET,
         files: &["screens/propaganda.rs"],
@@ -427,10 +432,6 @@ const PLAYER: &[Surface] = &[
 
 /// Variants the player does not give from a screen with a key, and why.
 const EXCEPTIONS: &[(&str, &str)] = &[
-    (
-        "SellStateLevels",
-        "the rule `state_sales` is off and its screen comes next in the same branch",
-    ),
     (
         "RegroupContingents",
         "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
