@@ -318,6 +318,8 @@ pub struct WeekChanges {
     trade_pref: Option<Vec<Vec<(u16, u16)>>>,
     /// The tariffs felt after the week (`arrival::feel`); `None` with the switch off.
     felt: Option<Vec<Vec<(u16, u16)>>>,
+    /// The imports each market needs of each good, averaged (`arrival::part`).
+    needed: Vec<Vec<i32>>,
     /// The week's customs duties by market, by good and pair (`customs::Charge`).
     duties: Option<Vec<Fixed>>,
     /// Each market's new stocks (`econ::stock`); `None` with the switch off.
@@ -2427,7 +2429,10 @@ impl System<GameWorld> for Week {
             })
             .unzip();
         // The tariff and the exchange rate enter the prices (`econ::arrival`).
+        let mut needed = Vec::new();
         let felt = arrival.map(|(crossed, felt)| {
+            needed.clone_from(&world.exchange.arrival.needed);
+            needed.resize(markets.len(), Vec::new());
             let real = |mi: usize| {
                 (self.exchange.as_ref())
                     .filter(|x| x.trade)
@@ -2436,8 +2441,11 @@ impl System<GameWorld> for Week {
             };
             markets
                 .par_iter_mut()
+                .zip(&mut needed)
                 .enumerate()
-                .for_each(|(mi, m)| super::arrival::part(cat, m, mi, &crossed, real(mi)));
+                .for_each(|(mi, (m, needed))| {
+                    super::arrival::part(cat, m, mi, &crossed, real(mi), needed);
+                });
             felt
         });
         super::local::finish(
@@ -2613,6 +2621,7 @@ impl System<GameWorld> for Week {
             of_player,
             trade_pref,
             felt,
+            needed,
             duties,
             stocks,
             army_cost,
@@ -2979,7 +2988,7 @@ impl System<GameWorld> for Week {
             b.revenue_avg += (b.revenue - b.revenue_avg).mul_ratio(1, public::REVENUE_SMOOTHING);
         }
         let arrival = &mut world.exchange.arrival;
-        arrival.keep(&markets);
+        arrival.keep(&markets, changes.needed);
         arrival.felt = changes.felt.unwrap_or_default();
         econ.markets = markets;
         econ.world_price = changes.world_price;

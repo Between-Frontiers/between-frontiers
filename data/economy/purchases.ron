@@ -198,6 +198,9 @@
             // share of what it buys of a good, the whole tariff is in the good's price and the
             // makers at home get it too; below, in proportion. A design value, without a source.
             full_pass: 0.2,
+            // Weeks over which those imports are averaged: about the six months the buyers' preferences
+            // take to follow a price (`monthly_step`), the same contracts seen from the price.
+            needed_weeks: 26,
         ),
     ),
 )

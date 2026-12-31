@@ -6,7 +6,8 @@
 //!   index, of the exchange rate's parity and of the comparison between sellers;
 //! - the price **paid** (`Market::price`), the clearing one plus the part that reaches the buyers
 //!   of what the imports cost over it (the duty, and what the exchange rate adds): all of it
-//!   where the country needs the imports, their share alone where it does not ([`reach`]);
+//!   where the country needs the imports, over some months, their share alone where it does not
+//!   ([`Line::reach`]);
 //! - the price **received** ([`Market::seller_price`]), the clearing one plus what the buyers paid
 //!   over it for the goods made at home, and the premium of the exported share.
 //!
@@ -32,6 +33,8 @@ const LEAST: i64 = -900;
 const MOST: i64 = 9_000;
 /// The gap, in thousandths, at which a tariff handed back to the rule is felt as the rule's.
 const FELT: i64 = 5;
+/// The whole of a country's purchases, in the measure of the imports it needs (`needed`).
+const UNIT: i64 = 1_000_000;
 
 /// What parts the prices of a market's goods this week, by good, in thousandths of the clearing
 /// price. Empty where the three prices are the same.
@@ -57,6 +60,8 @@ pub struct Cross {
     pub duty: Fixed,
     pub dearer: Fixed,
     pub premium: Fixed,
+    /// The imports the country needs, averaged, as the week's prices read them (`UNIT`).
+    pub needed: i32,
 }
 
 impl Wedge {
@@ -78,6 +83,10 @@ pub struct ArrivalState {
     /// handed back a short while ago: `(good, thousandths)`, ordered by good. It follows the
     /// tariff at the pace of the preferences (`trade::step`).
     pub felt: Vec<Vec<(u16, u16)>>,
+    /// By market and good, the imports the country needs over what it buys, averaged over
+    /// `CustomsDef::needed_weeks` (`UNIT`; below zero, it sells more abroad).
+    #[serde(default)]
+    pub needed: Vec<Vec<i32>>,
 }
 
 impl ArrivalState {
@@ -92,12 +101,15 @@ impl ArrivalState {
         }
     }
 
-    /// Keeps the markets' wedges of the week; nothing where every price is one.
-    pub fn keep(&mut self, markets: &[Market]) {
+    /// Keeps the markets' wedges of the week and the imports they need; nothing where every price
+    /// is one.
+    pub fn keep(&mut self, markets: &[Market], needed: Vec<Vec<i32>>) {
         self.wedges.clear();
+        self.needed.clear();
         if markets.iter().any(|m| !m.arrival.is_empty()) {
             self.wedges
                 .extend(markets.iter().map(|m| m.arrival.clone()));
+            self.needed = needed;
         }
     }
 }
@@ -115,7 +127,13 @@ impl HashState for ArrivalState {
                 for v in [c.imported, c.exported, c.duty, c.dearer, c.premium] {
                     v.hash_state(h);
                 }
+                h.write_i64(i64::from(c.needed));
             }
+        }
+        h.write_len(self.needed.len());
+        for list in &self.needed {
+            h.write_len(list.len());
+            list.iter().for_each(|v| h.write_i64(i64::from(*v)));
         }
         h.write_len(self.felt.len());
         for list in &self.felt {
@@ -307,25 +325,36 @@ impl Line {
         }
     }
 
+    /// The imports the country needs this week (what comes in over what goes out), over what it
+    /// buys (`UNIT`); `None` in a week without purchases.
+    fn needs(&self) -> Option<i64> {
+        let unit = i128::from(UNIT);
+        (self.bought > 0).then(|| {
+            let v = (self.imported - self.exported) * unit / self.bought;
+            v.clamp(-unit, unit) as i64
+        })
+    }
+
     /// The purchases whose price carries what the imports cost over the clearing price. All of
-    /// them once the imports the country needs (what comes in over what goes out) are `full`
-    /// thousandths of what it buys; below that, in proportion; never less than the imports
+    /// them once the imports the country needs (`needed`, the average) are `full` thousandths of
+    /// what it buys; below that, in proportion; never less than the imports
     /// themselves, whose cost somebody pays. The makers at home sell the rest of them, so none
     /// gets more over the clearing price than an import costs over it.
-    fn reach(&self, full: i64) -> i128 {
-        let needed = (self.imported - self.exported).max(0);
-        let whole = (needed * 1000 / i128::from(full.max(1))).min(self.bought);
+    fn reach(&self, needed: i32, full: i64) -> i128 {
+        let needed = i128::from(needed.max(0));
+        let whole = self.bought * needed * 1000 / (i128::from(UNIT) * i128::from(full.max(1)));
+        let whole = whole.min(self.bought);
         let home = (self.sold - self.exported).max(0);
         self.imported + (whole - self.imported).clamp(0, home)
     }
 
     /// What the buyers pay and what the makers at home get over the clearing price when the
     /// imports cost `added` over it: the difference is `added`.
-    fn split(&self, added: i128, full: i64) -> (i128, i128) {
+    fn split(&self, added: i128, needed: i32, full: i64) -> (i128, i128) {
         if self.imported <= 0 {
             return (added, 0);
         }
-        let home = added * (self.reach(full) - self.imported) / self.imported;
+        let home = added * (self.reach(needed, full) - self.imported) / self.imported;
         (added + home, home)
     }
 }
@@ -333,6 +362,18 @@ impl Line {
 /// `CustomsDef::full_pass` in thousandths.
 fn full_pass(cat: &Catalogue) -> i64 {
     Fixed::from_f64_lossy(f64::from(cat.trade.customs.full_pass) * 1000.0).to_int_floor()
+}
+
+/// A week of the average of the imports a country needs: `1 / weeks` of the way to the week's, at
+/// once with no history (`last` `None`). A week without purchases says nothing.
+fn follow(last: Option<i32>, week: Option<i64>, weeks: i64) -> i32 {
+    let Some(week) = week else {
+        return last.unwrap_or(0);
+    };
+    let Some(last) = last.map(i64::from) else {
+        return week as i32;
+    };
+    (last + (week - last) / weeks.max(1)) as i32
 }
 
 /// The prices of one good in a market, for a screen.
@@ -363,7 +404,7 @@ pub fn quote(cat: &Catalogue, m: &Market, g: usize, change: Fixed) -> Option<Quo
     let value = c.imported * good.base_price;
     let duty = (c.duty + value * change).max(Fixed::ZERO);
     let added = i128::from((duty + c.dearer).raw());
-    let (paid, home) = line.split(added, full_pass(cat));
+    let (paid, home) = line.split(added, c.needed, full_pass(cat));
     let over = |money: i128, whole: i128| {
         let w = i64::from(thousandths(money, whole));
         clearing.mul_ratio(1000 + w, 1000)
@@ -389,7 +430,18 @@ pub fn quote(cat: &Catalogue, m: &Market, g: usize, change: Fixed) -> Option<Quo
 /// gets; what lacks comes from the fund, and past the fund's balance the side that gets shrinks.
 /// Wedges are whole thousandths, rounded to the nearest so that no side gains week after week: the
 /// fund may give or keep up to half a thousandth of what the good's buyers and sellers traded.
-pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], real: Fixed) {
+///
+/// `needed`: the market's averages of the imports it needs by good (empty with no history), moved
+/// by the week. Prices of a week's own imports would chase them: a dearer import is bought less,
+/// is needed less and gets cheaper, week after week.
+pub fn part(
+    cat: &Catalogue,
+    m: &mut Market,
+    mi: usize,
+    crossed: &[Crossed],
+    real: Fixed,
+    needed: &mut Vec<i32>,
+) {
     let mut lines = Vec::with_capacity(crossed.len());
     let (mut imports, mut exports) = (0i128, 0i128);
     for c in crossed {
@@ -402,6 +454,20 @@ pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], rea
         imports += line.imported;
         exports += line.exported;
         lines.push((c, line));
+    }
+    let fresh = needed.is_empty();
+    let mut week = vec![None; m.price.len()];
+    for (g, week) in week.iter_mut().enumerate() {
+        // A good that crossed no border is needed from nowhere.
+        *week = home_trade(m, g).0.is_positive().then_some(0);
+    }
+    for (c, line) in &lines {
+        week[c.good] = line.needs();
+    }
+    needed.resize(m.price.len(), 0);
+    let weeks = i64::from(cat.trade.customs.needed_weeks);
+    for (n, week) in needed.iter_mut().zip(week) {
+        *n = follow((!fresh).then_some(*n), week, weeks);
     }
     // Money of each side at the gap to parity, raw units.
     let parity = i128::from(INDEX_BASE.raw());
@@ -433,7 +499,7 @@ pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], rea
     for (c, l) in &lines {
         let duty = i128::from(c.duty[mi].raw());
         let (dearer, premium) = (paid(l.imported, gap < 0), paid(l.exported, gap > 0));
-        let (buyers, home) = l.split(duty + dearer, full);
+        let (buyers, home) = l.split(duty + dearer, needed[c.good], full);
         w.paid[c.good] = thousandths(buyers, l.bought);
         w.got[c.good] = thousandths(home + premium, l.sold);
         w.crossed[c.good] = Cross {
@@ -442,6 +508,7 @@ pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], rea
             duty: c.duty[mi],
             dearer: Fixed::from_raw(dearer as i64),
             premium: Fixed::from_raw(premium as i64),
+            needed: needed[c.good],
         };
     }
     if w.paid.iter().chain(&w.got).all(|v| *v == 0) {
@@ -595,10 +662,22 @@ mod tests {
         }]
     }
 
+    /// The week's own imports, with no average.
+    fn own(line: &Line) -> i32 {
+        line.needs().unwrap_or(0) as i32
+    }
+
     #[test]
     fn at_parity_without_a_tariff_there_is_one_price() {
         let mut m = market(600, 1000, 0);
-        part(&cat(), &mut m, 0, &crossed(400, 0, 0), INDEX_BASE);
+        part(
+            &cat(),
+            &mut m,
+            0,
+            &crossed(400, 0, 0),
+            INDEX_BASE,
+            &mut vec![],
+        );
         assert!(m.arrival.is_empty());
         assert_eq!(m.price[0], Fixed::from_int(100));
         assert_eq!(m.seller_price(0), m.price[0]);
@@ -609,7 +688,14 @@ mod tests {
     fn a_tariff_the_country_needs_the_imports_under_reaches_both_prices() {
         // 1000 bought, 400 of them abroad with a tariff of 25 %: 10,000 of duty on 100,000.
         let mut m = market(600, 1000, 0);
-        part(&cat(), &mut m, 0, &crossed(400, 0, 10_000), INDEX_BASE);
+        part(
+            &cat(),
+            &mut m,
+            0,
+            &crossed(400, 0, 10_000),
+            INDEX_BASE,
+            &mut vec![],
+        );
         assert_eq!(m.price[0], Fixed::from_int(125));
         assert_eq!(m.clearing_price(0), Fixed::from_int(100));
         assert_eq!(m.seller_price(0), Fixed::from_int(125));
@@ -627,7 +713,14 @@ mod tests {
     fn a_country_that_sells_more_abroad_than_it_buys_protects_nobody() {
         // 1000 made, 600 bought at home, 100 of them foreign varieties at 25 %.
         let mut m = market(1000, 600, 0);
-        part(&cat(), &mut m, 0, &crossed(100, 500, 2_500), INDEX_BASE);
+        part(
+            &cat(),
+            &mut m,
+            0,
+            &crossed(100, 500, 2_500),
+            INDEX_BASE,
+            &mut vec![],
+        );
         assert_eq!(m.seller_price(0), Fixed::from_int(100));
         assert!((m.price[0] - Fixed::from_ratio(10_420, 100)).abs() < Fixed::from_ratio(1, 10));
     }
@@ -650,7 +743,7 @@ mod tests {
                     imported: m,
                     exported: x,
                 };
-                let (buyers, home) = line.split(m, full);
+                let (buyers, home) = line.split(m, own(&line), full);
                 assert_eq!(buyers - home, m, "s {s}, needed {needed}");
                 assert!((0..=n).contains(&home), "s {s}, needed {needed}: {home}");
                 let paid = buyers as f64 / b as f64;
@@ -669,24 +762,115 @@ mod tests {
                 }
                 last = Some((paid, got));
                 // A dear currency: the same the other way.
-                let (buyers, home) = line.split(-m, full);
+                let (buyers, home) = line.split(-m, own(&line), full);
                 assert_eq!(buyers - home, -m);
                 assert!((-n..=0).contains(&home));
             }
         }
     }
 
+    /// T1 and T2b with an average far from the week: the account closes, and the makers at home
+    /// get between nothing and what an import costs over the clearing price.
+    #[test]
+    fn an_average_far_from_the_week_closes_the_account() {
+        let (b, full) = (1_000_000i128, 200);
+        for s in [0, 1, 10, 50, 95, 100] {
+            for exported in [0, b / 10, 2 * b] {
+                let m = b * s / 100;
+                let n = b - m;
+                let line = Line {
+                    bought: b,
+                    sold: n + exported,
+                    imported: m,
+                    exported,
+                };
+                for needed in [-1_000_000, 0, 1, 50_000, 199_999, 200_000, 1_000_000] {
+                    // What the imports cost over the clearing price: half of it, a dear currency.
+                    for added in [m / 2, -m / 2] {
+                        let (buyers, home) = line.split(added, needed, full);
+                        assert_eq!(buyers - home, added);
+                        assert!(home * added >= 0, "s {s}, needed {needed}: {home}");
+                        assert!(home.abs() * m <= n * added.abs(), "s {s}, needed {needed}");
+                    }
+                }
+            }
+        }
+        // Nothing bought: nothing reaches anyone.
+        let none = Line {
+            bought: 0,
+            sold: b,
+            imported: 0,
+            exported: b,
+        };
+        assert_eq!(none.needs(), None);
+        assert_eq!(none.split(0, 500_000, full), (0, 0));
+    }
+
+    /// The market's price follows the average; what the treasury collects is the week's.
+    #[test]
+    fn a_week_of_twice_the_imports_moves_the_price_little() {
+        let mut cat = cat();
+        cat.trade.customs.needed_weeks = 26;
+        let mut needed = vec![];
+        let mut week = |imported: i64| {
+            // The duty is a quarter of the imports, 1000 bought.
+            let mut m = market(1000 - imported, 1000, 0);
+            let c = crossed(imported, 0, imported * 25);
+            part(&cat, &mut m, 0, &c, INDEX_BASE, &mut needed);
+            // Half a thousandth of what was bought and sold.
+            let gap = surplus(&m, 0) - Fixed::from_int(imported * 25);
+            assert!(gap.abs() <= Fixed::from_int(100), "{gap}");
+            (m.price[0].to_f64_lossy(), needed[0])
+        };
+        // Half of the 20 % that carry it whole: half of the quarter.
+        let (first, n) = week(100);
+        assert_eq!(n, 100_000);
+        assert!((first - 112.5).abs() < 0.11, "{first}");
+        let (twice, n) = week(200);
+        assert_eq!(n, 103_846);
+        assert!((twice - 113.0).abs() < 0.11, "{twice}");
+        // No imports: one price, and the average goes on down.
+        let (none, n) = week(0);
+        assert_eq!((none, n), (100.0, 99_852));
+        for _ in 0..400 {
+            week(200);
+        }
+        assert!((week(200).0 - 125.0).abs() < 0.11);
+    }
+
+    #[test]
+    fn a_week_without_purchases_keeps_the_average() {
+        assert_eq!(follow(Some(70_000), None, 26), 70_000);
+        assert_eq!(follow(None, None, 26), 0);
+        assert_eq!(follow(None, Some(90_000), 26), 90_000);
+        assert_eq!(follow(Some(70_000), Some(90_000), 1), 90_000);
+    }
+
     #[test]
     fn a_cheap_currency_makes_imports_dear_and_exports_pay() {
         let cheap = Fixed::from_int(120);
         let mut buyer = market(600, 1000, 0);
-        part(&cat(), &mut buyer, 0, &crossed(400, 0, 0), cheap);
+        part(
+            &cat(),
+            &mut buyer,
+            0,
+            &crossed(400, 0, 0),
+            cheap,
+            &mut vec![],
+        );
         assert_eq!(buyer.price[0], Fixed::from_int(120));
         assert_eq!(buyer.seller_price(0), Fixed::from_int(120));
         assert_eq!(surplus(&buyer, 0), Fixed::from_int(8_000));
         // The premium of 400 exported × 20 % is the fund's to pay, spread over 1000 sold.
         let mut seller = market(1000, 600, 50_000);
-        part(&cat(), &mut seller, 0, &crossed(0, 400, 0), cheap);
+        part(
+            &cat(),
+            &mut seller,
+            0,
+            &crossed(0, 400, 0),
+            cheap,
+            &mut vec![],
+        );
         assert_eq!(seller.price[0], Fixed::from_int(100));
         assert_eq!(seller.seller_price(0), Fixed::from_int(108));
         assert_eq!(surplus(&seller, 0), Fixed::from_int(-8_000));
@@ -698,16 +882,37 @@ mod tests {
         for pool in [-5_000, 0, 3_000] {
             // Exporters with a cheap currency, importers with a dear one: 8,000 due either way.
             let mut seller = market(1000, 600, pool);
-            part(&cat(), &mut seller, 0, &crossed(0, 400, 0), cheap);
+            part(
+                &cat(),
+                &mut seller,
+                0,
+                &crossed(0, 400, 0),
+                cheap,
+                &mut vec![],
+            );
             let mut buyer = market(600, 1000, pool);
-            part(&cat(), &mut buyer, 0, &crossed(400, 0, 0), dear);
+            part(
+                &cat(),
+                &mut buyer,
+                0,
+                &crossed(400, 0, 0),
+                dear,
+                &mut vec![],
+            );
             for m in [seller, buyer] {
                 assert_eq!(surplus(&m, 0), -Fixed::from_int(pool.max(0)), "fund {pool}");
             }
         }
         // What the exporters give pays the importers' discount first.
         let mut both = market(600, 1000, 0);
-        part(&cat(), &mut both, 0, &crossed(500, 100, 0), dear);
+        part(
+            &cat(),
+            &mut both,
+            0,
+            &crossed(500, 100, 0),
+            dear,
+            &mut vec![],
+        );
         // 100,000 bought and 60,000 sold: half a thousandth of them is 80.
         assert!(surplus(&both, 0).abs() <= Fixed::from_int(80));
         assert!(both.price[0] < Fixed::from_int(100));
@@ -716,7 +921,14 @@ mod tests {
     #[test]
     fn a_plan_pays_one_price_and_gets_another() {
         let mut m = market(600, 1000, 0);
-        part(&cat(), &mut m, 0, &crossed(400, 0, 10_000), INDEX_BASE);
+        part(
+            &cat(),
+            &mut m,
+            0,
+            &crossed(400, 0, 10_000),
+            INDEX_BASE,
+            &mut vec![],
+        );
         let p = m.plan_prices();
         assert_eq!((p.paid(0), p.got(0)), (m.price[0], m.seller_price(0)));
         m.money.price_level = Fixed::from_int(200);

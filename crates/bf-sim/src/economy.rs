@@ -273,6 +273,9 @@ pub struct CustomsDef {
     /// the whole of what they cost over the clearing price is in the price of the good
     /// (`econ::arrival`).
     pub full_pass: f32,
+    /// Weeks over which those imports are averaged: prices follow the contracts, not one week's
+    /// ships. One, the week's own.
+    pub needed_weeks: u16,
 }
 
 impl Default for CustomsDef {
@@ -282,6 +285,7 @@ impl Default for CustomsDef {
             elasticity: 1.0,
             rates_1925: true,
             full_pass: 0.2,
+            needed_weeks: 26,
         }
     }
 }

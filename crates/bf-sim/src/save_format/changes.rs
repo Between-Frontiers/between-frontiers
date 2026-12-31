@@ -41,6 +41,11 @@ const ADDED: &[Added] = &[
         field: "crossed",
         why: "a record for the screens no rule reads, empty until the first week written with it",
     },
+    Added {
+        ty: "ArrivalState",
+        field: "needed",
+        why: "no history yet: the first week starts the average at what it imports",
+    },
 ];
 
 /// Fields that only earlier saves have.
