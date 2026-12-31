@@ -124,6 +124,8 @@ pub struct PoliticsSystem {
     own_plot: bool,
     /// The movements read who lost a living (`Switches::lost_living`).
     lost_living: bool,
+    /// The movements read the advantage of the other regime (`Switches::regime_contrast`).
+    regime_contrast: bool,
     /// The legitimacy counts only the movements of the metropole's own people
     /// (`Switches::legitimacy_at_home`).
     at_home: bool,
@@ -194,6 +196,7 @@ impl PoliticsSystem {
             lost: None,
             own_plot: false,
             lost_living: false,
+            regime_contrast: false,
             at_home: false,
             characters: None,
             strikes: None,
@@ -228,6 +231,13 @@ impl PoliticsSystem {
     /// The same system with the peasant on his own plot at work (`Switches::own_plot_is_work`).
     pub fn with_own_plot(mut self, on: bool) -> Self {
         self.own_plot = on;
+        self
+    }
+
+    /// The same system with the advantage of the other regime measured
+    /// (`Switches::regime_contrast`).
+    pub fn with_regime_contrast(mut self, on: bool) -> Self {
+        self.regime_contrast = on;
         self
     }
 
@@ -703,7 +713,7 @@ impl PoliticsSystem {
         }
     }
 
-    /// The people of `f` movement kind `k` draws from.
+    /// The people of `f` movement kind `k` draws from: the one place that says who they are.
     fn recruits(&self, f: &Facts, k: usize) -> i64 {
         (0..P)
             .map(|q| (i128::from(f.size[q]) * i128::from(self.recruits[k][q]) / 1000) as i64)
@@ -1017,6 +1027,9 @@ impl System<GameWorld> for PoliticsSystem {
         // DEP1: who lost a living. The labour market keeps the stock too, with `laid_off_wait`.
         if self.lost_living {
             measure::add_lost_living(&mut facts, world);
+        }
+        if self.regime_contrast {
+            super::contrast::add(&mut facts, &self.cat, world);
         }
         // The lost territory, for the year's movements (FN18).
         if let Some(l) = self.lost.as_deref().filter(|_| ctx.date.month == 1) {

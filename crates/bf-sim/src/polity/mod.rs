@@ -505,6 +505,7 @@ pub fn effects_in_force(
     }
 }
 
+pub mod contrast;
 pub(crate) mod measure;
 mod pressure;
 mod system;

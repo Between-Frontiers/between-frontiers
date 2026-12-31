@@ -709,6 +709,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Na política, conta como desempregado quem perdeu o sustento: na cidade, o demitido que ainda não achou outra vaga; no campo, a parte da renda que caiu abaixo do costume dos últimos anos. Só os movimentos leem essa conta. Desligada, vale a conta de antes.",
     ),
     (
+        "regime_contrast",
+        "A política mede o quanto as economias do outro regime (planificado ou de mercado) vão melhor que a do país, em emprego e em crescimento, até onde a notícia chega. Onde falta trabalho e o outro lado vai melhor, cresce um movimento por economia planificada. Desligada, não há a medida nem o movimento.",
+    ),
+    (
         "lost_territory",
         "O território perdido desde 1925 e o povo do país no vizinho alimentam o movimento revisionista.",
     ),

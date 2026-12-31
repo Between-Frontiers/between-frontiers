@@ -339,6 +339,7 @@ indicator-fiscal_stress = Aperto fiscal
 indicator-gdp_growth = Crescimento do PIB
 indicator-war_weariness = Cansaço da guerra
 indicator-bank_fear = Medo pelos depósitos
+indicator-regime_contrast = Vantagem do outro regime
 indicator-legitimacy = Legitimidade
 indicator-lost_territory = Território perdido
 
@@ -417,3 +418,5 @@ movement-revisionism = Revisionismo
 movement-revisionism-desc = Um país que perdeu terras e posição quer recuperá-las.
 movement-anti_war = Contra a guerra
 movement-anti_war-desc = Quem fabrica as armas e quem luta cansou da guerra: greve na indústria de guerra, recusa a combater, pressão pela paz.
+movement-planned_economy = Economia planificada
+movement-planned_economy-desc = Quem está sem trabalho vê o outro regime ir melhor e pede uma economia planificada como a de lá.

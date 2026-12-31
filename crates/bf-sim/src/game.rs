@@ -3401,6 +3401,10 @@ pub struct Switches {
     /// again; on the land, the fall of the real income below its own trend. Takes the place of
     /// `own_plot_is_work` in that reading. Off: as that switch says.
     pub lost_living: bool,
+    /// Link 2 of 1929–1960 (`polity::contrast`, docs/regime-contrast.pt-BR.md): the movements
+    /// measure how much better than their own country the economies of the other regime do, and
+    /// the movement for a planned economy enters the catalogue. Off: main's politics.
+    pub regime_contrast: bool,
     /// RC1 (`econ::week::own_food_value`, docs/peasant-income.pt-BR.md, "A comida própria conta
     /// (RC1)"): the food a family grows and eats is income, at base prices: on the state's screen
     /// and in the fall of the farm income `lost_living` reads. It changes no purchase, tax or
@@ -4680,6 +4684,7 @@ impl Switches {
         "ledger_record",
         "life_start_1925",
         "lost_living",
+        "regime_contrast",
         "own_food_is_income",
         "farm_by_land",
         "temperate_orchards",
@@ -4889,6 +4894,7 @@ impl Switches {
             "conversion_keeps_men" => self.conversion_keeps_men = true,
             "own_input_fix" => self.own_input_fix = true,
             "lost_living" => self.lost_living = true,
+            "regime_contrast" => self.regime_contrast = true,
             "own_food_is_income" => self.own_food_is_income = true,
             "farm_by_land" => self.farm_by_land = true,
             "temperate_orchards" => self.temperate_orchards = true,
@@ -5355,6 +5361,7 @@ pub fn schedule_with_diag(
                     .with_lost_territory(lost_territory.clone())
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
+                    .with_regime_contrast(switches.regime_contrast)
                     .with_legitimacy_at_home(switches.legitimacy_at_home)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())

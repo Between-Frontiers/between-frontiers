@@ -347,5 +347,20 @@
             growth: 60,
             persistence: 20,
         ),
+        // The planned economy (switch `regime_contrast`; without it the movement is not in the
+        // catalogue): those without a way out look at the country of the other regime
+        // (`polity::contrast`). DESIGN VALUES: the bars and the pace are to give the German
+        // communist vote's rise with a fifth to a third of the workers jobless (10.6 % in 1928,
+        // 13.1 % in 1930, 16.9 % in November 1932), not a revolution in every country in crisis.
+        (
+            key: "planned_economy",
+            goal: Law("planned_economy"),
+            professions: [
+                ("laborer", 1000), ("skilled_worker", 1000), ("farm_laborer", 700), ("peasant", 500),
+            ],
+            cause: [("unemployment", AtLeast(100)), ("regime_contrast", AtLeast(100))],
+            growth: 250,
+            persistence: 10,
+        ),
     ],
 )
