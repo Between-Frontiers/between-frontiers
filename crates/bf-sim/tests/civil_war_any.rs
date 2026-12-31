@@ -93,11 +93,19 @@ fn a_country_out_of_the_pairs_splits() {
     // The capital stays with the government.
     let warsaw = civil.capitals["POL"];
     assert!((w.econ.regions.iter()).any(|x| x.state == warsaw && x.market == pol));
-    // The rebels govern by the law they fight for, know what Poland knows and owe nothing.
+    // The rebels govern by the law they fight for, know what Poland knows and owe
+    // nothing of its debt: at most what their own first week of government borrowed.
     let (o, r) = (usize::from(pol), usize::from(r));
     assert_eq!(w.politics.law_in_force(r, civil.group), Some(civil.regime));
     assert_eq!(w.research.stage[r], w.research.stage[o]);
-    assert!(!w.econ.markets[r].money.debt_home.is_positive());
+    let (b, owed) = (
+        &w.econ.markets[r].budget,
+        w.econ.markets[r].money.total_debt(),
+    );
+    let week = b.payroll + b.goods + b.services + b.works + b.interest;
+    let poland = w.econ.markets[o].money.total_debt();
+    eprintln!("the rebels owe {owed:?}, spent {week:?} in the week; Poland owes {poland:?}");
+    assert!(owed <= week, "{owed:?} owed, {week:?} spent");
     assert_eq!(civil.goal_of(w, &war.rebels), regime(civil));
     eprintln!("POL: {war:?}");
 }
