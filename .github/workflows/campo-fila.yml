@@ -15,14 +15,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: venda
-            sha: 'c7879fb1ed7e3e6e8732d4f6d742fbba84612000'
-            part: probe
-            args: 'test --release --locked -j 3 -p bf-sim --test sale_probe -- --nocapture'
-          - branch: contratos
-            sha: '6baa5acf9a2e927906523f3d7ab68472cb23d485'
-            part: probe
-            args: 'test --release --locked -j 3 -p bf-sim --test supply_probe -- --nocapture'
+          - branch: orders3
+            sha: '63c8f123e23bd1d0057dc88c0bcc08f5216b54c5'
+            part: sim
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test profiles --test wiki_reference --test tech_orders'
 
     env:
       CARGO_INCREMENTAL: '0'
