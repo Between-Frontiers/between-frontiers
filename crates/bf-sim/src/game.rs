@@ -5305,6 +5305,12 @@ pub fn schedule_with_diag(
                 tree: Arc::clone(tree),
             });
         }
+        // The supply contracts: what each is due this week, before the week that sends it.
+        if switches.supply_contracts && switches.trade_by_pair {
+            s.add(crate::supply_deal::SupplyWeek {
+                goods: Arc::clone(&cat),
+            });
+        }
         s.add(crate::econ::week::Week {
             tech_orders: tech_orders.is_some(),
             supply_contracts: switches.supply_contracts && switches.trade_by_pair,

@@ -1407,7 +1407,8 @@ pub fn week_full(
     let mut keep = Vec::new();
     let gdp = Inputs::of(world).gdp;
     for p in open {
-        let out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+        let mut out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+        out.extend(crate::supply_deal::violations(world, cat, &p.proposal));
         if let Some((ci, param)) = out.first() {
             close(
                 world,
@@ -1599,7 +1600,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
         .kept
         .iter()
         .enumerate()
-        .filter(|(_, c)| a.side(&c.giver).contains(&tag))
+        .filter(|(_, c)| a.owes(c, tag))
         // AD4: a debt already eased is a memory, not a promise to break.
         .filter(|(_, c)| !matches!(c.kind, crate::treaty::ClauseKind::ReviseDebt { .. }))
         .map(|(i, c)| {
@@ -1609,7 +1610,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
             ) {
                 value
             } else {
-                Fixed::ZERO
+                world.supply.at_stake(agreement, i)
             };
             (i, v)
         })

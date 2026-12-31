@@ -157,6 +157,7 @@ limites, os pesos e os textos. Esboço:
 | `occupation` | ocupa estados como garantia, até condição | condição do acordo | guerra (fase 5) |
 | `tariff_cap` | teto da tarifa de uma parte sobre a outra (tratado desigual, nação mais favorecida) | tarifa aplicada ≤ teto | tarifa no comércio (fase 4) |
 | `tariff_preference` | margem de preferência entre as partes | margem aplicada | tarifa no comércio |
+| `supply` | um governo vende a outro uma quantidade por ano de um produto, a preço acertado ou ao mundial com desconto (chave `supply_contracts`, desligada) | 90 % do devido em dois anos; acerto pago | `supply_deal` (`docs/trade.pt-BR.md`, seção 17) |
 | `customs_union` | mercado comum com tarifa externa única; receita repartida | tarifas iguais | tarifa no comércio |
 | `currency_peg` | moeda de uma parte presa à da outra; depósito de reservas | regime em vigor | regime monetário (fase 4) |
 | `monetary_union` | moeda comum | — | regime monetário |

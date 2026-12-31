@@ -1396,6 +1396,11 @@ pub(super) fn figure(i18n: &I18n, world: Option<&World>, kind: &ClauseKind) -> S
         AssumeDebt { share } => rate(*share),
         TariffCap { rate: Some(r) } => rate(*r),
         TariffPreference { margin } => rate(*margin),
+        Supply { good, quantity, .. } => format!(
+            "{} · {}",
+            i18n.tr(&format!("good-{good}")),
+            i18n.compact(f(*quantity))
+        ),
         _ => match states_of(kind) {
             Some([]) => i18n.tr("sheet-states-none"),
             Some(states) => named_states(i18n, world, states),

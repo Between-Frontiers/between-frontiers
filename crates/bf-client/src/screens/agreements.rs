@@ -420,6 +420,7 @@ fn cause_key(c: BreachCause) -> &'static str {
         BreachCause::Repudiated => "breach-repudiated",
         BreachCause::Attacked { .. } => "breach-attacked",
         BreachCause::Denounced => "breach-denounced",
+        BreachCause::Undelivered => "breach-undelivered",
     }
 }
 

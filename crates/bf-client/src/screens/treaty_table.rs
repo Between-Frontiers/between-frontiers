@@ -122,7 +122,7 @@ impl Drawer {
             "cede_states" | "release_country" | "demilitarized" | "occupation" | "base" => {
                 Drawer::Land
             }
-            "tariff_cap" | "tariff_preference" | "customs_union" | "currency_peg"
+            "tariff_cap" | "tariff_preference" | "customs_union" | "supply" | "currency_peg"
             | "monetary_union" | "capital_protection" | "techniques" => Drawer::Trade,
             "union" | "recognition" | "financial_control" | "foreign_policy" | "intervention"
             | "minorities" => Drawer::Politics,

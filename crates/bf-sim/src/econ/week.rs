@@ -297,7 +297,7 @@ pub struct WeekChanges {
     /// What each state ordered with its goods budget.
     state_orders: Vec<Vec<(GoodIx, Fixed)>>,
     /// What left under contract (`econ::supply`).
-    sent: Option<Vec<Lot>>,
+    sent: Option<super::supply::Sent>,
     regions: Vec<RegionSettlement>,
     world_price: Vec<Fixed>,
     /// Local goods of each region this week.
@@ -1651,8 +1651,7 @@ impl Week {
         let pref_table = super::trade::dense_flat(prefs, nm);
         let is_closed = |s: usize, b: usize| closed.as_ref().is_some_and(|c| c[s * nm + b]);
         // What contracts send leaves first (`econ::supply`): from here on `supply` is what is left.
-        let delivered =
-            (!due.is_empty()).then(|| Deliveries::of(due, supply, |s, b| is_closed(s, b)));
+        let delivered = (!due.is_empty()).then(|| Deliveries::of(due, supply, is_closed));
         let home = delivered.as_ref().map(|d| d.home(supply));
         let supply = home.as_deref().unwrap_or(supply);
         // Customs duties: what each market seeks abroad at its tariff (`customs::import_factor`).
@@ -2958,7 +2957,7 @@ impl System<GameWorld> for Week {
         if self.supply_contracts && !world.supply.is_empty() {
             world
                 .supply
-                .close_week(changes.sent.as_deref(), &econ.markets);
+                .close_week(changes.sent.as_ref(), &econ.markets);
         }
         econ.world_price = changes.world_price;
         // The yearly series' running sums (`econ::series`): a record, out of the hash.

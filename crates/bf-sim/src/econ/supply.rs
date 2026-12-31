@@ -12,12 +12,13 @@
 //!    whose price sees all the demand ([`Contracted`], `week::clear_market`,
 //!    `week::trade_balances`).
 
-use laplace_schelling::Fixed;
 use laplace_schelling::hash::{HashState, StateHasher};
+use laplace_schelling::{Date, Fixed};
 use serde::{Deserialize, Serialize};
 
 use super::catalogue::GoodIx;
 use super::trade::split_exact_into;
+use crate::treaty::SupplyPrice;
 
 /// What a contract sends this week, or should.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +56,120 @@ impl HashState for Contracted {
     }
 }
 
+/// A contract in force: a firm `Supply` clause and what came of it ([`crate::supply_deal`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SupplyContract {
+    pub agreement: u32,
+    /// Its index in `Agreement::kept`.
+    pub clause: u16,
+    pub good: GoodIx,
+    pub seller: u16,
+    pub buyer: u16,
+    /// A year.
+    pub quantity: Fixed,
+    pub price: SupplyPrice,
+    /// The year in course: what it owes of its own, what the year before left it, what was sent.
+    pub year: i32,
+    pub owed: Fixed,
+    pub late: Fixed,
+    pub sent: Fixed,
+    /// What the buyer paid the seller over the world price in the year in course; negative, what
+    /// the seller paid.
+    pub settled: Fixed,
+    /// The same, for what was sent and is still to pay.
+    pub owing: Fixed,
+    /// The last payment could not be made: the harmed side does nothing until it is.
+    pub unpaid: bool,
+    /// The years before, oldest first.
+    pub years: Vec<SupplyYear>,
+    /// When it ended, in [`SupplyState::past`].
+    pub ended: Option<Date>,
+}
+
+/// A year of a contract.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SupplyYear {
+    pub year: i32,
+    pub owed: Fixed,
+    pub sent: Fixed,
+    pub settled: Fixed,
+}
+
+impl SupplyContract {
+    /// What the buyer owes for each unit sent while the world price is `world`.
+    pub fn over(&self, world: Fixed) -> Fixed {
+        match self.price {
+            SupplyPrice::Agreed { price } => price - world,
+            SupplyPrice::World { discount } => -(world * discount),
+        }
+    }
+
+    /// Closes the year in course and opens `year`, owing `owed`. What the year fell short of its own
+    /// passes to the next one, once. Returns what is missing when the two years together sent less
+    /// than `enough` of what they owed: the promise is broken, and the count starts again.
+    pub fn next_year(&mut self, year: i32, owed: Fixed, enough: Fixed) -> Option<Fixed> {
+        let short = (self.owed - (self.sent - self.late).max(Fixed::ZERO)).max(Fixed::ZERO);
+        let before = (self.years.last().copied())
+            .filter(|_| self.late > Fixed::ZERO)
+            .unwrap_or_default();
+        let (due, sent) = (before.owed + self.owed, before.sent + self.sent);
+        let broken = self.late > Fixed::ZERO && sent < due * enough;
+        self.years.push(SupplyYear {
+            year: self.year,
+            owed: self.owed,
+            sent: self.sent,
+            settled: self.settled,
+        });
+        self.year = year;
+        self.owed = owed;
+        self.late = if broken { Fixed::ZERO } else { short };
+        (self.sent, self.settled) = (Fixed::ZERO, Fixed::ZERO);
+        broken.then(|| due - sent)
+    }
+}
+
+impl HashState for SupplyContract {
+    fn hash_state(&self, h: &mut StateHasher) {
+        h.write_u32(self.agreement);
+        for x in [self.clause, self.good, self.seller, self.buyer] {
+            h.write_u16(x);
+        }
+        match self.price {
+            SupplyPrice::Agreed { price } => {
+                h.write_u8(0);
+                price.hash_state(h);
+            }
+            SupplyPrice::World { discount } => {
+                h.write_u8(1);
+                discount.hash_state(h);
+            }
+        }
+        h.write_i64(i64::from(self.year));
+        for x in [
+            self.quantity,
+            self.owed,
+            self.late,
+            self.sent,
+            self.settled,
+            self.owing,
+        ] {
+            x.hash_state(h);
+        }
+        h.write_u8(u8::from(self.unpaid));
+        h.write_len(self.years.len());
+        for y in &self.years {
+            h.write_i64(i64::from(y.year));
+            for x in [y.owed, y.sent, y.settled] {
+                x.hash_state(h);
+            }
+        }
+        h.write_u8(u8::from(self.ended.is_some()));
+        if let Some(d) = &self.ended {
+            d.hash_state(h);
+        }
+    }
+}
+
 /// The contracts' side of the week, kept with the world (`GameWorld::supply`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SupplyState {
@@ -65,11 +180,19 @@ pub struct SupplyState {
     /// Of the goods under contract, the world price ([`free_price`]) of the last week that had
     /// one, sorted by good.
     pub world_price: Vec<(GoodIx, Fixed)>,
+    /// The contracts in force, in the order of `due` (`supply_deal` writes both).
+    pub contracts: Vec<SupplyContract>,
+    /// Those that ended, oldest first.
+    pub past: Vec<SupplyContract>,
 }
 
 impl SupplyState {
     pub fn is_empty(&self) -> bool {
-        self.due.is_empty() && self.sent.is_empty() && self.world_price.is_empty()
+        self.due.is_empty()
+            && self.sent.is_empty()
+            && self.world_price.is_empty()
+            && self.contracts.is_empty()
+            && self.past.is_empty()
     }
 
     /// The last known world price of `good`; its base price if it never had one.
@@ -78,11 +201,22 @@ impl SupplyState {
             .map_or(base, |i| self.world_price[i].1)
     }
 
-    /// Closes the week: what was sent and what the goods under contract are worth in the world.
-    /// A good that lost its last contract is forgotten.
-    pub(crate) fn close_week(&mut self, sent: Option<&[Lot]>, markets: &[super::Market]) {
+    /// What breaking clause `clause` of `agreement` leaves undelivered: a year of it at the world
+    /// price. Zero for a clause that is no contract in force.
+    pub fn at_stake(&self, agreement: u32, clause: usize) -> Fixed {
+        (self.contracts.iter())
+            .find(|c| c.agreement == agreement && usize::from(c.clause) == clause)
+            .map_or(Fixed::ZERO, |c| {
+                c.quantity * self.price_of(c.good, Fixed::ZERO)
+            })
+    }
+
+    /// Closes the week: what was sent, what the goods under contract are worth in the world and
+    /// what each contract has to settle for it. A closed pair owes nothing for the week. A good
+    /// that lost its last contract is forgotten.
+    pub(crate) fn close_week(&mut self, sent: Option<&Sent>, markets: &[super::Market]) {
         self.sent = match sent {
-            Some(lots) => lots.iter().map(|l| l.quantity).collect(),
+            Some(s) => s.lots.iter().map(|l| l.quantity).collect(),
             None => vec![Fixed::ZERO; self.due.len()],
         };
         let mut goods: Vec<GoodIx> = self.due.iter().map(|l| l.good).collect();
@@ -96,6 +230,18 @@ impl SupplyState {
                 Some((g, p))
             })
             .collect();
+        let mut contracts = std::mem::take(&mut self.contracts);
+        for (i, c) in contracts.iter_mut().enumerate() {
+            let (Some(q), Some(due)) = (self.sent.get(i), self.due.get(i)) else {
+                continue;
+            };
+            if sent.is_some_and(|s| !s.open[i]) {
+                c.owed = (c.owed - due.quantity).max(Fixed::ZERO);
+            }
+            c.sent += *q;
+            c.owing += *q * c.over(self.price_of(c.good, Fixed::ZERO));
+        }
+        self.contracts = contracts;
     }
 }
 
@@ -108,6 +254,8 @@ impl HashState for SupplyState {
             h.write_u16(*g);
             p.hash_state(h);
         }
+        self.contracts.hash_state(h);
+        self.past.hash_state(h);
     }
 }
 
@@ -170,11 +318,19 @@ impl super::state::Market {
     }
 }
 
+/// What the contracts sent in a week, in the order of the lots due.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sent {
+    /// Less than was due where the seller has not enough.
+    pub lots: Vec<Lot>,
+    /// Whether the pair of each was open.
+    pub open: Vec<bool>,
+}
+
 /// The week's deliveries: each lot as it leaves, and what they take from and bring to each market.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Deliveries {
-    /// In the order of the lots given: less than was due where the seller has not enough.
-    pub sent: Vec<Lot>,
+    pub sent: Sent,
     /// By market, sorted by good.
     pub markets: Vec<Vec<Contracted>>,
 }
@@ -185,9 +341,11 @@ impl Deliveries {
     pub fn of(due: &[Lot], supply: &[Vec<Fixed>], closed: impl Fn(usize, usize) -> bool) -> Self {
         let nm = supply.len();
         let mut sent = due.to_vec();
-        for l in &mut sent {
+        let mut open = vec![true; due.len()];
+        for (l, open) in sent.iter_mut().zip(&mut open) {
             let (s, b) = (usize::from(l.seller), usize::from(l.buyer));
             if s == b || s >= nm || b >= nm || closed(s, b) {
+                *open = false;
                 l.quantity = Fixed::ZERO;
             }
             l.quantity = l.quantity.max(Fixed::ZERO);
@@ -220,7 +378,10 @@ impl Deliveries {
             entry(&mut markets[usize::from(l.seller)], l.good).left += l.quantity;
             entry(&mut markets[usize::from(l.buyer)], l.good).came += l.quantity;
         }
-        Self { sent, markets }
+        Self {
+            sent: Sent { lots: sent, open },
+            markets,
+        }
     }
 
     /// Of `good`, what left `market` and what came to it.
@@ -238,7 +399,8 @@ impl Deliveries {
 
     /// The deliveries of `good`.
     pub fn lots(&self, good: usize) -> impl Iterator<Item = &Lot> {
-        (self.sent.iter()).filter(move |l| usize::from(l.good) == good && l.quantity > Fixed::ZERO)
+        (self.sent.lots.iter())
+            .filter(move |l| usize::from(l.good) == good && l.quantity > Fixed::ZERO)
     }
 
     /// `supply` less what left.
@@ -288,7 +450,10 @@ mod tests {
     fn a_short_seller_shares_what_it_has_in_proportion_to_what_is_due() {
         let supply = vec![vec![n(9)], vec![n(0)], vec![n(0)]];
         let d = Deliveries::of(&[lot(0, 1, 12), lot(0, 2, 6)], &supply, |_, _| false);
-        assert_eq!((d.sent[0].quantity, d.sent[1].quantity), (n(6), n(3)));
+        assert_eq!(
+            (d.sent.lots[0].quantity, d.sent.lots[1].quantity),
+            (n(6), n(3))
+        );
         assert_eq!(d.at(0, 0).left, n(9));
         assert_eq!((d.at(1, 0).came, d.at(2, 0).came), (n(6), n(3)));
         assert_eq!(d.home(&supply)[0][0], n(0));
@@ -303,7 +468,65 @@ mod tests {
             |f: fn(&Contracted) -> Fixed| -> Fixed { d.markets.iter().flatten().map(f).sum() };
         assert_eq!(sum(|c| c.left), sum(|c| c.came));
         assert_eq!(sum(|c| c.left), n(37));
-        assert_eq!(d.sent[2].quantity, n(0));
-        assert_eq!(d.sent[3].quantity, n(0));
+        assert_eq!(d.sent.lots[2].quantity, n(0));
+        assert_eq!(d.sent.lots[3].quantity, n(0));
+        assert_eq!(d.sent.open, [true, true, false, false]);
+    }
+
+    fn contract() -> SupplyContract {
+        SupplyContract {
+            agreement: 0,
+            clause: 0,
+            good: 0,
+            seller: 0,
+            buyer: 1,
+            quantity: n(100),
+            price: SupplyPrice::Agreed { price: n(3) },
+            year: 1925,
+            owed: n(100),
+            late: n(0),
+            sent: n(0),
+            settled: n(0),
+            owing: n(0),
+            unpaid: false,
+            years: Vec::new(),
+            ended: None,
+        }
+    }
+
+    #[test]
+    fn a_short_year_is_made_up_in_the_next_and_two_break_the_promise() {
+        let enough = Fixed::from_ratio(9, 10);
+        let mut c = contract();
+        c.sent = n(60);
+        assert_eq!(c.next_year(1926, n(100), enough), None);
+        assert_eq!((c.late, c.sent), (n(40), n(0)));
+        // Made up: nothing is left behind.
+        let mut kept = c.clone();
+        kept.sent = n(140);
+        assert_eq!(kept.next_year(1927, n(100), enough), None);
+        assert_eq!(kept.late, n(0));
+        // The second year fell short too: of 200, 130 came.
+        c.sent = n(70);
+        assert_eq!(c.next_year(1927, n(100), enough), Some(n(70)));
+        assert_eq!(c.late, n(0));
+        assert_eq!(c.years.len(), 2);
+        // What the first year lacked is forgiven after the second: only its own shortage passes on.
+        let mut d = contract();
+        d.sent = n(80);
+        d.next_year(1926, n(100), enough);
+        d.sent = n(105);
+        assert_eq!(d.next_year(1927, n(100), enough), None);
+        assert_eq!(d.late, n(15));
+    }
+
+    #[test]
+    fn the_price_agreed_covers_who_buys_from_a_rise_and_who_sells_from_a_fall() {
+        let mut c = contract();
+        assert_eq!((c.over(n(2)), c.over(n(5))), (n(1), n(-2)));
+        c.price = SupplyPrice::World {
+            discount: Fixed::from_ratio(1, 10),
+        };
+        assert_eq!(c.over(n(5)), Fixed::from_ratio(-1, 2));
     }
 }

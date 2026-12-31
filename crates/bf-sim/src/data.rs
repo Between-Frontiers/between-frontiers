@@ -2255,6 +2255,8 @@ impl GameData {
                             c.war_live = switches.war;
                             c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
                             c.trade_worth = self.trade_worth(&switches);
+                            c.supply = (switches.supply_contracts && switches.trade_by_pair)
+                                .then(|| Arc::clone(&self.catalogue));
                             c.caps_live = switches.arms_by_type;
                             c.cooperation_live = switches.arms_by_type
                                 && switches.arms_secret

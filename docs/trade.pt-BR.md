@@ -723,8 +723,40 @@ idênticos aos do `main`.
 ## 17. Contratos de fornecimento (chave `supply_contracts`, desligada)
 
 O que um governo prometeu vender a outro sai do mercado dele toda semana, antes dos compradores de
-casa, e entra no mercado do outro. É a promessa dura da seção 5. Código em `econ::supply`; a conta
-da semana está pronta, e a cláusula do acordo, que diz quanto é devido, ainda não.
+casa, e entra no mercado do outro. É a promessa dura da seção 5. A mercadoria anda em
+`econ::supply`; o que é devido, o dinheiro e as quebras ficam em `supply_deal`.
+
+**A cláusula** (`supply`, em `docs/treaties.pt-BR.md`, seção 4) tem um vendedor e um comprador,
+produto, quantidade por ano, preço e modo.
+
+- Preço: acertado, fixo até o fim do acordo, ou o mundial com desconto de até 50 %.
+- Modo: firme, que entrega e cobra; ou intenção, que é meta e hoje não muda o comércio.
+- Assina-se até metade do que o vendedor produz em um ano e até o que o mercado do comprador
+  procura, descontados os contratos que cada um já tem. Par em guerra ou com embargo não assina.
+
+**O ano.** O contrato deve a quantidade do ano repartida pelas semanas que faltam, de modo que a
+semana fraca se recupera nas seguintes. O primeiro ano deve só a parte que resta dele. O que faltou
+num ano passa para o próximo, uma vez.
+
+**O dinheiro.** As empresas recebem em casa, na hora, o preço da casa. Na primeira semana de cada
+mês os dois Tesouros acertam a diferença: quantidade enviada × (preço acertado − preço mundial). Com
+preço acima do mundial paga o comprador; abaixo, ou com desconto, paga o vendedor.
+
+**A quebra e o fim.**
+
+| O que acontece | Quem quebra | O que segue |
+|---|---|---|
+| Dois anos seguidos com menos de 90 % do devido | o vendedor | o contrato continua, e a conta recomeça |
+| O Tesouro não tem caixa para o acerto | quem devia pagar, uma vez por ano | a dívida fica; se quem deve é o comprador, nada sai até ele pagar |
+| Embargo entre os dois | quem ordenou | a cláusula acaba |
+| Denúncia antes do prazo | quem denuncia, no valor de um ano a preço mundial | o acordo acaba |
+| Guerra entre os dois | ninguém | a cláusula acaba e nada fica devido |
+| Fim do prazo | ninguém | o acordo acaba, com o último acerto no mês seguinte |
+
+A semana em que o par está fechado por bloqueio ou por guerra de outro não conta como falta.
+
+**O que falta:** o valor da cláusula para cada lado, sem o qual a IA recusa todo contrato; a IA que
+propõe; o efeito da intenção; e a tela da mesa.
 
 **A mercadoria.**
 
@@ -750,7 +782,8 @@ saldo. `Market::crossing` separa as três partes: o que chegou, a exportação l
 na semana, pesada pela quantidade. As entregas ficam fora, para a falta que o contrato abre no
 vendedor não mudar o acerto do próprio contrato. Em semana sem comércio livre vale a última média.
 
-Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs`.
+Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs` (a
+mercadoria) e `tests/supply_deal.rs` (o acordo).
 
 ## Fontes
 
