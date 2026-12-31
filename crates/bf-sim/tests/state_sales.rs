@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bf_sim::data::GameData;
-use bf_sim::econ::state_sales::{DEFAULT_FLOOR, Eyes, Hold, Reading, SaleRule, StateSalesMonth};
+use bf_sim::econ::state_sales::{
+    DEFAULT_FLOOR, Eyes, Hold, Reading, SaleRule, StateSalesMonth, YearSold, reaction,
+};
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use laplace_schelling::schedule::{System, TickCtx};
 use laplace_schelling::{Date, Fixed};
@@ -114,11 +116,15 @@ fn a_twelfth_goes_each_month_and_the_money_only_changes_hands() {
     assert_eq!((order.sold, order.received), (2, paid));
     // Eleven months more, at the same prices: done, and the order is gone.
     for _ in 0..11 {
-        assert!(!w.state_sales.is_empty());
+        assert!(!w.state_sales.orders.is_empty());
         month(&d, w);
     }
-    assert!(w.state_sales.is_empty());
+    assert!(w.state_sales.orders.is_empty());
     assert_eq!(w.industry.state_level(ri, kind), 0);
+    // The politics reads in January how much of its own the state sold.
+    let sold = w.state_sales.sold_in(mi, 1925);
+    assert!((1..=1000).contains(&sold));
+    assert_eq!(w.state_sales.sold_in(mi, 1924), 0);
 }
 
 #[test]
@@ -249,4 +255,37 @@ fn a_fund_from_abroad_buys_where_the_law_lets_it_and_the_sums_close() {
     assert_eq!(w.foreign.foreign_levels(ri as u32, kind) - held, 2);
     assert_eq!(w.industry.state_level(ri, kind), OWN - 2);
     assert_eq!(w.econ.regions[ri].levels_of(kind), levels);
+}
+
+#[test]
+fn the_groups_weigh_the_sale_as_they_weigh_the_law() {
+    let d = data(true);
+    let politics = d.politics.clone().expect("the laws");
+    let mut w = d.new_world();
+    let c = (w.countries.iter())
+        .position(|(_, c)| c.tag == "FRA")
+        .unwrap();
+    let group = |key: &str| {
+        (politics.interest_groups.iter())
+            .position(|g| g.key == key)
+            .unwrap()
+    };
+    let n = politics.interest_groups.len();
+    if w.politics.clout.len() <= c {
+        w.politics.clout.resize(c + 1, Vec::new());
+    }
+    let mut mind = |w: &mut GameWorld, key: &str| {
+        w.politics.clout[c] = vec![0; n];
+        w.politics.clout[c][group(key)] = 1000;
+        reaction(&politics, w, c, 1925)
+    };
+    assert_eq!(mind(&mut w, "business"), 0, "nothing sold");
+    w.state_sales.years.push(YearSold {
+        country: c as u16,
+        year: 1925,
+        share: Fixed::from_ratio(1, 2),
+    });
+    // Half of all it had, and one group that cares the most: half of the most there is.
+    assert_eq!(mind(&mut w, "business"), 100);
+    assert!(mind(&mut w, "officialdom") < 0);
 }

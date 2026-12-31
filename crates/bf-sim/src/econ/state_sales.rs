@@ -34,6 +34,12 @@ const MONTHS: i64 = 12;
 /// half stays for new works.
 const FUND_SHARE: Fixed = Fixed::from_ratio(1, 2);
 
+/// What the groups' reaction to a year in which a state sold all it had takes from the legitimacy,
+/// or adds to it, if they were of one mind and cared the most, per mille: a design value.
+const REACTION: i64 = 200;
+/// The strongest a group cares for an effect of the laws (`data/politics/interest_groups.ron`).
+const MOST_CARE: i64 = 3;
+
 /// An order to sell, open until its last level is sold or the government takes it back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sale {
@@ -62,15 +68,45 @@ impl Sale {
     }
 }
 
-/// The open orders, the first asked for first served.
+/// How much of its own a state sold in a calendar year.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct YearSold {
+    pub country: u16,
+    pub year: i32,
+    /// The sum of the months' parts of the capital the state had that month.
+    pub share: Fixed,
+}
+
+/// The open orders, the first asked for first served, and what the states sold of late.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StateSales {
     pub orders: Vec<Sale>,
+    /// This year's sales and last year's, which the politics reads in January.
+    #[serde(default)]
+    pub years: Vec<YearSold>,
 }
 
 impl StateSales {
     pub fn is_empty(&self) -> bool {
-        self.orders.is_empty()
+        self.orders.is_empty() && self.years.is_empty()
+    }
+
+    /// The part of its own capital the state of `country` sold in `year`, per mille.
+    pub fn sold_in(&self, country: usize, year: i32) -> i32 {
+        (self.years.iter())
+            .find(|y| (usize::from(y.country), y.year) == (country, year))
+            .map_or(0, |y| (y.share * 1000).to_int_floor().clamp(0, 1000) as i32)
+    }
+
+    fn count(&mut self, country: u16, year: i32, share: Fixed) {
+        match (self.years.iter_mut()).find(|y| (y.country, y.year) == (country, year)) {
+            Some(y) => y.share += share,
+            None => self.years.push(YearSold {
+                country,
+                year,
+                share,
+            }),
+        }
     }
 
     pub fn of(&self, region: u32, kind: u16) -> Option<&Sale> {
@@ -117,7 +153,37 @@ impl HashState for StateSales {
             s.received.hash_state(h);
             h.write_u32(u32::from(s.floor));
         }
+        h.write_u64(self.years.len() as u64);
+        for y in &self.years {
+            h.write_u32(u32::from(y.country));
+            h.write_i64(i64::from(y.year));
+            y.share.hash_state(h);
+        }
     }
+}
+
+/// What the interest groups make of the levels their state sold in `year`, in the legitimacy, per
+/// mille: each weighs the sale as it weighs the state's ownership in a law, by its clout. Who
+/// wants less of the state's hand backs the government, who wants more turns from it.
+pub fn reaction(
+    p: &crate::politics::Politics,
+    world: &GameWorld,
+    country: usize,
+    year: i32,
+) -> i32 {
+    let sold = i64::from(world.state_sales.sold_in(country, year));
+    let Some(effect) = crate::politics::effect_index("state_ownership").filter(|_| sold > 0) else {
+        return 0;
+    };
+    let clout = world.politics.clout(country);
+    let mind: i64 = (p.interest_groups.iter().zip(clout))
+        .flat_map(|(g, &c)| {
+            (g.interests.iter())
+                .filter(|(e, _)| usize::from(*e) == effect)
+                .map(move |&(_, w)| -i64::from(w) * i64::from(c))
+        })
+        .sum();
+    (mind * sold * REACTION / (MOST_CARE * 1_000_000)) as i32
 }
 
 /// Why no level goes this month.
@@ -146,6 +212,8 @@ pub struct Worth {
     pub least_return: Fixed,
     /// What it would cost to put up again, less its wear.
     pub rebuild: Fixed,
+    /// The same without the wear.
+    pub new: Fixed,
     /// The price: `yearly` over `least_return`, `rebuild` at most, zero at a loss.
     pub price: Fixed,
 }
@@ -331,6 +399,36 @@ impl<'a> Eyes<'a> {
         }
     }
 
+    /// What the levels the state of `mi` owns would cost to put up again, by their methods.
+    fn state_capital(&self, mi: usize) -> Fixed {
+        let econ = &self.world.econ;
+        (self.world.industry.state_levels.iter().enumerate())
+            .filter(|&(ri, l)| {
+                !l.is_empty() && (econ.regions.get(ri)).is_some_and(|r| usize::from(r.market) == mi)
+            })
+            .flat_map(|(ri, l)| l.iter().map(move |&(kind, levels)| (ri, kind, levels)))
+            .filter_map(|(ri, kind, levels)| {
+                let r = &econ.regions[ri];
+                let pi = (r.plants.iter()).position(|p| p.kind == kind && p.levels > 0)?;
+                Some(self.new_level(ri, pi) * levels.min(r.levels_of(kind)))
+            })
+            .sum()
+    }
+
+    /// What a new level like those of plant `pi` in region `ri` costs.
+    fn new_level(&self, ri: usize, pi: usize) -> Fixed {
+        let (cat, econ) = (&*self.rule.cat, &self.world.econ);
+        let r = &econ.regions[ri];
+        let p = &r.plants[pi];
+        let kind = usize::from(p.kind);
+        let tfp = plant_tfp(
+            r,
+            &econ.markets[usize::from(r.market)],
+            &cat.buildings[kind],
+        );
+        method_capital(cat, kind, usize::from(p.method), tfp) + wires(cat, kind, p.method, tfp)
+    }
+
     /// The return a foreign owner asks in region `ri` beyond what it gets at home: the law on
     /// foreign capital, the money sent home and the risk of losing the plant, as for a new work
     /// there. `None` where the law lets no foreigner in.
@@ -412,16 +510,26 @@ impl<'a> Eyes<'a> {
         let to_owners = Fixed::ONE - m.laws.of(r).state_ownership;
         let yearly = full * p.utilization * 52 * to_owners;
         let least_return = hurdle(m);
-        let new = method_capital(cat, kind, method, tfp) + wires(cat, kind, p.method, tfp);
         let worn = (p.wear / p.levels.max(1)).clamp(Fixed::ZERO, Fixed::ONE);
+        let new = self.new_level(ri, pi);
         let rebuild = new * (Fixed::ONE - worn);
         let price = priced(yearly, least_return, rebuild);
         Worth {
             yearly,
             least_return,
             rebuild,
+            new,
             price,
         }
+    }
+
+    /// The part of its own capital the state gives up with a level worth `worth`.
+    fn part(&self, mi: usize, levels: i64, worth: &Worth) -> Fixed {
+        let all = self.state_capital(mi);
+        if all <= Fixed::ZERO {
+            return Fixed::ONE;
+        }
+        (worth.new * levels / all).min(Fixed::ONE)
     }
 
     /// How a lot of `levels` at `floor` would go this month with what `purse` has left.
@@ -516,6 +624,8 @@ pub struct Sold {
     buyer: u16,
     levels: i64,
     money: Fixed,
+    /// The part of the state's capital they were.
+    part: Fixed,
 }
 
 impl System<GameWorld> for StateSalesMonth {
@@ -551,16 +661,19 @@ impl System<GameWorld> for StateSalesMonth {
                     buyer: bid.buyer,
                     levels: bid.levels,
                     money,
+                    part: eyes.part(usize::from(s.country), bid.levels, &reading.worth),
                 });
             }
         }
         out
     }
     fn apply(&self, ctx: &TickCtx, changes: Vec<Sold>, world: &mut GameWorld) {
+        (world.state_sales.years).retain(|y| y.year + 1 >= ctx.date.year);
         for c in changes {
             let s = &mut world.state_sales.orders[c.order];
             s.sold += c.levels;
             s.received += c.money;
+            let country = s.country;
             (world.industry).add_state_level(s.region as usize, s.kind, -c.levels);
             let (owner, host) = (usize::from(c.buyer), usize::from(s.country));
             world.econ.markets[owner].pool -= c.money;
@@ -581,6 +694,7 @@ impl System<GameWorld> for StateSalesMonth {
             let m = &mut world.econ.markets[host];
             m.treasury += c.money;
             m.budget.state_sales += c.money;
+            (world.state_sales).count(country, ctx.date.year, c.part);
         }
         // An order ends when it is done, when the state has none left there, or when the land is
         // no longer the country's.

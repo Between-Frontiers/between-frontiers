@@ -577,7 +577,16 @@ até o governo desistir. O que já foi vendido não volta. O código é `econ/st
   podem fechá-lo.
 - **Sem venda:** em economia planejada (90 % ou mais do Estado) e em terra ocupada.
 
-`Aberto`: a reação dos grupos e a tela.
+- **Reação** (`state_sales::reaction`): em janeiro a política lê que parte do capital do Estado foi
+  vendida no ano anterior. Cada grupo pesa a venda como pesa `state_ownership` numa lei, pelo peso
+  político que tem: empresariado (−3) e grandes proprietários (−2) apoiam, funcionalismo (+2) e
+  trabalhadores (+1) se opõem. Vender tudo num ano, com todos os grupos de um lado só e no peso
+  máximo, moveria a legitimidade em 20 pontos por cento (valor de projeto).
+- **Movimentos:** a venda aumenta o apoio a `nationalization` na medida do desemprego de quem ele
+  recruta, com efeito inteiro em 15 %, o desemprego que a própria causa dele pede, e tira de
+  `market_reform` a mesma parte do apoio que foi vendida do capital.
+
+`Aberto`: a tela.
 
 ## Ordem de trabalho do mercado
 
