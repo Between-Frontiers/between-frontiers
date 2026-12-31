@@ -11,7 +11,9 @@ use std::sync::OnceLock;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::polity::{Enactor, LawChangeRecord};
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{
+    WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world, encode_world_postcard,
+};
 use laplace_schelling::Date;
 use old_war::before_126;
 
@@ -234,7 +236,7 @@ fn a_save_of_113_opens_and_a_programme_law_is_kept() {
     assert_eq!(back.politics.changes, w.politics.changes);
     assert_eq!(years(&enacted(&back, "ITA")), [(1926, "state_unions")]);
     let old = seated();
-    let mut b = before_126(old, encode_world(old, None).unwrap());
+    let mut b = before_126(old, encode_world_postcard(old, None).unwrap());
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     b[at..at + 4].copy_from_slice(&113u32.to_le_bytes());

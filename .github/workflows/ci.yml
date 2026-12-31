@@ -197,7 +197,7 @@ jobs:
         run: |
           set -euo pipefail
           fingerprint() { jq -c '{final: .run.final_hash, chain: .run.tick_chain_hash, years: [.run.years[].hash]}' "$1"; }
-          campaign() { jq -c '{final: .final_hash, years: .yearly_hashes}' "$1"; }
+          campaign() { jq -c '{final: .final_hash, years: .yearly_hashes, saves: .save_contents}' "$1"; }
           same() {
             echo "$1, Linux:   $2"
             echo "$1, Windows: $3"
@@ -209,6 +209,6 @@ jobs:
           same "bench" "$(fingerprint bench-smoke-Linux.json)" "$(fingerprint bench-smoke-Windows.json)"
           for name in game play; do
             # `null` on both sides would pass for equal.
-            jq -e '.final_hash and (.yearly_hashes | length > 0)' "$name-smoke-Linux.json"
+            jq -e '.final_hash and (.yearly_hashes | length > 0) and (.save_contents | length > 0)' "$name-smoke-Linux.json"
             same "$name smoke" "$(campaign "$name-smoke-Linux.json")" "$(campaign "$name-smoke-Windows.json")"
           done

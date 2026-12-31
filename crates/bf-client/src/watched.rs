@@ -76,17 +76,14 @@ pub fn beside(world: &Path) -> PathBuf {
 
 impl Watched {
     /// Writes it beside each of `worlds`, saves of the state with this hash.
-    pub fn write(self, hash: StateHash, worlds: &[&Path]) -> std::io::Result<()> {
+    pub fn write(self, hash: StateHash, worlds: &[PathBuf]) -> std::io::Result<()> {
         let kept = Kept {
             hash,
             watched: self,
         };
         let text = ron::to_string(&kept).map_err(std::io::Error::other)?;
         for world in worlds {
-            let path = beside(world);
-            let tmp = path.with_extension("track-tmp");
-            std::fs::write(&tmp, &text)?;
-            std::fs::rename(tmp, path)?;
+            crate::whole_file::write(&beside(world), text.as_bytes())?;
         }
         Ok(())
     }
@@ -117,7 +114,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let world = dir.join("world.lss");
         let (a, b) = (StateHash([1; 32]), StateHash([2; 32]));
-        Watched::default().write(a, &[&world]).unwrap();
+        Watched::default()
+            .write(a, std::slice::from_ref(&world))
+            .unwrap();
         assert!(Watched::read(a, &world).is_some());
         assert!(Watched::read(b, &world).is_none());
         std::fs::write(beside(&world), "(hash: ").unwrap();

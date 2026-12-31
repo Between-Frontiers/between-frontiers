@@ -13,6 +13,7 @@
 //! | [`command`] | [`Command`]s as data, applied at tick start and logged |
 //! | [`simulation`] | [`Simulation`], the driver that ties world, clock, schedule and commands |
 //! | [`hash`] | [`StateHash`], BLAKE3 over a canonical encoding |
+//! | [`named`] | encoding of saved values by field name, and the changes a read accepts |
 //! | [`save`] | [`SaveFile`], snapshot plus command log with a checksum |
 //! | [`calendar`] | [`Date`], one tick per day |
 //!
@@ -27,6 +28,7 @@ pub mod command;
 pub mod fixed;
 pub mod hash;
 pub mod ids;
+pub mod named;
 pub mod rng;
 pub mod save;
 pub mod schedule;

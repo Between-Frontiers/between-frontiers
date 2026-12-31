@@ -669,10 +669,9 @@ impl App {
             screen = back;
         }
         if let Screen::Game(state) = screen
-            && !state.leave(&mut self.shared, now)
+            && let Err(why) = state.save_before_exit(&mut self.shared, now)
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            let why = self.shared.toast.take().map(|t| t.0).unwrap_or_default();
             self.leaving = Leaving::Asks(why);
         }
     }

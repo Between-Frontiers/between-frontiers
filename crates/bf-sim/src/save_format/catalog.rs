@@ -252,7 +252,8 @@ mod tests {
         loaded.sim.run_until(Date::new(1925, 6, 1));
 
         // Without its keys (a save written before them), it is refused, not played.
-        let mut file: SaveFile<GameCommand> = SaveFile::decode(&bytes, GAME_ID).unwrap();
+        let mut file: SaveFile<GameCommand> =
+            SaveFile::decode(&bytes, GAME_ID, &crate::save_format::CHANGES).unwrap();
         file.snapshot = laplace_schelling::save::encode_snapshot(s.world()).unwrap();
         let legacy = file.encode().unwrap();
         assert!(Session::load(&legacy, 1, Some(rules.clone())).is_ok());
