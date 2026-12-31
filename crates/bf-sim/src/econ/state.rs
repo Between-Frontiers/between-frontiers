@@ -398,7 +398,7 @@ pub struct Project {
 pub struct Unpaid {
     pub points: Fixed,
     pub goods: Vec<(u16, Fixed)>,
-    /// The share of the whole work this is, and the share paid in a month.
+    /// The share of the whole work this is, and the share paid in a month (`parts::WHOLE`).
     pub share: Fixed,
     pub month: Fixed,
     /// Months in a row in which the fund had nothing for it.
