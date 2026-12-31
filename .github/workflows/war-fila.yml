@@ -15,10 +15,6 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: trem
-            sha: 'bd1b89400a858eb5ed8f492c8547b028b6aa31a3'
-            part: clippy
-            args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
 
     env:
       CARGO_INCREMENTAL: '0'
