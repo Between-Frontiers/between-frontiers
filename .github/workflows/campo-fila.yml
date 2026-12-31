@@ -15,16 +15,20 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: sells
-            sha: 'bb02ec81e04537d5024255cde0c9ebb025adf407'
+          - branch: sale
+            sha: '8391eb4690ab0260b74bd3546c55b330eb183412'
             part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test treasury_builds_own --test last_plant --test state_industry --test state_levels_obey --test foreign_flow --test foreign_contract --test wiki_reference --test profiles --test occupier_works'
-          - branch: sells
-            sha: 'bb02ec81e04537d5024255cde0c9ebb025adf407'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test state_sales --test treasury_builds_own --test state_industry --test command_order --test wiki_reference --test profiles --test last_plant'
+          - branch: sale
+            sha: '8391eb4690ab0260b74bd3546c55b330eb183412'
             part: clippy
             args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: sells
-            sha: 'bb02ec81e04537d5024255cde0c9ebb025adf407'
+          - branch: sale
+            sha: '8391eb4690ab0260b74bd3546c55b330eb183412'
+            part: client
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test player_commands --test i18n_keys'
+          - branch: sale
+            sha: '8391eb4690ab0260b74bd3546c55b330eb183412'
             part: rd1-10
             args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
