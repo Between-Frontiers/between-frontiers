@@ -823,7 +823,9 @@ impl Page<'_> {
         });
         match self.view.house() {
             Some(house) => self.votes(ui, house),
-            None => bf_ui_kit::small(ui, &self.tr("governing-no-effect")),
+            None => {
+                bf_ui_kit::small(ui, &self.tr("governing-no-effect"));
+            }
         }
         for (k, of) in [inside, outside].iter().enumerate() {
             bf_ui_kit::gap(ui, space::XS);
@@ -896,7 +898,9 @@ impl Page<'_> {
         }
         match house.joins.get(g).and_then(Option::as_ref) {
             None => {}
-            Some(Join::Not(no)) => bf_ui_kit::small(ui, &law_votes::refusal(self.i18n, *no)),
+            Some(Join::Not(no)) => {
+                bf_ui_kit::small(ui, &law_votes::refusal(self.i18n, *no));
+            }
             Some(Join::At(price)) => {
                 let full = price.is_some() && house.promises.len() >= house.most;
                 let label = match price {

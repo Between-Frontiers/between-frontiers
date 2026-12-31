@@ -137,7 +137,9 @@ fn groups(
                 return;
             }
             match &deals.of[g] {
-                Err(no) => bf_ui_kit::small(ui, &refusal(i18n, *no)),
+                Err(no) => {
+                    bf_ui_kit::small(ui, &refusal(i18n, *no));
+                }
                 Ok(offers) if offers.is_empty() => {
                     bf_ui_kit::small(ui, &i18n.tr("bill-nothing-to-offer"));
                 }
