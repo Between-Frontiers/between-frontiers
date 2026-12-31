@@ -35,7 +35,7 @@ use super::treaty_table::{
 use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, date_long, money, money_short, pct_read, state_name};
-use crate::treaty_view::{Bar, ClauseNote, Likely, Weighed, Will};
+use crate::treaty_view::{Bar, ClauseNote, KeptLand, Likely, Weighed, Will};
 use crate::world::World;
 
 /// What the sheets are drawn from.
@@ -449,6 +449,11 @@ pub(super) fn outcome(
             };
             plain(mark, title, line)
         }
+        Some(Likely::Counter(_) | Likely::Refuse(_)) if w.kept.is_some() => {
+            let land = w.kept.as_ref().expect("checked by the guard");
+            let last = !matches!(&w.likely, Some(Likely::Counter(_))) || round >= ROUNDS;
+            kept_land(i18n, world, w, land, last, balance)
+        }
         Some(Likely::Counter(_)) if round < ROUNDS => Outcome {
             tip: loan_says(i18n, w).is_some().then(|| balance.clone()),
             line: loan_says(i18n, w).unwrap_or(balance),
@@ -622,6 +627,53 @@ fn no_loan(i18n: &I18n, w: &Weighed, other: &str) -> Outcome {
             .map(|ci| (i18n.tr("out-see"), Act::Open(ci)))
             .into_iter()
             .collect(),
+    }
+}
+
+/// `Switches::land_price_in_war`: the states the other side does not give in the peace, why, and
+/// under the pointer what would make it give them. `refuses`: it makes no counterproposal.
+fn kept_land(
+    i18n: &I18n,
+    world: Option<&World>,
+    w: &Weighed,
+    land: &KeptLand,
+    refuses: bool,
+    balance: String,
+) -> Outcome {
+    let count = land.states.len();
+    let country = ("country", country_name(i18n, &w.other));
+    let title = if refuses {
+        let named = named_states(i18n, world, &land.states);
+        says(i18n, "out-keeps-land", &[country, ("land", named)])
+    } else {
+        says(i18n, "out-counters", &[country])
+    };
+    let args = [
+        ("n", arg(count.to_string())),
+        ("count", Arg::Num(count as f64)),
+        ("land", arg(named_states(i18n, world, &land.states))),
+        ("support", arg(per_mille(i18n, i64::from(land.support)))),
+        ("occupied", arg(per_mille(i18n, i64::from(land.occupied)))),
+    ];
+    let key = if refuses {
+        "out-keeps-land-why"
+    } else {
+        "out-keeps-land-counter"
+    };
+    let mut acts = Vec::new();
+    if refuses {
+        acts.push((i18n.tr("out-edit-land"), Act::Open(land.clause)));
+    }
+    let mark = if refuses { Mark::No } else { Mark::Counter };
+    Outcome {
+        mark,
+        title,
+        line: i18n.tr_args(key, &args),
+        tip: Some(format!(
+            "{}\n\n{balance}",
+            i18n.tr_args("out-keeps-land-tip", &args)
+        )),
+        acts,
     }
 }
 
@@ -3054,6 +3106,7 @@ mod tests {
             war: None,
             standing: None,
             will: None,
+            kept: None,
             proposal: Proposal {
                 side_a: vec!["GBR".into()],
                 side_b: vec!["FRA".into()],
@@ -3163,6 +3216,38 @@ mod tests {
             still_weeks: 52,
             demand: false,
         });
+    }
+
+    /// `Switches::land_price_in_war`: the refusal names the state, that it is not occupied and the
+    /// support for the war; the counterproposal says the same of what it leaves out.
+    #[test]
+    fn land_kept_in_a_peace_says_why() {
+        let mut w = weighed(vec![(cession(), false)], -1.0e9, Likely::Refuse(None));
+        w.kept = Some(KeptLand {
+            clause: 0,
+            states: vec!["FRA-LYON".into()],
+            support: 600,
+            occupied: 40,
+        });
+        let o = read(&w, 1, false);
+        assert_eq!(o.mark, Mark::No);
+        assert!(o.title.contains("FRA-LYON"), "{}", o.title);
+        assert!(
+            o.line.contains("neither occupied nor claimed") && o.line.contains("60"),
+            "{}",
+            o.line
+        );
+        assert!(matches!(o.acts[..], [(_, Act::Open(0))]));
+        w.likely = Some(Likely::Counter(w.proposal.clone()));
+        let o = read(&w, 1, false);
+        assert_eq!(o.mark, Mark::Counter);
+        assert!(
+            o.line.contains("FRA-LYON") && o.line.contains("60"),
+            "{}",
+            o.line
+        );
+        // At the last round what would be a counterproposal is a refusal.
+        assert_eq!(read(&w, ROUNDS, false).mark, Mark::No);
     }
 
     /// `Switches::war_will`: the refusal of a peace says what the other side would sign, and

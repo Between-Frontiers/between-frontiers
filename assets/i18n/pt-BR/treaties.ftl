@@ -610,6 +610,16 @@ out-gains-nothing = O acordo não traz ganho nenhum { A($country) }. Ofereça al
 out-will-fights = Ainda quer a guerra: só assina se ganhar algo
 out-will-holds = Assina uma paz sem perda, mas não paga por ela
 out-will-land = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: não { V($country, "cede", "cedem") } terra enquanto { V($country, "quiser", "quiserem") } a guerra
+out-keeps-land = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: não { V($country, "cede", "cedem") } { $land }
+out-keeps-land-why = { $count ->
+    [one] Não está ocupado nem é terra que você reivindica, e o apoio à guerra ainda é { $support }
+   *[other] Não estão ocupados nem são terra que você reivindica, e o apoio à guerra ainda é { $support }
+}
+out-keeps-land-counter = { $count ->
+    [one] Não cede { $land }: não está ocupado nem é terra que você reivindica, e o apoio à guerra ainda é { $support }
+   *[other] Não cede { $land }: não estão ocupados nem são terra que você reivindica, e o apoio à guerra ainda é { $support }
+}
+out-keeps-land-tip = A terra que você ocupa ou reivindica sai sem preço. O resto custa menos quanto menor o apoio à guerra (hoje { $support }) e maior a parte da população ocupada (hoje { $occupied }). Um pagamento também cobre a diferença.
 out-will-land-line = Retire a cláusula, ou siga na guerra até o governo querer sair
 out-will-weighs = O que mais pesa contra o acordo: { $term }.
 out-will-declared = { ART($country, caps: 1) } { V($country, "começou", "começaram") } esta guerra e não { V($country, "assina", "assinam") } uma paz sem ganho.

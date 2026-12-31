@@ -3303,6 +3303,12 @@ pub struct Switches {
     /// government that has not fallen does not offer its whole country. Off: the end of the war is
     /// worth a year of the forces' cost to every AI.
     pub war_will: bool,
+    /// The land asked in a peace (`war::ceded`, docs/treaties.pt-BR.md, "A terra cedida na paz"),
+    /// with `war_will` and `land_price`: a government that wants out, and has not fallen, gives
+    /// what the enemy holds or claims; any other state has a price, that falls with the support
+    /// for the war and with the share of the people occupied. In the war's first week nobody
+    /// wants out. Off: who wants out gives any land that does not end the country.
+    pub land_price_in_war: bool,
     /// PG1b (docs/treaties.pt-BR.md, "Exigência de crise"), with `crisis`: a payment demanded in a
     /// crisis and accepted goes at sight up to the target's cash plus the year's deficit of PG1, and
     /// the rest becomes a debt to the demander of twenty years at 5 %. Off: the whole amount leaves
@@ -4623,6 +4629,7 @@ impl Switches {
         "gone_countries_leave",
         "pact_by_reach",
         "war_will",
+        "land_price_in_war",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
@@ -4859,6 +4866,7 @@ impl Switches {
             "gone_countries_leave" => self.gone_countries_leave = true,
             "pact_by_reach" => self.pact_by_reach = true,
             "war_will" => self.war_will = true,
+            "land_price_in_war" => self.land_price_in_war = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "default_needs_debt" => self.default_needs_debt = true,
             "relief_small_loss" => self.relief_small_loss = true,
