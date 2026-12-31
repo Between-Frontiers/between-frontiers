@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
-use bf_sim::game::{GameWorld, Session};
+use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::treaty::Proposal;
 use laplace_schelling::{Date, Fixed};
 
@@ -16,8 +16,9 @@ fn index(w: &GameWorld, tag: &str) -> u16 {
     w.countries.iter().position(|(_, c)| c.tag == tag).unwrap() as u16
 }
 
-/// A German war on France from January 1925, nobody playing: the segments of each week.
-fn report(name: &str, d: &GameData) {
+/// A German war on France and `allies` from January 1925, Germany played: the segments of each
+/// week.
+fn report(name: &str, d: &GameData, allies: &[&str]) {
     let mut w = d.new_world();
     let (ger, fra) = (index(&w, "GER"), index(&w, "FRA"));
     let state = |id: u16| {
@@ -27,7 +28,7 @@ fn report(name: &str, d: &GameData) {
     let tag = |w: &GameWorld, c: u16| w.countries.iter().nth(c.into()).unwrap().1.tag.clone();
     // By the map alone: each neighbour of a French or German state across a border.
     for r in &w.econ.regions {
-        if r.market != fra && r.market != ger {
+        if (r.market != fra && r.market != ger) || !allies.is_empty() {
             continue;
         }
         for n in d
@@ -55,8 +56,12 @@ fn report(name: &str, d: &GameData) {
         notice_years: 0,
     };
     let start = Date::new(1925, 1, 1);
-    bf_sim::war::crisis::open_war(&mut w, vec![ger], vec![fra], u32::MAX, none, start, false);
+    let foes = std::iter::once(fra)
+        .chain(allies.iter().map(|t| index(&w, t)))
+        .collect();
+    bf_sim::war::crisis::open_war(&mut w, vec![ger], foes, u32::MAX, none, start, false);
     let mut s = Session::new(w, 1925, start, 2, Some(d.rules()));
+    s.submit(GameCommand::ChoosePlayer { tag: "GER".into() });
     for week in 1..=8 {
         for _ in 0..7 {
             s.sim.step();
@@ -105,10 +110,11 @@ fn report(name: &str, d: &GameData) {
 #[test]
 #[ignore = "report: eight weeks of war, with the bare rules and with the player's profile"]
 fn the_segments_by_week() {
-    report(
-        "war",
-        &GameData::load_with(&root(), "war,crisis,forces").unwrap(),
-    );
+    let war = GameData::load_with(&root(), "war,crisis,forces").unwrap();
     let play = GameData::profile(&root().join("data"), "play").unwrap();
-    report("play", &GameData::load_with(&root(), &play).unwrap());
+    let play = GameData::load_with(&root(), &play).unwrap();
+    for (name, d) in [("war", &war), ("play", &play)] {
+        report(&format!("{name} alone"), d, &[]);
+        report(&format!("{name} coalition"), d, &["BEL", "CZE", "POL"]);
+    }
 }

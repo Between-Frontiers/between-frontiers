@@ -48,8 +48,8 @@ fn at_war(d: &GameData, player: &str, enemy: &str) -> Session {
             side_b: vec![enemy.into()],
             clauses: vec![Clause {
                 kind: ClauseKind::Tribute { yearly: Fixed::ONE },
-                giver: Side::B,
-                receiver: Side::A,
+                giver: Side::Junior,
+                receiver: Side::Senior,
                 until: None,
                 note: None,
             }],
