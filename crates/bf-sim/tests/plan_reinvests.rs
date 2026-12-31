@@ -1,5 +1,5 @@
 //! The state's firms pay for works (switch `plan_reinvests`): of the profit the ownership law
-//! sends to the treasury, the part `state_investment_share` says stays in the investment fund.
+//! sends to the treasury, half of `state_investment_share` stays in the investment fund.
 
 use std::path::PathBuf;
 
@@ -7,6 +7,7 @@ use bf_sim::data::GameData;
 use bf_sim::econ::milli;
 use bf_sim::game::Session;
 use bf_sim::politics::{Scope, effect_index};
+use bf_sim::polity::PLAN_RETURN;
 use laplace_schelling::{Date, Fixed};
 
 /// Of every country: the law's share of the investment, and what of the state's take of the
@@ -40,7 +41,7 @@ fn what_the_state_invests_does_not_reach_the_treasury() {
     let (off, on) = (to_treasury(""), to_treasury("plan_reinvests"));
     let mut fell = 0;
     for ((share, before), (_, after)) in off.iter().zip(&on) {
-        assert_eq!(*after, *before * (Fixed::ONE - *share));
+        assert_eq!(*after, *before * (Fixed::ONE - *share * PLAN_RETURN));
         fell += usize::from(after < before);
     }
     assert!(fell > 0, "no country has state firms");

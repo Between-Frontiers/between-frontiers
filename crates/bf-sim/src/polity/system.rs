@@ -151,6 +151,12 @@ pub struct PoliticsSystem {
     civil: Option<Arc<crate::war::civil::CivilSetup>>,
 }
 
+/// What goes back to works of the state firms' profit where the state makes all the investment
+/// (`state_investment_share` whole), of what the law sends to the treasury; less in proportion.
+/// Chosen by the Soviet investment rate of 1937 and 1940, not by growth
+/// (docs/regime-contrast.pt-BR.md, "O plano reinveste").
+pub const PLAN_RETURN: Fixed = milli(500);
+
 impl PoliticsSystem {
     pub fn new(politics: Arc<Politics>, cat: Arc<Catalogue>) -> Self {
         let row = |list: &[(u8, u16)], all: bool| {
@@ -406,7 +412,7 @@ impl PoliticsSystem {
             // What the state invests of its firms' profit stays in the fund that pays the works
             // (`econ::week`); the treasury gets the rest.
             if let Some(v) = share(w.investment).filter(|_| self.plan_reinvests) {
-                e.state_profit_to_treasury *= Fixed::ONE - v;
+                e.state_profit_to_treasury *= Fixed::ONE - v * PLAN_RETURN;
             }
             if let Some(v) = share(w.tariff) {
                 e.tariff = v;

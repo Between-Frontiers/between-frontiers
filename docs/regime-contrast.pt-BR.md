@@ -44,13 +44,17 @@ A lei de propriedade já diz quanto da indústria é do Estado (`state_ownership
 dela vai ao Tesouro (`state_profit_to_treasury`). Sem esta chave, nada volta às obras: numa economia
 planificada o lucro inteiro para no caixa do Tesouro, e o fundo que constrói seca.
 
-- **A regra.** Do lucro que iria ao Tesouro, a parte `state_investment_share` fica no fundo de
-  investimento. Vale para qualquer lei de propriedade, sem limiar e sem nome de país; quanto mais o
+- **A regra.** Do lucro que iria ao Tesouro, metade da parte `state_investment_share` fica no
+  fundo de investimento (`polity::PLAN_RETURN`): 50 % na planificada, 30 % no capitalismo de Estado. Vale para qualquer lei de propriedade, sem limiar e sem nome de país; quanto mais o
   Estado investe, mais volta. A troca de lei entra aos poucos, com o resto do grupo (`rollout.ron`).
 - **Por que assim.** Na URSS, o lucro ia ao orçamento e o orçamento pagava o investimento industrial a
   fundo perdido desde 1929 (*Soviet Financial System*, 1966, pp. 91–98). Era essa volta que faltava.
 - **A régua da dose** é a taxa de investimento, não o PIB: o investimento fixo bruto soviético foi
   8,3 % do PNB em 1928, 16,5 % em 1937 e 15,2 % em 1940 (Bergson, 1961, p. 128, na tabela de Kudrov).
+  Com 0, 30, 50, 70 e 100 % do lucro de volta na planificada, a média de 1937 e 1940 no perfil `play`
+  (obras, máquinas e reparo, três repetições) foi 14,4, 15,2, 15,5, 16,2 e 17,1 %, contra 15,9 % da
+  história: 50 e 70 % empatam, e ficou a menor. A economia de 1928 já investe demais no jogo (perto de
+  14 %), e isso a regra não corrige.
 - **O que ela não faz.** O fundo continua escolhendo as obras pelo retorno. A prioridade do plano sem
   planta cheia e o orçamento frouxo são peças à parte (`late-industrialization.pt-BR.md`, parte 2,
   seção 4).

@@ -6,7 +6,9 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::econ::state::YearRecord;
+use bf_sim::foreign_stakes::PLANNED_OWNERSHIP;
 use bf_sim::game::Session;
+use bf_sim::polity::contrast;
 use laplace_schelling::{Date, Fixed};
 
 fn data(rules: &str) -> GameData {
@@ -14,39 +16,62 @@ fn data(rules: &str) -> GameData {
     GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// Pressure of the movement for a planned economy in every country after a month, with the GDP of
-/// the market economies falling a tenth in 1924 and that of the Soviet Union changing by
-/// `soviet` per mille.
-fn pressures(soviet: i64) -> Vec<(String, u16)> {
+/// Pressure of the movement for a planned economy in every country after the January politics of
+/// 1926, with the GDP of the market economies a tenth lower than the year before and that of the
+/// planned ones changed by `planned` per mille.
+fn pressures(planned: i64) -> Vec<(bool, u16)> {
     let d = data("regime_contrast");
-    let mut w = d.new_world();
-    w.econ.history.clear();
-    for (year, crisis) in [(1923, false), (1924, true)] {
-        for (i, (_, c)) in w.countries.iter().enumerate() {
-            let change = match (crisis, c.tag == "SOV") {
-                (false, _) => 0,
-                (true, true) => soviet,
-                (true, false) => -100,
-            };
-            w.econ.history.push(YearRecord {
-                year,
-                market: i as u16,
-                population: 1_000_000,
-                gdp: Fixed::from_int(1000 + change),
-                literacy: Fixed::ZERO,
-                urban: Fixed::ZERO,
-                basic_needs: Fixed::ZERO,
-            });
-        }
+    let mut s = Session::new(
+        d.new_world(),
+        1925,
+        Date::new(1925, 1, 1),
+        2,
+        Some(d.rules()),
+    );
+    s.sim.run_until(Date::new(1925, 12, 30));
+    let w = s.sim.world_mut();
+    // No economy is planned yet in 1925: the Soviet Union's plan comes early.
+    let sov = (w.countries.iter().position(|(_, c)| c.tag == "SOV")).unwrap();
+    let p = d.politics.as_ref().unwrap();
+    let plan = (p.laws.iter().position(|l| l.key == "planned_economy")).unwrap();
+    w.politics.laws[sov][usize::from(p.laws[plan].group)] = Some(plan as u16);
+    w.econ.markets[sov].laws.effects[0].state_ownership = PLANNED_OWNERSHIP;
+    let sides = contrast::sides(&d.catalogue, w);
+    let mut people = vec![0i64; sides.len()];
+    for r in &w.econ.regions {
+        people[usize::from(r.market)] += r.pops.iter().map(|p| p.size).sum::<i64>();
     }
-    let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));
-    s.sim.run_until(Date::new(1925, 2, 2));
-    let w = s.sim.world();
+    w.econ.history.clear();
+    for (i, side) in sides.iter().enumerate() {
+        let change = if side.planned { planned } else { -100 };
+        w.econ.history.push(YearRecord {
+            year: 1924,
+            market: i as u16,
+            population: people[i],
+            gdp: w.econ.markets[i]
+                .gdp_running
+                .mul_div(Fixed::from_int(1000), Fixed::from_int(1000 + change)),
+            literacy: Fixed::ZERO,
+            urban: Fixed::ZERO,
+            basic_needs: Fixed::ZERO,
+        });
+    }
+    for (i, _) in sides.iter().enumerate() {
+        let gdp = w.econ.markets[i].gdp_running;
+        let old = w.econ.history[i].clone();
+        w.econ.history.push(YearRecord {
+            year: 1925,
+            gdp,
+            ..old
+        });
+    }
+    s.sim.run_until(Date::new(1926, 1, 3));
+    let w = s.world();
     let k = (d.politics.as_ref().unwrap())
         .movement("planned_economy")
         .unwrap();
-    (w.countries.iter().zip(&w.politics.movements))
-        .map(|((_, c), m)| (c.tag.clone(), m[k].pressure))
+    (sides.iter().zip(&w.politics.movements))
+        .map(|(s, m)| (s.planned, m[k].pressure))
         .collect()
 }
 
@@ -66,7 +91,7 @@ fn off_the_movement_is_not_in_the_catalogue() {
 fn it_takes_the_crisis_here_and_the_growth_there() {
     let pushed = |soviet| {
         let all = pressures(soviet);
-        assert!(all.iter().all(|(t, p)| t != "SOV" || *p == 0));
+        assert!(all.iter().all(|(planned, p)| !planned || *p == 0));
         all.iter().map(|(_, p)| u32::from(*p)).sum::<u32>()
     };
     let (growing, falling) = (pushed(200), pushed(-100));

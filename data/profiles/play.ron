@@ -101,6 +101,10 @@
             "waits for its measure (docs/trade.pt-BR.md, \"O preço de chegada\")",
         "balance_moves_exchange":
             "waits for the measure of docs/trade.pt-BR.md (\"O câmbio e o comércio\"), with `exchange_moves_trade`",
+        "regime_contrast":
+            "waits for its measure with a crisis imposed on the market economies (docs/regime-contrast.pt-BR.md)",
+        "plan_reinvests":
+            "waits for its measure (docs/regime-contrast.pt-BR.md, \"O plano reinveste\")",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
         "tech_orders":

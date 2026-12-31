@@ -513,8 +513,8 @@ mod system;
 pub use pressure::{AGITATOR_SHARE, Pressure, PressureTerm};
 
 pub use system::{
-    COOLDOWN_YEARS, PUSH_WEIGHT, PoliticsSystem, REGIME_YEARS, STANCE_UNIT, ScoreRow, Scoreboard,
-    backing, score_against_history,
+    COOLDOWN_YEARS, PLAN_RETURN, PUSH_WEIGHT, PoliticsSystem, REGIME_YEARS, STANCE_UNIT, ScoreRow,
+    Scoreboard, backing, score_against_history,
 };
 
 #[cfg(test)]

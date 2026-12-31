@@ -3407,7 +3407,7 @@ pub struct Switches {
     pub regime_contrast: bool,
     /// Link 2 of 1929–1960 (`polity::system`, docs/regime-contrast.pt-BR.md, "O plano
     /// reinveste"): of the state firms' profit the ownership law sends to the treasury, the
-    /// part `state_investment_share` says goes back to the fund that pays the works. Off: the
+    /// part `state_investment_share` says, halved (`polity::PLAN_RETURN`), goes back to the fund that pays the works. Off: the
     /// law's share changes nothing.
     pub plan_reinvests: bool,
     /// RC1 (`econ::week::own_food_value`, docs/peasant-income.pt-BR.md, "A comida própria conta
