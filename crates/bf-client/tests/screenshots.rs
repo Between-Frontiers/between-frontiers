@@ -407,7 +407,7 @@ fn walk_through_the_screens() {
     hover(&mut h, "Compras");
     shot(&mut h, "06r2-governo-compras-tooltip");
     h.hover_at(egui::pos2(800.0, 880.0));
-    h.get_by_label("Moeda e dívida").click();
+    h.get_by_label("Moeda").click();
     h.run_steps(4);
     shot(&mut h, "06v-governo-moeda");
     hover(&mut h, "Taxa básica");
@@ -503,7 +503,7 @@ fn walk_through_the_screens() {
     en.key_press(egui::Key::G);
     en.run_steps(4);
     shot(&mut en, "10-government-budget-en");
-    en.get_by_label("Money and debt").click();
+    en.get_by_label("Money").click();
     en.run_steps(4);
     shot(&mut en, "11-government-money-en");
 
@@ -2396,7 +2396,6 @@ fn campaign_cards() {
 fn unreadable_campaigns() {
     let _rules = rules_env::rules_env();
     use laplace_schelling::calendar::Date;
-    use laplace_schelling::save::SaveFile;
     let user = std::env::temp_dir().join(format!("bf-shots-unreadable-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let session = advanced_session(Date::new(1925, 2, 1));
@@ -2406,15 +2405,14 @@ fn unreadable_campaigns() {
     ] {
         let home = user.join(tag);
         write_campaign(&home, &session, "Brasil", "BRA", &[]);
-        // A newer world format: the same save with the next version in the world's header.
+        // A newer world format, as the saves in postcard told it: a version past the last one.
         let newer = write_campaign(&home, &session, "Do futuro", "BRA", &[]);
         let path = newer.dir.join(saves::WORLD_FILE);
-        let mut file: SaveFile<bf_sim::game::GameCommand> =
-            SaveFile::decode(&std::fs::read(&path).unwrap(), bf_sim::game::GAME_ID).unwrap();
-        file.header.game_version = "0.2.0+f00dcafe1".into();
+        let mut file = session.save_file("0.2.0+f00dcafe1", "Do futuro").unwrap();
+        file.snapshot = bf_sim::save_format::encode_world_postcard(session.world(), None).unwrap();
         let next = bf_sim::save_format::WORLD_VERSION + 1;
         file.snapshot[4..8].copy_from_slice(&next.to_le_bytes());
-        std::fs::write(&path, file.encode().unwrap()).unwrap();
+        std::fs::write(&path, file.encode_postcard().unwrap()).unwrap();
         // A damaged file: one byte flipped; its restore point is whole.
         let damaged = write_campaign(&home, &session, "Danificada", "BRA", &[]);
         let path = damaged.dir.join(saves::WORLD_FILE);
@@ -2514,11 +2512,7 @@ fn debts_tab() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(3);
-        let tab = if locale == "en" {
-            "Debts between governments"
-        } else {
-            "Dívidas entre governos"
-        };
+        let tab = if locale == "en" { "Debt" } else { "Dívida" };
         h.get_all(egui_kittest::kittest::by().label(tab))
             .next()
             .expect("debts tab")
@@ -3458,14 +3452,10 @@ fn renegotiate_debt() {
         wait(&mut h);
         h.key_press(egui::Key::G);
         wait(&mut h);
-        h.get_all(egui_kittest::kittest::by().label(if en {
-            "Debts between governments"
-        } else {
-            "Dívidas entre governos"
-        }))
-        .next()
-        .expect("debts tab")
-        .click();
+        h.get_all(egui_kittest::kittest::by().label(if en { "Debt" } else { "Dívida" }))
+            .next()
+            .expect("debts tab")
+            .click();
         wait(&mut h);
         press(
             &mut h,
@@ -3884,10 +3874,8 @@ fn trade_tab() {
         shot(&mut h, &name);
         keep(&name);
     }
-    // Belgium, in a customs union with Luxembourg: a surcharge on Luxembourg asks first, the
-    // breach of the union and the general reputation in words, a restore point on confirming.
-    // A point of preference for Luxembourg lists it among Belgium's partners; two steps up pass
-    // the union.
+    // Belgium, in a customs union with Luxembourg: the union alone in the column of agreements,
+    // the adjustment off, and the point of preference it had kept without effect.
     let mut bel = advanced_session_with("BEL", Date::new(1926, 1, 25), data_switches());
     bel.submit(GameCommand::SetPartnerTariff {
         tag: "BEL".into(),
@@ -3910,17 +3898,10 @@ fn trade_tab() {
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::T);
         h.run_steps(8);
         for _ in 0..2 {
-            assert!(
-                act_by_tip(&mut h, "gov.tariff.partner.LUX.up"),
-                "Luxembourg's surcharge"
-            );
-        }
-        h.run_steps(8);
-        for _ in 0..2 {
             h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
             h.run_steps(4);
         }
-        let name = format!("213-trade-tab-breach-{tag}");
+        let name = format!("213-trade-tab-union-{tag}");
         shot(&mut h, &name);
         keep(&name);
     }
@@ -4443,7 +4424,7 @@ fn budget_levers() {
         h.get_by_label(treasury).scroll_to_me();
         h.run_steps(4);
         let fixed = if en { "Fixed" } else { "Fixado" };
-        if let Some(b) = h.query_all(egui_kittest::kittest::by().label(fixed)).nth(2) {
+        if let Some(b) = h.query_all(egui_kittest::kittest::by().label(fixed)).next() {
             b.click();
         }
         h.run_steps(4);
@@ -4829,12 +4810,7 @@ fn issuance() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
-        h.get_by_label(if en {
-            "Money and debt"
-        } else {
-            "Moeda e dívida"
-        })
-        .click();
+        h.get_by_label(if en { "Money" } else { "Moeda" }).click();
         h.run_steps(4);
         h.get_by_label(if en {
             "Sold abroad, in dollars"
@@ -4983,8 +4959,6 @@ fn budget_and_works_at_the_floor() {
             h.run_steps(1);
         }
         h.key_press(egui::Key::G);
-        h.run_steps(4);
-        h.key_press(egui::Key::B);
         h.run_steps(8);
         keep(&mut h, &format!("250-budget-top-{tag}"));
         for lever in [

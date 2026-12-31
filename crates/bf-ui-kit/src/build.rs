@@ -10,6 +10,7 @@ use egui::{
     pos2, vec2,
 };
 
+use crate::tables::{fit_columns, word_widths};
 use crate::theme::{sans, sans_semibold};
 use crate::tokens::{radius, size, space};
 use crate::{Icon, figure, ink, one_line, paint_icon, paint_row_rule, picked_row};
@@ -197,77 +198,159 @@ pub fn landing(ui: &Ui, x: Rangef, y: f32) {
 }
 
 /// A line of [`table`].
-pub struct TableRow<'a> {
+pub struct TableRow<'a, const N: usize = 3> {
     pub name: &'a str,
     /// Each figure, and whether it is a shortage.
-    pub cells: [(&'a str, bool); 3],
+    pub cells: [(&'a str, bool); N],
 }
 
 /// Between two columns of [`table`].
 const BETWEEN: f32 = space::SM;
 
-/// The width of a column of figures: its share of the table, or the widest figure where that is
-/// more.
-fn column(width: f32, widest: f32) -> f32 {
-    (width * 0.22).clamp(56.0, 120.0).max(widest + BETWEEN)
+/// The width of a column of figures where all have the same: its share of the table, or the widest
+/// figure where that is more.
+fn column(width: f32, widest: f32, n: usize) -> f32 {
+    (width * 0.66 / n as f32)
+        .clamp(56.0, 120.0)
+        .max(widest + BETWEEN)
 }
 
-/// A name and three figures: today, with the queue, with the order. A head that does not fit goes
-/// on under itself, and a figure is never cut.
-pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
+/// Where the columns of [`table`] stand.
+struct Places<const N: usize> {
+    /// The room of the names.
+    names: f32,
+    /// The names take a line of their own, over their figures.
+    over: bool,
+    /// The room and the right edge of each column.
+    columns: [(f32, f32); N],
+}
+
+/// The columns of a table `width` wide. `name` and `asks`: what the names and each column ask for
+/// on one line, and the least they take (the longest word). Columns of one width where that leaves
+/// the names enough, so that two tables one under the other line up; otherwise each takes its own.
+fn places<const N: usize>(
+    width: f32,
+    widest: f32,
+    name: (f32, f32),
+    asks: [(f32, f32); N],
+) -> Places<N> {
+    let col = column(width, widest, N);
+    let first = width - col * N as f32;
+    let least = asks.iter().fold(0.0f32, |w, a| w.max(a.1));
+    if first - BETWEEN >= name.1.max(width * 0.25) && least <= col - BETWEEN {
+        return Places {
+            names: first - BETWEEN,
+            over: false,
+            columns: std::array::from_fn(|i| (col - BETWEEN, first + col * (i + 1) as f32)),
+        };
+    }
+    let mut all = vec![name];
+    all.extend(asks);
+    let mut over = false;
+    let (mut gap, mut widths) = fit_columns(&all, width);
+    if widths.iter().sum::<f32>() + gap * N as f32 > width + 0.5 {
+        over = true;
+        (gap, widths) = fit_columns(&asks, width);
+    } else {
+        widths.remove(0);
+    }
+    let mut right = width;
+    let mut columns = [(0.0, 0.0); N];
+    for (place, w) in columns.iter_mut().zip(&widths).rev() {
+        *place = (*w, right);
+        right -= w + gap;
+    }
+    Places {
+        names: if over { width } else { right },
+        over,
+        columns,
+    }
+}
+
+/// A name and its figures, such as today, with the queue and with the order; `name` heads the
+/// names. Heads and names that do not fit go on under themselves, by whole words; a figure is
+/// never cut nor broken, and a date goes on under itself only where there is no other way.
+pub fn table<const N: usize>(ui: &mut Ui, name: &str, heads: [&str; N], rows: &[TableRow<'_, N>]) {
     const ROW: f32 = 20.0;
     let width = ui.available_width();
     let inks = ink(ui);
     let painter = ui.painter().clone();
     let (small, strong) = (sans(size::SMALL), sans_semibold(size::SMALL));
     let typed = figure(ui, strong.clone());
-    let figures: Vec<[Arc<Galley>; 3]> = (rows.iter())
-        .map(|r| {
-            r.cells.map(|(text, short)| {
-                let tint = if short { inks.danger } else { inks.text };
-                // Words where there is no figure: not in the letter of figures, which is wide.
-                let is_figure = text.contains(|c: char| c.is_ascii_digit());
-                let font = if is_figure { &typed } else { &strong };
-                whole(ui, text, font.clone(), tint)
-            })
-        })
-        .collect();
-    let widest = (figures.iter().flatten()).fold(0.0f32, |w, g| w.max(g.size().x));
-    let col = column(width, widest);
-    let first = width - col * 3.0;
-    let line = |ui: &mut Ui, name: &str, name_shown: Arc<Galley>, cells: &[Arc<Galley>; 3]| {
-        let tall = cells
-            .iter()
-            .fold(name_shown.size().y, |h, g| h.max(g.size().y));
-        let (rect, response) = ui.allocate_exact_size(vec2(width, ROW.max(tall)), Sense::hover());
+    // Words where there is no figure: not in the letter of figures, which is wide.
+    let font_of = |text: &str| {
+        let is_figure = text.contains(|c: char| c.is_ascii_digit());
+        let font = if is_figure { &typed } else { &strong };
+        font.clone()
+    };
+    let mut names = word_widths(ui, name, &small);
+    let mut asks = heads.map(|t| word_widths(ui, t, &small));
+    let mut widest = 0.0f32;
+    for r in rows {
+        let (line, word) = word_widths(ui, r.name, &small);
+        names = (names.0.max(line), names.1.max(word));
+        for (ask, (text, _)) in asks.iter_mut().zip(r.cells) {
+            let (line, word) = word_widths(ui, text, &font_of(text));
+            // "julho de 1925" may take two lines; "139 mi" and "US$ 1,2 mi" may not.
+            let words = text.starts_with(char::is_alphabetic) && !text.contains('$');
+            let least = if words && text.split(' ').count() > 2 {
+                word
+            } else {
+                line
+            };
+            *ask = (ask.0.max(line), ask.1.max(least));
+            widest = widest.max(line);
+        }
+    }
+    let at = places(width, widest, names, asks);
+    let laid = |text: &str, font: FontId, tint: Color32, room: f32, side: Align| {
+        // What was measured fits, whatever the rounding.
+        let mut job = LayoutJob::simple(text.to_owned(), font, tint, room + 0.5);
+        job.halign = side;
+        painter.layout_job(job)
+    };
+    let line = |ui: &mut Ui, name: &str, tint: Color32, cells: [Arc<Galley>; N]| {
+        let shown = laid(name, small.clone(), tint, at.names, Align::LEFT);
+        let tall = cells.iter().fold(0.0f32, |h, g| h.max(g.size().y));
+        let (above, tall) = if at.over {
+            (shown.size().y, tall)
+        } else {
+            (0.0, tall.max(shown.size().y))
+        };
+        let size_of = vec2(width, above + tall.max(ROW));
+        let (rect, response) = ui.allocate_exact_size(size_of, Sense::hover());
         let words = cells
             .iter()
             .fold(name.to_owned(), |w, g| w + ", " + g.text());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
-        let put = |g: &Arc<Galley>, x: f32| {
-            let at = pos2(x, rect.center().y - g.size().y / 2.0);
-            ui.painter().galley(at, Arc::clone(g), inks.text);
+        let middle = rect.center().y + above / 2.0;
+        let y = if at.over {
+            rect.top()
+        } else {
+            middle - shown.size().y / 2.0
         };
-        put(&name_shown, rect.left());
-        for (i, g) in cells.iter().enumerate() {
-            // Its own left edge is at zero, or left of it where its rows end together.
-            let right = rect.left() + first + col * (i + 1) as f32;
-            put(g, right - g.rect.right());
+        ui.painter().galley(pos2(rect.left(), y), shown, tint);
+        for (g, (_, right)) in cells.into_iter().zip(at.columns) {
+            // Its rows end together, at its own zero.
+            let x = rect.left() + right - g.rect.right();
+            let y = middle - g.size().y / 2.0;
+            ui.painter().galley(pos2(x, y), g, inks.text);
         }
         paint_row_rule(ui, rect);
     };
-    let head = |text: &str, room: f32, side: Align| {
-        let mut job = LayoutJob::simple(text.to_owned(), small.clone(), inks.text_muted, room);
-        job.halign = side;
-        painter.layout_job(job)
-    };
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
-    let [name, a, b, c] = heads;
-    let cells = [a, b, c].map(|t| head(t, col - BETWEEN, Align::RIGHT));
-    line(ui, name, head(name, first - BETWEEN, Align::LEFT), &cells);
-    for (r, cells) in rows.iter().zip(&figures) {
-        let name = one_line(ui, r.name, small.clone(), inks.text, first - BETWEEN);
-        line(ui, r.name, name, cells);
+    let cells = std::array::from_fn(|i| {
+        let room = at.columns[i].0;
+        laid(heads[i], small.clone(), inks.text_muted, room, Align::RIGHT)
+    });
+    line(ui, name, inks.text_muted, cells);
+    for r in rows {
+        let cells = std::array::from_fn(|i| {
+            let (text, short) = r.cells[i];
+            let tint = if short { inks.danger } else { inks.text };
+            laid(text, font_of(text), tint, at.columns[i].0, Align::RIGHT)
+        });
+        line(ui, r.name, inks.text, cells);
     }
     ui.spacing_mut().item_spacing.y = gap;
 }
@@ -298,7 +381,8 @@ mod tests {
     use super::*;
     use crate::figures::tests::{context, drawn, sound, written};
 
-    const HEADS: [&str; 4] = ["Uso no estado", "Hoje", "Com a fila", "Com o pedido"];
+    const NAME: &str = "Uso no estado";
+    const HEADS: [&str; 3] = ["Hoje", "Com a fila", "Com o pedido"];
 
     fn shortages(ui: &mut Ui) {
         let none = ("sem oferta", true);
@@ -312,7 +396,7 @@ mod tests {
                 cells: [none, none, none],
             },
         ];
-        table(ui, HEADS, &rows);
+        table(ui, NAME, HEADS, &rows);
     }
 
     /// The texts cut with an ellipsis.
@@ -333,12 +417,81 @@ mod tests {
             assert!(area.width() <= width + 0.5, "{width}: {area:?}");
             for text in HEADS
                 .iter()
-                .chain(&["Transporte", "Eletricidade", "1.250%"])
+                .chain(&[NAME, "Transporte", "Eletricidade", "1.250%"])
             {
                 assert_eq!(written(&texts, text), 1, "{width}, {text}: {texts:?}");
             }
             assert_eq!(written(&texts, "sem oferta"), 3, "{width}: {texts:?}");
             assert_eq!(cut(&shapes), [""; 0], "{width}");
+        }
+    }
+
+    /// The buildings that make the same good, with the date in full: four columns of unlike widths.
+    /// Nothing is cut, broken inside a word, out of the table or over another text.
+    #[test]
+    fn four_columns_with_a_date_keep_every_word() {
+        let ctx = context();
+        let pt = (
+            "Uma obra em Ceará",
+            ["Custo", "Produz por ano", "Insumos por ano", "Pronta em"],
+            ["Ferrovia", "Transporte rodoviário", "Porto · não cabe"],
+            ["julho de 1925", "setembro de 1925", "mais de 10 anos"],
+        );
+        let en = (
+            "One work in Ceará",
+            ["Cost", "Makes a year", "Inputs a year", "Ready"],
+            ["Railway", "Road transport", "Port · does not fit"],
+            ["July 1925", "September 1925", "more than 10 years"],
+        );
+        for (title, heads, names, dates) in [pt, en] {
+            let sums = [
+                ["139 mi", "11,7 mi", "1,8 mi"],
+                ["9,5 mi", "10,4 mi", "2,4 mi"],
+                ["79,4 mi", "13,0 mi", "472 mil"],
+            ];
+            let rows: Vec<TableRow<'_, 4>> = (0..3)
+                .map(|i| {
+                    let [a, b, c] = sums[i];
+                    let cells = [a, b, c, dates[i]].map(|t| (t, false));
+                    let name = names[i];
+                    TableRow { name, cells }
+                })
+                .collect();
+            for width in (300..=480).step_by(6) {
+                let width = width as f32;
+                let (area, texts, shapes) = drawn(&ctx, width, |ui| table(ui, title, heads, &rows));
+                assert!(area.width() <= width + 0.5, "{width}: {area:?}");
+                assert_eq!(cut(&shapes), [""; 0], "{width}");
+                let all = [title].into_iter().chain(heads).chain(names).chain(dates);
+                for text in all.chain(sums.into_iter().flatten()) {
+                    assert_eq!(written(&texts, text), 1, "{width}, {text}: {texts:?}");
+                }
+                for (k, (a, at)) in texts.iter().enumerate() {
+                    assert!(
+                        at.left() >= area.left() - 0.6 && at.right() <= area.right() + 0.6,
+                        "{a} leaves the table of {width}: {at:?}, {area:?}"
+                    );
+                    for (b, other) in &texts[k + 1..] {
+                        let over = at.shrink(0.6).intersects(*other);
+                        assert!(!over, "{width}: {a} over {b}");
+                    }
+                }
+                for c in &shapes {
+                    let egui::Shape::Text(t) = &c.shape else {
+                        continue;
+                    };
+                    // A line ends at a space, never inside a word.
+                    let lines: Vec<String> = t.galley.rows.iter().map(|r| r.text()).collect();
+                    let words = |s: &str| -> Vec<String> {
+                        s.split_whitespace().map(str::to_owned).collect()
+                    };
+                    let broken: Vec<String> = lines.iter().flat_map(|l| words(l)).collect();
+                    let whole = words(t.galley.text());
+                    assert_eq!(broken, whole, "{width}");
+                    let sum = t.galley.text().starts_with(|c: char| c.is_ascii_digit());
+                    assert!(!sum || lines.len() == 1, "{width}: {lines:?}");
+                }
+            }
         }
     }
 

@@ -354,7 +354,7 @@ fn block_accounts(cat: &Catalogue, b: &Block, levels: &[f64]) -> Accounts {
         }
         let bd = &cat.buildings[ki];
         let m = &bd.methods[0];
-        let va = f(m.value_added(|g| cat.goods[g].base_price)) * b.tfp_of(cat, ki) * n;
+        let va = f(m.value_added_at_base(&cat.goods)) * b.tfp_of(cat, ki) * n;
         a.va += va;
         a.workers += m.workers as f64 * n;
         let bill = if bd.public || bd.informal {
@@ -1657,6 +1657,7 @@ pub fn build(cat: &Catalogue, inp: &Inputs) -> Economy {
             buy_ratio: vec![Fixed::ONE; ng],
             sell_ratio: vec![Fixed::ONE; ng],
             net_import: vec![Fixed::ZERO; ng],
+            contracted: Vec::new(),
             // A pool that spends its weekly upkeep share at the rate investment flows in.
             pool: fx(inflow.max(0.0) / super::week::UPKEEP_SHARE.to_f64_lossy()),
             treasury: revenue * super::public::RESERVE_WEEKS,
@@ -1674,8 +1675,11 @@ pub fn build(cat: &Catalogue, inp: &Inputs) -> Economy {
             admin_efficiency: None,
             admin_computers: None,
             propaganda_spent: None,
+            ordered: Fixed::ZERO,
+            ordered_line: Fixed::ZERO,
             issue_last: None,
             confidence: None,
+            arrival: Default::default(),
             budget: super::state::Budget {
                 revenue_avg: revenue,
                 payroll: fx(payroll),

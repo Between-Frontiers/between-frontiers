@@ -94,6 +94,16 @@ pub struct March {
 }
 
 impl March {
+    /// One by land to a front of its own theatre, its way already found (`war::opening`).
+    pub(super) fn by_rail(to: u8, order: u32, weeks: u16) -> Self {
+        Self {
+            asked: false,
+            rail: weeks,
+            due: weeks,
+            ..Self::ask(to, None, order)
+        }
+    }
+
     /// One just ordered.
     pub fn ask(to: u8, join: Option<u32>, order: u32) -> Self {
         Self {
@@ -806,7 +816,7 @@ impl Contingent {
 
 impl CountryContingents {
     /// The number the next order takes at the ports.
-    fn next_order(&self) -> u32 {
+    pub(super) fn next_order(&self) -> u32 {
         let last = self.list.iter().filter_map(|c| c.march).map(|m| m.order);
         last.max().map_or(0, |n| n + 1)
     }

@@ -298,6 +298,7 @@ pub enum Tone {
 pub enum Screen {
     Budget,
     Money,
+    Debt,
     Laws,
     Research,
     Forces,
@@ -668,7 +669,7 @@ fn revolt_entries(
     };
     // A civil war is a colonial record of a rebel tag: it has its own entry (`civil_entries`).
     let is_civil =
-        |k: &&bf_sim::war::colonial::Colonial| civil.is_some_and(|c| c.is_rebel(&k.unit));
+        |k: &&bf_sim::war::colonial::Colonial| civil.is_some_and(|c| c.is_rebel(world, &k.unit));
     for k in world
         .war
         .colonial
@@ -740,23 +741,29 @@ fn civil_entries(
             .and_then(|p| p.laws.get(usize::from(i)))
             .map(|l| format!("law-{}", l.key))
     };
-    let movement = politics
-        .and_then(|p| p.movements.get(cs.movement))
-        .map_or_else(String::new, |m| format!("movement-{}", m.key));
     let r = &cs.rules;
     for k in world
         .war
         .colonial
         .iter()
-        .filter(|k| !k.peace && cs.is_rebel(&k.unit))
+        .filter(|k| !k.peace && cs.is_rebel(world, &k.unit))
     {
         let (Some(rebels), Some(owner)) = (tag(k.colony), tag(k.owner)) else {
             continue;
         };
-        let goal = law(cs.regime).unwrap_or_default();
+        let aim = cs.goal_of(world, &k.unit);
+        let movement = politics
+            .and_then(|p| p.movements.get(aim.movement))
+            .map_or_else(String::new, |m| format!("movement-{}", m.key));
+        // The marks of the cause: the land has its own.
+        let (mark, most) = match cs.any.as_ref().filter(|a| a.land == aim) {
+            Some(a) => (a.rules.land.mark, a.rules.land.legitimacy_max),
+            None => (r.mark, r.legitimacy_max),
+        };
+        let goal = law(aim.law).unwrap_or_default();
         let form = world
             .politics
-            .law_in_force(usize::from(k.owner), cs.group)
+            .law_in_force(usize::from(k.owner), aim.group)
             .and_then(law)
             .unwrap_or_default();
         let mut e = entry(
@@ -777,7 +784,7 @@ fn civil_entries(
         e.enter.push(
             Condition::new(label("journal-civil-cond-movement").key("movement", movement.clone()))
                 .measured(Value::Share(f64::from(k.mobilization) / 1000.0))
-                .limit(Cmp::AtLeast, Value::Share(f64::from(r.mark) / 1000.0))
+                .limit(Cmp::AtLeast, Value::Share(f64::from(mark) / 1000.0))
                 .holds(true),
         );
         let legitimacy = world
@@ -789,11 +796,8 @@ fn civil_entries(
         e.enter.push(
             Condition::new(label("journal-civil-cond-legitimacy"))
                 .measured(Value::Share(f64::from(legitimacy) / 1000.0))
-                .limit(
-                    Cmp::AtMost,
-                    Value::Share(f64::from(r.legitimacy_max) / 1000.0),
-                )
-                .holds(legitimacy <= r.legitimacy_max),
+                .limit(Cmp::AtMost, Value::Share(f64::from(most) / 1000.0))
+                .holds(legitimacy <= most),
         );
         let (men, armed) = world
             .war
@@ -915,7 +919,7 @@ fn programme_entry(
     }
     let mut e = entry(
         Kind::NuclearProgramme {
-            can_test: v.warheads >= 1.0 && !v.tested && !v.test_asked,
+            can_test: v.whole && !v.tested && !v.test_asked,
         },
         Tone::Neutral,
         label("journal-programme-title"),
@@ -1393,21 +1397,22 @@ fn building_key(cat: &Catalogue, kind: u16) -> &str {
 // ---------------------------------------------------------------------------------------------
 // Research
 
-fn next_stage(s: Stage) -> Option<Stage> {
-    let i = Stage::ALL.iter().position(|x| *x == s)?;
-    Stage::ALL.get(i + 1).copied()
-}
-
 fn research(world: &GameWorld, c: usize, tree: Option<&TechTree>) -> Vec<ResearchLine> {
     let r = &world.research;
     let (Some(stages), Some(progress)) = (r.stage.get(c), r.progress.get(c)) else {
         return Vec::new();
     };
     let line = |t: usize, chosen: bool| {
+        let (stage, done) = (
+            *stages.get(t)?,
+            progress.get(t).copied().unwrap_or_default(),
+        );
+        let tech = tree.and_then(|tree| tree.techs.get(t));
+        let (stage, done) = tech.map_or((stage, done), |tech| tech.shown(stage, done));
         Some(ResearchLine {
             tech: t as u16,
-            toward: next_stage(*stages.get(t)?)?,
-            progress: progress.get(t).map_or(0.0, |p| f(*p) as f32),
+            toward: stage.next(tech.is_some_and(|tech| tech.taught))?,
+            progress: f(done) as f32,
             chosen,
             goal: None,
         })
@@ -1438,6 +1443,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     let (Some(first), Some(tree)) = (lines.first(), tree) else {
         return;
     };
+    let stage = |l: &ResearchLine| tree.stage_key(usize::from(l.tech), l.toward);
     let tech = |t: u16| {
         format!(
             "tech-{}",
@@ -1474,7 +1480,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
         e.milestones.push(Milestone {
             label: label("journal-research-milestone")
                 .arg("tech", Arg::Key(tech(l.tech)))
-                .key("stage", format!("tech-stage-{}", l.toward.key())),
+                .key("stage", format!("tech-stage-{}", stage(l))),
             reached: false,
             date: None,
             progress: Some(l.progress),
@@ -1482,8 +1488,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     }
     e.exit.push(
         Condition::new(
-            label("journal-research-exit")
-                .key("stage", format!("tech-stage-{}", first.toward.key())),
+            label("journal-research-exit").key("stage", format!("tech-stage-{}", stage(first))),
         )
         .measured(Value::Share(f64::from(first.progress)))
         .limit(Cmp::AtLeast, Value::Share(1.0))
@@ -1491,12 +1496,10 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     );
     e.progress = Some((
         first.progress,
-        label("journal-research-progress")
-            .key("stage", format!("tech-stage-{}", first.toward.key())),
+        label("journal-research-progress").key("stage", format!("tech-stage-{}", stage(first))),
     ));
     e.completes = Some(
-        label("journal-research-completes")
-            .key("stage", format!("tech-stage-{}", first.toward.key())),
+        label("journal-research-completes").key("stage", format!("tech-stage-{}", stage(first))),
     );
     out.push(e);
 }
@@ -1746,7 +1749,7 @@ fn fiscal_entries(m: &Market, works: Option<WorksBudget>, date: Date, out: &mut 
             Tone::Danger,
             label("journal-unfunded-title"),
             label("journal-unfunded-cause"),
-            Screen::Money,
+            Screen::Debt,
         );
         e.enter.push(
             Condition::new(label("journal-cond-cash"))
@@ -1832,7 +1835,7 @@ fn fiscal_entries(m: &Market, works: Option<WorksBudget>, date: Date, out: &mut 
             },
             label("journal-debt-title"),
             label("journal-debt-cause"),
-            Screen::Money,
+            Screen::Debt,
         );
         e.enter.push(
             Condition::new(label("journal-cond-room"))
@@ -1879,7 +1882,7 @@ fn fiscal_entries(m: &Market, works: Option<WorksBudget>, date: Date, out: &mut 
             label("journal-shutout-title"),
             label("journal-shutout-cause")
                 .value("defaults", Value::Count(i64::from(m.money.defaults))),
-            Screen::Money,
+            Screen::Debt,
         );
         e.enter.push(
             Condition::new(label("journal-cond-defaults"))

@@ -147,6 +147,9 @@ fn fit_techs(
             }
         }
     }
+    // What the state ordered goes with its technology, or ends where the tree has it no more.
+    world.tech_orders.realign(to);
+    world.tech_orders.sync(&mut world.econ.markets);
     let r = &mut world.research;
     for s in &mut r.stage {
         let old = std::mem::take(s);
@@ -176,9 +179,8 @@ fn fit_techs(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::{GAME_ID, GameCommand, LoadError, Session};
+    use crate::game::{GameCommand, Session};
     use laplace_schelling::Date;
-    use laplace_schelling::save::SaveFile;
     use std::sync::Arc;
 
     /// The rules with a technology inserted at `k` of the tree, everything after it shifted, as
@@ -214,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn a_technology_inserted_in_the_tree_realigns_by_key_or_is_refused() {
+    fn a_technology_inserted_in_the_tree_realigns_by_key() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let data = crate::data::GameData::load(&root).unwrap();
         let rules = data.rules();
@@ -247,15 +249,5 @@ mod tests {
         // And it plays on.
         let mut loaded = loaded;
         loaded.sim.run_until(Date::new(1925, 6, 1));
-
-        // Without its keys (a save written before them), it is refused, not played.
-        let mut file: SaveFile<GameCommand> = SaveFile::decode(&bytes, GAME_ID).unwrap();
-        file.snapshot = laplace_schelling::save::encode_snapshot(s.world()).unwrap();
-        let legacy = file.encode().unwrap();
-        assert!(Session::load(&legacy, 1, Some(rules.clone())).is_ok());
-        assert!(matches!(
-            Session::load(&legacy, 1, Some(changed)),
-            Err(LoadError::Catalog(CatalogError::Techs))
-        ));
     }
 }

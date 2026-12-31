@@ -30,6 +30,7 @@ fn yearly(d: &GameData, on: bool) -> Yearly {
         family_hours: false,
         real_loss: false,
         if_sold: false,
+        nuclear_capital: false,
         cat: Arc::clone(&d.catalogue),
         tree: None,
         wage_floor: false,
@@ -146,13 +147,64 @@ fn mended(pool: i64, profit: i64) -> (Fixed, Fixed) {
     for month in 1..=12 {
         w.econ.markets[mi].pool = Fixed::from_int(pool);
         w.econ.markets[mi].construction.fill(Fixed::ZERO);
-        let done = mend(&d.catalogue, &w, 150, month, false);
+        let done = mend(&d.catalogue, &w, 150, month, false, None);
         cost += done.cost(mi);
         done.apply(&mut w.econ);
         let ordered = (w.econ.markets[mi].construction.iter()).any(|q| q.is_positive());
         assert_eq!(ordered, done.cost(mi).is_positive());
     }
     (w.econ.regions[ri].plant_mut(kind).wear, cost)
+}
+
+/// A month of wear on a plant of 100 levels, `own` of them the state's, with `cash` in the
+/// treasury (`treasury_builds_own`): the wear left, what the fund and what the treasury paid.
+fn shared(own: i64, cash: i64, profit: i64) -> (Fixed, Fixed, Fixed) {
+    let (d, mut w) = world();
+    let kind = d.catalogue.building("power_plant").unwrap() as u16;
+    let (mi, ri) = place(&w);
+    for r in &mut w.econ.regions {
+        if usize::from(r.market) == mi {
+            r.plants.iter_mut().for_each(|p| p.levels = 0);
+        }
+    }
+    let p = w.econ.regions[ri].plant_mut(kind);
+    (p.levels, p.wear, p.profit) = (100, Fixed::ZERO, Fixed::from_int(profit));
+    w.industry.add_state_level(ri, kind, own);
+    let m = &mut w.econ.markets[mi];
+    m.buy_ratio.fill(Fixed::ONE);
+    m.pool = Fixed::from_int(1_000_000_000_000);
+    let (pool, treasury) = (m.pool, m.treasury);
+    let mut purse = vec![Fixed::ZERO; w.econ.markets.len()];
+    purse[mi] = Fixed::from_int(cash);
+    // 1 % a month, so that a part of it is not lost in the rounding.
+    let done = mend(&d.catalogue, &w, 1200, 1, false, Some(&purse));
+    let fund = done.cost(mi);
+    done.apply(&mut w.econ);
+    let m = &w.econ.markets[mi];
+    // The treasury's part goes through the fund, which buys the goods.
+    let paid = treasury - m.treasury;
+    assert_eq!(m.pool - pool, paid);
+    (w.econ.regions[ri].plant_mut(kind).wear, fund, paid)
+}
+
+#[test]
+fn each_owner_makes_good_the_wear_of_its_own_levels() {
+    const RICH: i64 = 1_000_000_000_000;
+    let near = |a: Fixed, b: Fixed| (a - b).abs() <= Fixed::from_ratio(1, 100);
+    let (left, fund, paid) = shared(40, RICH, 100_000);
+    assert!(near(left, Fixed::ZERO), "{left:?}");
+    assert!(paid.is_positive() && fund > paid);
+    // Without cash in the treasury, the state's part wears out and the owners' does not.
+    let (left, alone, paid) = shared(40, 0, 100_000);
+    assert!(near(left, Fixed::from_ratio(4, 10)), "{left:?}");
+    assert_eq!((alone, paid), (fund, Fixed::ZERO));
+    // At a loss the owners stop, and the state goes on.
+    let (left, fund, paid) = shared(40, RICH, -1);
+    assert!(near(left, Fixed::from_ratio(6, 10)), "{left:?}");
+    assert!(paid.is_positive() && fund == Fixed::ZERO);
+    // All the state's: the fund pays nothing.
+    let (left, fund, _) = shared(100, RICH, 100_000);
+    assert!(near(left, Fixed::ZERO) && fund == Fixed::ZERO);
 }
 
 #[test]

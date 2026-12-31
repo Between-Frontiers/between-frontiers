@@ -10,9 +10,12 @@ mod borders;
 mod data_root;
 mod diag;
 mod diag1925;
+mod diag_exchange;
+mod diag_ports;
 mod events;
 mod game;
 mod history;
+mod resave;
 mod sales;
 mod wars;
 mod world;
@@ -52,6 +55,7 @@ Usage: bf-bench [options]
                         comma-separated list (default: 1 January of the middle year)
   --orders PATH         with --game: what a player orders, a RON list of (date, order), each
                         given on its day, before and after the reloads of --save-at
+  --rules-page          print the page of the rule switches (Markdown, in Portuguese) and stop
   --rule NAME           with --game: switch on a rule of data/rules.ron that is off
                         (repeatable; BF_RULES=a,b does the same when the data load)
   --profile NAME        with --game: switch on the rules of data/profiles/NAME.ron (a step's
@@ -64,6 +68,8 @@ Usage: bf-bench [options]
   --probe TAGS@FROM-TO  with --game: a monthly line per country of the confidence's chain
                         (profit, idle, losses, confidences, private debt, prices, rates),
                         e.g. USA,GBR,GER@1927-1932
+  --resave IN OUT       write the campaign's save IN again as this build writes it, into OUT (a
+                        new file), read it back and print sizes and times; runs nothing
   --borders-history     with --game: apply data/history/borders.ron on its dates, only to
                         exercise the border operations (off by default; not the reference run)
 
@@ -86,6 +92,7 @@ struct Options {
     confidence_out: Option<String>,
     events_out: Option<String>,
     sales_out: Option<String>,
+    resave: Option<(String, String)>,
 }
 
 /// `YYYY-MM-DD`.
@@ -120,6 +127,7 @@ fn parse_args() -> Result<Options, String> {
         confidence_out: None,
         events_out: None,
         sales_out: None,
+        resave: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -163,7 +171,7 @@ fn parse_args() -> Result<Options, String> {
                 *crate::game::PROBE.lock().map_err(|e| e.to_string())? =
                     Some(crate::game::parse_probe(&value("--probe")?)?)
             }
-            "--diag" | "--diag-1925" => {}
+            "--diag" | "--diag-1925" | "--rules-page" => {}
             "--budget-ms" => {
                 options.budget_ms = Some(
                     value("--budget-ms")?
@@ -183,6 +191,7 @@ fn parse_args() -> Result<Options, String> {
             "--confidence-out" => options.confidence_out = Some(value("--confidence-out")?),
             "--events-out" => options.events_out = Some(value("--events-out")?),
             "--sales-out" => options.sales_out = Some(value("--sales-out")?),
+            "--resave" => options.resave = Some((value("--resave")?, value("--resave")?)),
             "--orders" => crate::game::read_orders(&value("--orders")?)?,
             "--save-at" => {
                 options.save_at = value("--save-at")?
@@ -459,6 +468,20 @@ fn print_summary(report: &Report) {
     }
 }
 
+/// The page of the rule switches, and where each is on: `data/rules.ron`, the measured profile and
+/// the one the game opens with.
+fn rules_page() -> Result<String, String> {
+    use bf_sim::data::GameData;
+    let root = data_root::root();
+    let shipped = GameData::load(&root)?.switches;
+    let mut states = vec![("rules.ron", shipped)];
+    for name in ["rd1", "play"] {
+        let names = GameData::profile(&root.join("data"), name)?;
+        states.push((name, shipped.with(&names)?.bundled()));
+    }
+    Ok(bf_sim::switches::page(&states))
+}
+
 fn main() -> ExitCode {
     let options = match parse_args() {
         Ok(options) => options,
@@ -470,6 +493,27 @@ fn main() -> ExitCode {
             return ExitCode::from(if message.is_empty() { 0 } else { 64 });
         }
     };
+    if let Some((from, to)) = &options.resave {
+        return match resave::main(from.as_ref(), to.as_ref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("bf-bench --resave: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if std::env::args().any(|a| a == "--rules-page") {
+        return match rules_page() {
+            Ok(page) => {
+                print!("{page}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("bf-bench --rules-page: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if std::env::args().any(|a| a == "--diag-1925") {
         return match diag1925::main() {
             Ok(()) => ExitCode::SUCCESS,

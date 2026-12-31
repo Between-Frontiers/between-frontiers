@@ -109,6 +109,11 @@ call-refuse-confirm = Não honrar grava a quebra do acordo. Antes, fica salvo um
 crisis-coerced = Quem exige pode coagir: tem segundo golpe garantido e o alvo não. No periférico, a vantagem nuclear dele soma à força; o existencial o alvo não cede nunca.
 crisis-nuclear-term = Vantagem nuclear somada à força
 crisis-deterred = O alvo tem segundo golpe garantido e quem exige não: a vantagem nuclear do alvo é descontada da força de quem exige.
+crisis-road-here = Na fronteira no primeiro dia: { $men } homens.
+crisis-road-nobody = Ninguém seu estará na fronteira no primeiro dia.
+crisis-road-coming = A caminho: { $men }; os últimos chegam em { N($weeks, "semana", "semanas") }.
+crisis-road-elsewhere = Outros { $men } estão noutra frente e só vão se você mandar.
+crisis-road-enemy = O inimigo tem { $men } lá.
 crisis-declare-blocked = A declaração está bloqueada: o alvo (ou quem o protege por cláusula de defesa) tem segundo golpe garantido, e você não. Contra ele, o teto é a crise; só resta recuar.
 ## IA13 e FN12: como a IA lê a crise
 crisis-ai = Como a IA lê a crise

@@ -108,6 +108,13 @@
         (key: "financial_control", once: false, needs: [Ledger], sovereignty: 2,
             concerns: [("sovereignty", -2)],
             source: "Dawes (1924, Agent-General and Transfer Committee); Haitian-American convention (1915); Dominican receivership (1907)"),
+        (key: "supply", once: false, needs: [], sovereignty: 0,
+            concerns: [],
+            source: "Vale and the Japanese steel mills (1962, 50 million t of ore in 15 years); US-Brazil rubber agreements (1942)",
+            // DESIGN CHOICE: up to half off the world price or half over it (a negative discount).
+            // The quantity is bounded by what the two
+            // countries make and use (`supply_deal::most`).
+            limits: [(param: "discount", unit: Fraction, min: "-0.5", max: "0.5", step: "0.01")]),
         (key: "tribute", once: false, needs: [Ledger], sovereignty: 1,
             concerns: [("burden", -1), ("colonial_tribute", 1)],
             source: "Hay-Bunau-Varilla (1903, yearly payment for the zone); Guantanamo lease",
@@ -182,4 +189,7 @@
     // debtor's revenue; the years between two reliefs of one debt; the confidence of a panic, the
     // level that opens a bank run in data/economy/confidence.ron (`run_at`).
     relief: Some((loss: "0.100", service: "0.100", years: 5, panic: -600)),
+    // A loan between governments, DESIGN VALUES: the yearly chance of a new default for each past
+    // one still remembered, as fast as the history fades (10 % a year), and the most that count.
+    loan: Some((chance: "0.100", history: "2")),
 )

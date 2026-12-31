@@ -204,13 +204,16 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
     let rules = data().rules();
     let week = Week {
         raise_years: 0,
+        tech_orders: false,
         paid_is_got: false,
+        supply_contracts: false,
         by_level: false,
         tractor: false,
         peace_dividend: false,
         annual_compound: false,
         budget_classes: false,
         rate_by_law: false,
+        default_needs_debt: false,
         cat: rules.catalogue.clone(),
         tree: rules.tree.clone(),
         geo: None,
@@ -226,6 +229,8 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         fear_keeps_money: false,
         basics_by_own_goods: false,
         state_firm_profit_once: false,
+        state_levels_obey: false,
+        treasury_builds_own: false,
         orders_trade: false,
         forces_trade: false,
         // Stakes are read whenever either rule can make them.
@@ -250,6 +255,8 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         war_economy: None,
         army_transport: false,
         private_debt: None,
+        exchange: None,
+        arrival: false,
         split: false,
         split_buyers: false,
     };

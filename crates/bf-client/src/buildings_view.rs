@@ -1,6 +1,6 @@
 //! What the player's country has built: every building kind with its levels, workers, output,
 //! use and profit, summed over the states and state by state (the economy window's buildings
-//! tab). Read only, once a month and when the works queue changes.
+//! tab). Read only, once a week and when the works queue changes.
 //!
 //! Per plant the simulation keeps its levels, one method, staffing, the share of inputs it got,
 //! utilization and the owners' weekly profit (`econ::Plant`). Workers and output follow from
@@ -153,11 +153,11 @@ pub fn plant_figures(
 ) -> (f64, f64) {
     let tfp = bf_sim::econ::plant_tfp(r, m, b);
     let scale = Fixed::from_int(p.levels) * p.staffing * tfp * p.utilization * p.input_ratio;
-    let price = |g: u16| m.price.get(usize::from(g)).copied().unwrap_or(Fixed::ZERO);
+    let prices = m.plan_prices();
     let output: Fixed = method
         .outputs
         .iter()
-        .map(|(g, q)| *q * scale * price(*g))
+        .map(|(g, q)| *q * scale * prices.got(usize::from(*g)))
         .sum();
     let workers = method.workers as f64 * p.levels as f64 * f(p.staffing);
     (workers, f(output) * 52.0)

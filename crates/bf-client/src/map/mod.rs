@@ -8,8 +8,10 @@ pub mod cities;
 pub mod city;
 pub mod forest;
 pub mod front_lines;
+pub mod garrison_marks;
 pub mod gpu;
 pub mod ground;
+pub mod heights;
 pub mod landmark;
 pub mod lens;
 pub mod power_lines;
@@ -20,6 +22,7 @@ pub mod state_borders;
 pub mod table;
 pub mod theatre_ink;
 pub mod theatres;
+pub mod trade_marks;
 pub mod trade_routes;
 pub mod vector;
 pub mod water;
@@ -31,6 +34,7 @@ use std::sync::Arc;
 
 use egui::{Align2, Color32, Pos2, Rect, Sense, Ui, Vec2};
 
+use crate::settings::MapQuality;
 use crate::world::World;
 
 /// Quarter-resolution distance fields for coast and border shading.
@@ -47,10 +51,21 @@ const COUNTRIES_FROM: f32 = 2.2;
 /// Pixels per texel at which the ground starts to show up close, and at which it is all there.
 const GROUND_FROM: f32 = 1.0;
 const GROUND_FULL: f32 = 2.5;
-/// Pixels per texel at the closest: near enough to see the houses of a city, or, without the
-/// borders as vectors, to see the steps of `provinces.png` no greater than they are.
-const CLOSEST: f32 = 40.0;
+/// Points per texel at the closest: near enough to see the houses of a city and the waves on a
+/// beach; with the map on low quality, which has nothing to show from so near, the houses alone;
+/// and, without the borders as vectors, the steps of `provinces.png` no greater than they are.
+const CLOSEST: f32 = 160.0;
+const CLOSEST_LOW: f32 = 40.0;
 const CLOSEST_STEPS: f32 = 6.0;
+/// Pixels per texel from which the water moves: from there the shader starts to show it.
+const WATER_FROM: f32 = 12.0;
+/// Times a second the water is drawn again.
+const WATER_RATE: f64 = 30.0;
+/// The water repeats itself after so many seconds, for the shader to count time finely.
+const WATER_ROUND: f64 = 3600.0;
+/// Texels from the coast within which the water knows how far it is, and the most pixels of them.
+const SHORE: f32 = 4.0;
+const SHORE_MOST: f32 = 320.0;
 
 /// Map data kept on the CPU: the id texture for picking, adjacency for labels.
 pub struct MapData {
@@ -73,6 +88,8 @@ pub struct MapData {
     pub labels: Vec<Label>,
     /// Shaded relief, 8-bit, 128 = flat; same extent as the ids, any resolution.
     pub relief: Relief,
+    /// The heights the light up close needs, worked out of `relief`.
+    pub heights: heights::Heights,
     /// The look of the land up close.
     pub ground: ground::Ground,
     /// Where the woods stand; without them the ground only turns greener.
@@ -181,6 +198,7 @@ impl MapData {
         let (field_width, field_height, fields) = distance_fields(width, height, &ids, &owner_of);
         let labels = place_labels(world, width, height, &ids, &owner_of);
         let ground = ground::Ground::build(world, width, height, &ids, &state_of, &[]);
+        let heights = heights::Heights::build(&relief);
         Self {
             width,
             height,
@@ -195,6 +213,7 @@ impl MapData {
             fields,
             labels,
             relief,
+            heights,
             ground,
             forest: None,
             vector: None,
@@ -236,6 +255,16 @@ impl MapData {
             }
         }
         (lo.x <= hi.x).then(|| Rect::from_min_max(lo, hi))
+    }
+
+    /// Whether there is water in this part of the map.
+    fn wet(&self, sight: Rect) -> bool {
+        let axis = |v: f32, n: u32| (v.max(0.0) as u32).min(n - 1);
+        let (l, r) = (axis(sight.min.x, self.width), axis(sight.max.x, self.width));
+        (axis(sight.min.y, self.height)..=axis(sight.max.y, self.height)).any(|y| {
+            let row = (y * self.width) as usize;
+            self.ids[row + l as usize..=row + r as usize].contains(&0)
+        })
     }
 
     pub fn id_at(&self, texel: Pos2) -> u16 {
@@ -498,6 +527,8 @@ pub struct Camera {
     pub table: bool,
     /// Whether the borders are smooth up close: the camera may come as near as the cities.
     pub smooth: bool,
+    /// Points per texel at the closest, with smooth borders.
+    pub closest: f32,
 }
 
 /// How far the eye is from the sheet, in heights of the view.
@@ -515,6 +546,7 @@ impl Camera {
             tilt: 0.0,
             table: false,
             smooth: true,
+            closest: CLOSEST,
         }
     }
 
@@ -542,7 +574,7 @@ impl Camera {
 
     pub fn clamp(&mut self, map: &MapData, view: Vec2) {
         let closest = if self.smooth && map.vector.is_some() {
-            CLOSEST
+            self.closest
         } else {
             CLOSEST_STEPS
         };
@@ -864,6 +896,14 @@ pub struct MapView {
     pub vector: bool,
     /// Whether the political map shows the ground (crops, pasture, bare land) up close.
     pub ground: bool,
+    /// How much the map shows up close.
+    pub quality: MapQuality,
+    /// Whether the water moves up close.
+    pub water: bool,
+    /// Something lies over the map: the water waits.
+    pub covered: bool,
+    /// How long the water has moved, in seconds: it stops and goes on from there.
+    tide: f64,
     /// The cities, seen with the ground at the closest.
     pub cities: cities::Cities,
     /// The trade zones, seen with the ground.
@@ -873,7 +913,10 @@ pub struct MapView {
     pub wires: power_lines::Wires,
     systems: state_borders::SystemsInk,
     build: build_marks::BuildInk,
+    /// The lens in use when the one of trade opened.
+    trade_before: Option<lens::Lens>,
     pub fronts: front_lines::FrontInk,
+    pub garrisons: garrison_marks::GarrisonInk,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -913,6 +956,10 @@ impl MapView {
             relief_strength: 1.0,
             vector: true,
             ground: true,
+            quality: MapQuality::default(),
+            water: true,
+            covered: false,
+            tide: 0.0,
             table: true,
             tilt: true,
             desk: table::Desk::default(),
@@ -925,7 +972,9 @@ impl MapView {
             wires: power_lines::Wires::default(),
             systems: Default::default(),
             build: Default::default(),
+            trade_before: None,
             fronts: Default::default(),
+            garrisons: Default::default(),
             english: false,
             lens: lens::Lens::Political,
             selected_theatre: None,
@@ -962,6 +1011,14 @@ impl MapView {
         });
         self.lit = Some((state, found));
         found
+    }
+
+    /// Whether the water has somebody to move for.
+    fn water_moves(&self, ctx: &egui::Context) -> bool {
+        self.water
+            && !self.covered
+            && self.quality != MapQuality::Low
+            && ctx.input(|i| i.focused && i.viewport().minimized != Some(true))
     }
 
     /// How much of the ground shows, 0 to 1. The other lenses speak through their colours, so
@@ -1028,6 +1085,11 @@ impl MapView {
         let live = mode != MapMode::Backdrop;
         camera.table = self.table && live;
         camera.smooth = self.vector;
+        camera.closest = if self.quality == MapQuality::Low {
+            CLOSEST_LOW
+        } else {
+            CLOSEST
+        };
         let tilt = self.tilt && live;
         camera.clamp(map, view);
         camera.lean(map, view, tilt);
@@ -1231,13 +1293,27 @@ impl MapView {
         out.far = texel_per_px >= COUNTRIES_FROM;
         let sight = camera.sight(rect);
         let table_shown = camera.shows_table(map, rect);
+        let ground = self.ground_shown(texel_per_px);
+        let vector = self.vector && texel_per_px < VECTOR_BELOW;
+        if live
+            && vector
+            && ground > 0.0
+            && 1.0 / texel_per_px > WATER_FROM
+            && self.water_moves(ui.ctx())
+            && map.wet(sight)
+        {
+            let dt = f64::from(ui.input(|i| i.stable_dt).min(0.1));
+            self.tide = (self.tide + dt) % WATER_ROUND;
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(1.0 / WATER_RATE));
+        }
         let uniforms = gpu::Uniforms {
             view_origin: [origin.x, origin.y],
             view_size: [view_size.x, view_size.y],
             map_size: [map.width as f32, map.height as f32],
             texel_per_px,
-            vector: u32::from(self.vector && texel_per_px < VECTOR_BELOW),
-            time: ui.input(|i| i.time) as f32,
+            vector: u32::from(vector),
+            time: ((self.tide * WATER_RATE).floor() / WATER_RATE) as f32,
             hovered: self.hovered_owner.map_or(0, |o| o as u32 + 1),
             selected: self.selected_owner.map_or(0, |o| o as u32 + 1),
             dim: if mode == MapMode::Backdrop { 0.35 } else { 0.0 },
@@ -1253,7 +1329,7 @@ impl MapView {
             } else {
                 0.08
             },
-            ground: self.ground_shown(texel_per_px),
+            ground,
             tilt: camera.tilt,
             table_colors: table::materials(self.desk.year),
             table: f32::from(u8::from(table_shown)),
@@ -1266,6 +1342,9 @@ impl MapView {
             selected_state: self.selected_state.map_or(0, u32::from),
             plain: u32::from(self.lens == lens::Lens::Systems),
             lit_box: self.lit_box(map),
+            corner: [rect.min.x, rect.min.y].map(|v| (v * ppp).round()),
+            quality: self.quality as u32,
+            shore: SHORE.min(SHORE_MOST * texel_per_px),
         };
         let shown = if uniforms.vector == 1 && uniforms.ground > 0.0 {
             cities::Cities::shown(1.0 / texel_per_px)
@@ -1335,7 +1414,10 @@ impl MapView {
             let painter = ui.painter().with_clip_rect(rect);
             t.paint(&painter, rect, &camera, self.selected_theatre);
         }
-        if self.show_labels {
+        if mode == MapMode::Interactive {
+            self.paint_occupied(ui, rect, &camera, (world, map));
+        }
+        if self.show_labels && self.lens != lens::Lens::Trade {
             // From afar the theatres are named, and up close the countries.
             if let Some(t) = theatres.filter(|_| out.far) {
                 let painter = ui.painter().with_clip_rect(rect);
@@ -1363,8 +1445,12 @@ impl MapView {
         if self.lens == lens::Lens::Build {
             self.paint_build(ui, rect, &camera, world, &out);
         }
+        if self.lens == lens::Lens::Trade {
+            self.paint_trade(ui, rect, &camera, (world, map), names, &out);
+        }
         if mode == MapMode::Interactive {
             self.paint_fronts(ui, rect, &camera, (world, map), &mut out);
+            self.paint_garrisons(ui, rect, &camera, (world, map), out.far);
         }
         out
     }
@@ -1463,7 +1549,8 @@ impl MapView {
     /// down or up, still inside the `tall` of the country; where it was if nothing is free.
     fn clear_of_fronts(&self, rect: Rect, camera: &Camera, r: Rect, tall: f32) -> Rect {
         let shown = matches!(self.lens, lens::Lens::Political | lens::Lens::Fronts);
-        if !shown || !self.fronts.covers(rect, camera, r) {
+        let covered = |r: Rect| self.fronts.covers(rect, camera, r) || self.garrisons.covers(r);
+        if !shown || !covered(r) {
             return r;
         }
         let step = r.height() * 0.5;
@@ -1471,7 +1558,7 @@ impl MapView {
         (1..=far)
             .flat_map(|k| [f32::from(k), -f32::from(k)])
             .map(|k| r.translate(Vec2::new(0.0, k * step)))
-            .find(|r| !self.fronts.covers(rect, camera, *r))
+            .find(|r| !covered(*r))
             .unwrap_or(r)
     }
 
@@ -1578,6 +1665,7 @@ mod tests {
             fields: Vec::new(),
             labels: Vec::new(),
             relief: Relief::flat(),
+            heights: heights::Heights::flat(),
             ground: ground::Ground {
                 width: 0,
                 height: 0,

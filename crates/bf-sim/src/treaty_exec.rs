@@ -186,6 +186,11 @@ pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<S
                     out.kept.push(cl.clone());
                 }
             }
+            ClauseKind::Supply { .. } => {
+                one(&givers, "giver", k)?;
+                one(&receivers, "receiver", k)?;
+                out.kept.push(cl.clone());
+            }
             _ => out.kept.push(cl.clone()),
         }
     }

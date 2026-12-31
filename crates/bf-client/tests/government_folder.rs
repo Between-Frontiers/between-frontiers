@@ -16,8 +16,8 @@ use egui_kittest::kittest::Queryable;
 /// The icons of the rack, and the folder each opens; the budget is last, open at the start.
 const FOLDERS: [(&str, Tab); 8] = [
     ("Works", Tab::Works),
-    ("Money and debt", Tab::Money),
-    ("Debts between governments", Tab::Ledger),
+    ("Money", Tab::Money),
+    ("Debt", Tab::Ledger),
     ("Trade", Tab::Trade),
     ("Laws", Tab::Laws),
     ("Government", Tab::Governing),
@@ -178,8 +178,8 @@ fn fades_at_the_foot(h: &Harness<'_, App>, window: Rect) -> bool {
         .any(|r| window.contains_rect(*r) && window.bottom() - r.bottom() < 40.0)
 }
 
-/// Every folder opens at the same place and size, whatever its page holds, so the tabs stay under
-/// the pointer (rule J13), but for the Government's on a tall screen; where the page goes on, it fades into the paper.
+/// Every folder opens with the same top, middle and size, whatever its page holds (rule J13), but
+/// for the wider ones and for the Government's height on a tall screen; where the page goes on, it fades into the paper.
 #[test]
 fn every_folder_has_the_same_size() {
     let (mut h, user) = opened_at("size", egui::vec2(1280.0, 720.0));
@@ -211,7 +211,9 @@ fn every_folder_has_the_same_size() {
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
                 assert!(!fades_at_the_foot(&h, now), "{label} cut at {screen:?}");
             } else if ["Laws", "Government"].contains(&label) {
-                // Wider, over the same middle, with the same top and foot.
+                // Wider, with the same middle, top and foot.
+                let aside = (now.center().x - first.center().x).abs();
+                assert!(aside < 1.0, "{label} at {screen:?}: {now:?}, {first:?}");
                 assert_eq!(now.y_range(), first.y_range(), "{label} at {screen:?}");
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
             } else {
@@ -266,10 +268,7 @@ fn the_rack_stands_beside_the_open_folder() {
 #[test]
 fn the_folders_of_the_other_windows_open_them() {
     let (mut h, user) = opened_at("others", egui::vec2(1600.0, 900.0));
-    let population = |h: &Harness<'_, App>| {
-        let hud = &h.state().shared.hud.layout;
-        hud.place(bf_client::hud::PanelId::Population).visible
-    };
+    let population = |h: &Harness<'_, App>| game(h).open_windows() == ["population"];
     h.key_press(egui::Key::G);
     steps(&mut h);
     assert!(game(&h).open_windows().is_empty(), "the government closed");
@@ -355,10 +354,11 @@ fn the_rack_covers_nothing() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// A folder moved keeps its place, and the others keep theirs.
+/// A folder moved takes the others with it: the next one opens with the middle it was left with.
+/// The screen is wide enough for the laws not to be pushed in by its edge.
 #[test]
-fn each_folder_keeps_its_own_place() {
-    let (mut h, user) = opened_at("places", egui::vec2(1600.0, 900.0));
+fn the_folders_share_the_place_the_player_gave() {
+    let (mut h, user) = opened_at("places", egui::vec2(1920.0, 1080.0));
     let budget = frame(&h, "government");
     let from = budget.min + egui::vec2(300.0, d_head());
     h.hover_at(from);
@@ -375,8 +375,10 @@ fn each_folder_keeps_its_own_place() {
     h.key_press(egui::Key::L);
     steps(&mut h);
     let laws = frame(&h, "government");
-    // Wider than the budget's, over the same middle.
-    assert_eq!(laws.center().x, budget.center().x, "the laws did not move");
+    assert!(
+        (laws.center_top() - moved.center_top()).length() < 1.0,
+        "the laws open where the budget was left: {laws:?}, {moved:?}"
+    );
     h.key_press(egui::Key::B);
     steps(&mut h);
     assert_eq!(frame(&h, "government").left(), moved.left());

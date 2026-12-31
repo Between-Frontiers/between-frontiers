@@ -49,6 +49,26 @@ pub fn open_label(i18n: &I18n, view: &MonumentsView) -> String {
     i18n.tr_args("monuments-open", &args)
 }
 
+/// The seat of a parliament built away from the capital: raising it does not move the capital.
+const AWAY: &str = "national_congress";
+
+/// What the seat of a parliament does not do, by the city that stays the capital of `tag`;
+/// `None` for any other monument.
+fn capital_stays(i18n: &I18n, tag: &str, key: &str, done: bool) -> Option<String> {
+    let text = if done {
+        "monuments-capital-stayed"
+    } else {
+        "monuments-capital-stays"
+    };
+    let capital = arg(i18n.tr(&format!("country-{tag}-capital")));
+    (key == AWAY).then(|| i18n.tr_args(text, &[("capital", capital)]))
+}
+
+/// [`capital_stays`] once a work in a state (1-based) is done.
+pub fn done_line(i18n: &I18n, world: &World, tag: &str, state: u16) -> Option<String> {
+    capital_stays(i18n, tag, in_works_at(world, state)?, true)
+}
+
 /// The name of a monument, from the file of the monuments.
 pub fn name(i18n: &I18n, world: Option<&World>, key: &str) -> String {
     let def = world.and_then(|w| w.monuments.iter().find(|m| m.key == key));
@@ -64,7 +84,7 @@ pub fn name(i18n: &I18n, world: Option<&World>, key: &str) -> String {
     )
 }
 
-/// The monument in works in a state (1-based).
+/// The monument in works in a state (1-based), or the only one it can have.
 fn in_works_at(world: &World, state: u16) -> Option<&str> {
     let state = &world
         .states
@@ -86,6 +106,10 @@ fn in_works_at(world: &World, state: u16) -> Option<&str> {
     here()
         .find(|m| matches!(stage(m), Some(Stage::Works(_))))
         .or_else(|| left.next().filter(|_| left.next().is_none()))
+        .or_else(|| {
+            let mut all = here();
+            all.next().filter(|_| all.next().is_none())
+        })
         .map(|m| m.key.as_str())
 }
 
@@ -103,7 +127,14 @@ pub fn work_name(i18n: &I18n, world: Option<&World>, building: &str, state: u16)
 
 /// "1 ano e 4 meses", from weeks.
 pub fn time(i18n: &I18n, weeks: u16) -> String {
-    let months = (f64::from(weeks) * 12.0 / 52.18).round().max(1.0) as i64;
+    months_text(
+        i18n,
+        (f64::from(weeks) * 12.0 / 52.18).round().max(1.0) as i64,
+    )
+}
+
+/// "1 ano e 4 meses".
+pub fn months_text(i18n: &I18n, months: i64) -> String {
     let (years, rest) = (months / 12, months % 12);
     let n = |key: &str, n: i64| {
         let args = [("n", Arg::Num(n as f64)), ("count", arg(i18n.int(n)))];
@@ -204,7 +235,7 @@ pub fn show(
         bf_ui_kit::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = space::XS;
-            card(ui, i18n, world, (k, row), st, out);
+            card(ui, i18n, world, (&view.tag, k, row), st, out);
         });
     }
 }
@@ -213,7 +244,7 @@ fn card(
     ui: &mut Ui,
     i18n: &I18n,
     world: Option<&World>,
-    (k, row): (usize, &MonumentRow),
+    (tag, k, row): (&str, usize, &MonumentRow),
     st: &mut MonumentsUi,
     out: &mut Response,
 ) {
@@ -227,7 +258,11 @@ fn card(
         &[("state", arg(state)), ("standing", arg(text))],
     );
     wrapped(ui, line, tint);
-    let begun = matches!(row.standing, Standing::Works(_) | Standing::Done(_));
+    let done = matches!(row.standing, Standing::Done(_));
+    if let Some(line) = capital_stays(i18n, tag, &row.key, done) {
+        wrapped(ui, line, color::TEXT);
+    }
+    let begun = done || matches!(row.standing, Standing::Works(_));
     if !begun {
         let args = [
             ("cost", arg(nbsp(money(i18n, row.cost)))),

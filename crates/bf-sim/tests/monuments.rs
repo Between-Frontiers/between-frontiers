@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use bf_sim::access::ReadView;
 use bf_sim::data::GameData;
 use bf_sim::econ::construction::{MIN_WEEKS, Waiting, deliver, queue_want};
 use bf_sim::econ::levers::WorkKey;
@@ -12,7 +13,7 @@ use bf_sim::game::{GameCommand, GameWorld, Rules, Session};
 use bf_sim::monuments::{MonumentsSetup, Refusal, Wait, begins, waits};
 use bf_sim::treaty::Proposal;
 use bf_sim::war::crisis::War;
-use bf_sim::war::memory::{Memory, MemoryRules, month};
+use bf_sim::war::memory::{Memory, MemoryReads, MemoryRules, month};
 use bf_sim::war::support::Inputs;
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
@@ -399,7 +400,7 @@ fn a_civil_war_opened_during_another_leaves_no_record() {
             &MemoryRules {
                 killed_full: 30_000,
             },
-            &w,
+            MemoryReads::of(&w),
         );
         assert!(!w.war_memory.is_empty());
         assert!(!civil(&w) || w.war.conflicts.wars.is_empty(), "under way");

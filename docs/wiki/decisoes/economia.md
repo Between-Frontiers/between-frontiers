@@ -138,6 +138,17 @@ detalhe está em [`economy.pt-BR.md`](../../economy.pt-BR.md) e em
   o calote pode, pagando com austeridade.
 - **Estado:** desenho ([`state.pt-BR.md`, "Alavancas do orçamento e da dívida"](../../state.pt-BR.md#alavancas-do-orçamento-e-da-dívida-desenho)); o código entra em quatro fatias.
 
+### Obras novas param antes dos salários
+
+- **Decisão (2026-12-31)** O governo escolhe um só limite de déficit para compras e obras.
+  Se o dinheiro faltar, o Tesouro suspende obras novas e compras extras, reduz as compras
+  normais e desacelera as obras em andamento antes de atrasar salários.
+- **Efeito no jogo** Pedir mais de 100 % das compras civis acima do mínimo só aumenta o gasto
+  se sobrar crédito depois dos compromissos e da parcela das obras. A tela mostra o pedido,
+  o valor que coube e o motivo do corte.
+- **Estado** Em prova com `budget_classes`, desligada nas partidas normais até a comparação
+  de salários, compras e obras. Veja [Compras do Estado](../../state.pt-BR.md#d3-compras-do-estado-e-a-parte-militar).
+
 ### O governo fixa o método de produção e constrói indústria
 
 - **Decisão (2026-11-28):** o governo pode fixar o método de produção de um tipo de prédio e
@@ -184,7 +195,11 @@ detalhe está em [`economy.pt-BR.md`](../../economy.pt-BR.md) e em
   n níveis" e fecha esses níveis em dois passos; Economia → Prédios soma os níveis do Estado.
   O método também se fixa num estado só (`FixMethod`): vale o do estado, depois o do país, depois a
   escolha dos donos. O prédio público obedece ao governo sob qualquer lei, porque é dele. A troca
-  sai do fundo de investimento e segue o ritmo de sempre, também no prédio público.
+  sai do fundo de investimento, também no prédio público. Com `orders_on_monday` ela começa na
+  segunda-feira seguinte à ordem; sem a regra, espera o mês em que o estado revê os métodos.
+  Com `state_levels_obey` os níveis do Estado obedecem sob qualquer lei, também no laissez-faire, e
+  o Tesouro paga a troca deles; os dos donos seguem a lei. Com `treasury_builds_own` tudo o que o
+  Tesouro paga é do Estado, também a ferrovia, a usina e a moradia que a regra ergue.
 - **Onde está o detalhe:** [`econ/industry.rs`](../../../crates/bf-sim/src/econ/industry.rs),
   a troca anual em [`econ/yearly.rs`](../../../crates/bf-sim/src/econ/yearly.rs), o teste
   [`tests/fixed_methods.rs`](../../../crates/bf-sim/tests/fixed_methods.rs); as leis em

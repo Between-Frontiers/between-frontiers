@@ -9,7 +9,6 @@ defence-signs-reported = Reported: { $reported } · { $callable } can still be c
 defence-signs-reported-all = Reported: { $reported } · whole reserve called up
 defence-signs-tip = What weighs for arms in the government. The military share of state purchases shows only when you fix it, in the Budget.
 defence-page-strength = Strength
-defence-page-contingents = Contingents
 defence-page-people = Personnel
 defence-page-supplies = Supplies
 defence-page-doctrine = Doctrine and models
@@ -621,9 +620,6 @@ war-fronts-basis = One front per enemy country, read from the last week of comba
 war-front = Front with { ART($country) }
 war-posture = Posture:
 war-posture-mixed = Mixed order: { $n } of { $m } fronts attacking
-war-posture-link = Change in Fronts
-war-attacking = Attacking
-war-holding = Holding
 war-hold = Hold
 war-attack = Attack
 war-hold-note = Holding: the troops defend and fight only if the enemy attacks.
@@ -894,9 +890,9 @@ army-hold-regime = The form of government changed: the officer corps answers to 
 war-expedition-cut = Landing stopped: the route { $from }–{ $to } is cut at { $zone }, a zone the enemy controls.
 
 war-fleet = Fleet
-war-fleet-blockading = Stronger on the surface than { ART($country) }: it holds the way out of its sea and cuts the trade that passes there.
-war-fleet-home = Weaker on the surface than { ART($country) }: it stays at its own way out to sea, a fleet in being, without seeking battle.
-war-fleet-home-alone = The enemy has no fleet: yours stays at its own way out to sea.
+war-fleet-blockading = Stronger on the surface than { ART($country) }: it holds the zone most of the enemy's routes pass and cuts the trade that passes there.
+war-fleet-home = Weaker on the surface than { ART($country) }: it stays in the zone most of our routes pass, a fleet in being, without seeking battle.
+war-fleet-home-alone = The enemy has no fleet: yours stays in the zone most of our routes pass.
 war-fleet-ships = Ships
 war-fleet-zone = Zone
 war-fleet-zone-value = { $zone } · mission: control
@@ -957,6 +953,7 @@ programme-note = The cores come from the country's core plants and from the mark
 
 programme-test = Test the weapon
 programme-test-note = The test makes the arsenal known to all: until it, the others count half your warheads. The whole world hears it, and it cannot be undone.
+programme-test-whole = The test needs a whole warhead, and the first is still being assembled. The button opens when it is ready.
 programme-test-asked = Test set: it happens next week.
 programme-tested = Weapon tested: the arsenal is known to all.
 
@@ -967,6 +964,17 @@ strike-countervalue = Countervalue
 strike-warheads = Warheads
 strike-warheads-tip = How many warheads to launch, up to what the launchers carry
 strike-ready = Warheads ready on launchers
+strike-reaching = Of these, reach { $capital }
+strike-none-reaches = No launcher reaches { $capital }: { $n ->
+    [one] the warhead ready has no way to leave
+   *[other] the { $ready } warheads ready have no way to leave
+}.
+strike-short = { $launcher }: range of { $range } km. { $capital } lies { $away } km from the nearest launch site.
+strike-short-sea = { $launcher }: range of { $range } km. { $capital } lies { $away } km from the nearest coast.
+strike-would-reach = These would reach the target:
+strike-would = See { $launcher } (range of { $range } km)
+strike-would-anywhere = See { $launcher } (reaches anywhere)
+strike-base-would = A base granted by treaty within { $range } km of { $capital } would do too, with the launchers you already have.
 strike-dead = Estimated dead, if all arrive
 strike-men = Men of the enemy's land forces put out of the war
 strike-stain = The security reputation loses the equivalent of { $years } years of our forces' cost.
@@ -982,6 +990,10 @@ strike-confirm-line = { $n ->
     [one] { $warheads } warhead
    *[other] { $warheads } warheads
 } on { ART($country) }, about { $dead } dead. It cannot be undone. A restore point is saved first.
+strike-confirm-part = { $warheads } of the { $ready } warheads ready { $n ->
+    [one] leaves
+   *[other] leave
+}: only { $reaching } can reach the target.
 
 # The fallout (N8)
 war-fallout = Nuclear fallout
@@ -1109,50 +1121,11 @@ school-pace = Costs { $cost } per week; the year's class comes out { $speed }× 
 school-none = Nothing in the school: no new class; the corps stays as it is.
 school-note = The class learns what the school teaches: the new doctrine once armored warfare reaches the industrial stage, the tradition until then. An army without a recorded tradition that pays for the school founds one, from the corps it has.
 
-# The Defence folder, the army by theatre (switch `contingents`).
-contingents-by-type = By type
-contingents-by-theatre = By theatre
-contingents-col-theatre = Theatre
-contingents-col-count = Contingents
-contingents-col-state = Standing
-contingents-fighting = { $men } on a front
-contingents-moving = { $men } on the way
-contingents-stationed = Stationed
-contingents-cohesion = { $place } · cohesion { $share }
-contingents-cohesion-tip = Cohesion: how much of the training counts in combat. It falls when others join and comes back in about { $weeks } weeks.
-contingents-marked-in = { $n ->
-    [one] 1 marked
-   *[other] { $n } marked
-}
-contingents-mark-all = Mark all: { $theatre }
 contingents-none = No contingent on land.
-contingents-total = { $n ->
-    [one] Total: 1 contingent
-   *[other] Total: { $n } contingents
-} · { $men } men
-contingents-hint = Mark contingents to join, split or name them. With Shift, marks up to the last one clicked.
-contingents-chosen = { $n ->
-    [one] 1 marked
-   *[other] { $n } marked
-} · { $men } men
-contingents-merge = Join
-contingents-merge-said = Together in { $into }, with cohesion { $share }.
-contingents-merge-tip = They become one contingent, with the number and the name of the largest.
-contingents-split = Split in { $parts }
-contingents-split-short = In { $parts }
-contingents-split-tip = { $n ->
-    [one] { $parts } contingents of { $men } men each. The cohesion does not change.
-   *[other] Each one marked becomes { $parts } equal ones. The cohesion does not change.
-}
-contingents-name = Name
-contingents-name-tip = The name comes before the number. Empty takes it off.
-contingents-name-one = Mark only one to name it.
 contingents-name-field = Name of the contingent
 contingents-name-help = Up to { $most } letters. Enter saves, Esc gives up, empty takes the name off.
 contingents-name-save = Save
 contingents-name-cancel = Give up
-contingents-clear = Clear
-contingents-to-fronts = Orders in the Fronts tab ›
 contingents-no-front = Those on a front are not joined or split: send them to the reserve first.
 contingents-no-moving = Those on the way are not joined or split: wait until they arrive.
 contingents-no-apart = To join, mark contingents of the same theatre and standing.

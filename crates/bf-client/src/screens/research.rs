@@ -118,12 +118,20 @@ fn tip_place(card: Rect, size: Vec2, limit: Rect, keep_off: &[Rect]) -> Pos2 {
 #[derive(Default)]
 pub struct ResearchResponse {
     pub close: bool,
+    /// A move of the window just ended.
+    pub place_done: bool,
     /// The player picked a focus (`Some(None)` hands the choice back to the country).
     pub focus: Option<Option<u16>>,
     /// The player takes the focus from its folder as it is.
     pub take: bool,
     /// To the nuclear programme, in the defence folder.
     pub programme: bool,
+    /// To the budget, which pays for the state's orders.
+    pub budget: bool,
+    /// To the lens of works with this building picked: what trains the people an order lacks.
+    pub build: Option<&'static str>,
+    /// The state orders a technology, changes the terms or gives it up.
+    pub order: Option<super::research_order::Ask>,
 }
 
 pub fn stage_color(stage: Stage) -> Color32 {
@@ -331,6 +339,10 @@ pub struct TreeCamera {
     pub(super) swapped: Option<Swapped>,
     /// A known technology clicked: its links stay lit until another click.
     pinned: Option<usize>,
+    /// The one the sheet of the state's orders was last open on.
+    beside: Option<usize>,
+    /// The terms on that sheet, not yet signed.
+    order: Option<super::research_order::Draft>,
     /// What the player searched: a technology, or a building, method, good or unit it opens.
     pub query: String,
     /// The technologies the search found, for `found_for`.
@@ -354,6 +366,8 @@ impl TreeCamera {
             cleared: None,
             swapped: None,
             pinned: None,
+            beside: None,
+            order: None,
             query: String::new(),
             found: BTreeSet::new(),
             found_for: String::new(),
@@ -365,6 +379,12 @@ impl TreeCamera {
         self.center = Some(t);
         self.pinned = Some(t);
         self.query.clear();
+    }
+
+    /// Moves the tree by as little as brings the card of `t` out from under what stands at its right.
+    fn reveal(&mut self, area: Rect, l: &TreeLayout, t: usize) {
+        let card = Rect::from_min_size(self.to_screen(area, l.pos[t]), NODE * self.zoom);
+        self.pan.x += (area.right() - space::LG - card.right()).min(0.0);
     }
 
     /// Brings the card of `t` to the middle, from the line of the goal.
@@ -401,29 +421,17 @@ impl TreeCamera {
     }
 }
 
-/// The least height left to the sheet for it to go under the country's figures: its header takes
-/// some 260 of it, and the tree needs the rest.
-const MIN_SHEET: f32 = 520.0;
+/// The least room the sheet takes: its header is some 260 high, and the tree needs the rest. A
+/// folder left where there is less than this gives way toward the screen's corner.
+const LEAST: Vec2 = Vec2::new(1040.0, 520.0);
 
-/// The sheet: under the country's figures, as the other windows, or over their last rows, right
-/// under the clock, on a screen too short for that.
-fn panel(screen: Rect) -> Rect {
-    let under = super::top_bar::LEFT_BOTTOM;
-    let top = if screen.height() - under - space::XL >= MIN_SHEET {
-        under
-    } else {
-        72.0
-    };
-    Rect::from_min_max(
-        screen.min + Vec2::new(space::XL, top),
-        screen.max - Vec2::splat(space::XL),
-    )
-}
+/// Under this width the eras and the fields do not fit on one line.
+const ONE_LINE: f32 = 900.0;
 
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    (room, place): (crate::hud::FolderRoom, &mut crate::hud::WindowPlace),
     i18n: &I18n,
     tree: &TechTree,
     cat: &Catalogue,
@@ -437,22 +445,12 @@ pub fn show(
         camera.way = camera.center.is_none();
         TreeLayout::new(tree)
     });
-    ui.painter().rect_filled(screen, 0, color::SCRIM_WINDOW);
-    let panel = panel(screen);
+    // It takes all the screen leaves, from the corner of the other folders on.
+    let panel = room.rest(place, LEAST);
     keys::cover(ui, panel);
     super::sheet(ui, panel, "research-panel");
-    let block = ui.interact(
-        screen,
-        ui.make_persistent_id("research-block"),
-        Sense::click(),
-    );
-    if block.clicked()
-        && !ui
-            .input(|i| i.pointer.interact_pos())
-            .is_some_and(|p| panel.contains(p))
-    {
-        out.close = true;
-    }
+    let off = panel.min - room.corner;
+    out.place_done = super::window_hold(ui, i18n, "research", (panel, None), off, place);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(space::LG)));
     let ui = &mut child;
     ui.spacing_mut().item_spacing.y = space::SM;
@@ -483,7 +481,7 @@ pub fn show(
         });
     });
     super::research_queue::show(ui, i18n, tree, view, queue.as_ref(), camera, &mut out);
-    ui.horizontal(|ui| {
+    let line = |ui: &mut Ui| {
         ui.set_min_height(HEAD);
         eras(ui, i18n, camera);
         ui.add_space(space::LG);
@@ -493,7 +491,13 @@ pub fn show(
                 search(ui, i18n, camera);
             });
         }
-    });
+    };
+    // Beside the rack on the narrowest screens the fields go under the eras.
+    if panel.width() < ONE_LINE {
+        ui.horizontal_wrapped(line);
+    } else {
+        ui.horizontal(line);
+    }
     if camera.found_for != camera.query {
         camera.found = super::tech_unlocks::search(i18n, tree, cat, military, &camera.query);
         camera.found_for = camera.query.clone();
@@ -511,6 +515,21 @@ pub fn show(
         Pos2::new(ui.max_rect().left(), ui.cursor().top() + space::XS),
         ui.max_rect().max,
     );
+    // The state's order for the technology clicked, beside the tree.
+    let sheet = (view.orders.as_deref()).and_then(|orders| Some((orders, camera.pinned?)));
+    let (canvas, beside) = match sheet {
+        Some(_) => {
+            let (canvas, beside) = super::research_order::split(canvas);
+            (canvas, Some(beside))
+        }
+        None => (canvas, None),
+    };
+    let on = sheet.map(|(_, t)| t);
+    if std::mem::replace(&mut camera.beside, on) != on
+        && let Some(t) = on
+    {
+        camera.reveal(canvas, &layout, t);
+    }
     graph(
         ui,
         canvas,
@@ -524,6 +543,12 @@ pub fn show(
         &layout,
         &mut out,
     );
+    if let (Some((orders, t)), Some(rect)) = (sheet, beside) {
+        let draft = &mut camera.order;
+        if super::research_order::show(ui, rect, i18n, tree, view, orders, t, draft, &mut out) {
+            camera.pinned = None;
+        }
+    }
     camera.layout = Some(layout);
     out
 }
@@ -1330,9 +1355,9 @@ fn card(
     } else if unknown && !can_focus {
         (i18n.tr("research-locked-short"), color::TEXT_FAINT)
     } else {
-        shorter = Some(i18n.tr(&format!("tech-card-{}-short", stage.key())));
+        shorter = Some(i18n.tr(&format!("tech-card-{}-short", tree.card_key(t, stage))));
         (
-            i18n.tr(&format!("tech-card-{}", stage.key())),
+            i18n.tr(&format!("tech-card-{}", tree.card_key(t, stage))),
             stage_color(stage),
         )
     };
@@ -1360,7 +1385,8 @@ fn card(
     if closed {
         return;
     }
-    // The four-step track.
+    // The track, a mark by stage: four for a product, three for a practice, which has no
+    // prototype.
     // Under a name of two lines it goes lower, off the letters of the status.
     let (down, height) = if two { (-1.0, 5.0) } else { (6.0, 6.0) };
     let track = Rect::from_min_size(
@@ -1368,8 +1394,12 @@ fn card(
         Vec2::new(inner.width(), height * z),
     );
     let gap = 3.0 * z;
-    let step_w = (track.width() - 3.0 * gap) / 4.0;
-    for (i, s) in Stage::ALL.iter().skip(1).enumerate() {
+    let practice = tree.is_taught(t);
+    let marks: Vec<Stage> = (Stage::ALL.into_iter().skip(1))
+        .filter(|&s| !(practice && s == Stage::Prototype))
+        .collect();
+    let step_w = (track.width() - (marks.len() - 1) as f32 * gap) / marks.len() as f32;
+    for (i, s) in marks.iter().enumerate() {
         let seg = Rect::from_min_size(
             Pos2::new(track.left() + i as f32 * (step_w + gap), track.top()),
             Vec2::new(step_w, track.height()),
@@ -1377,7 +1407,7 @@ fn card(
         painter.rect_filled(seg, radius::XS, dim(color::SURFACE_SUNKEN, t));
         let filled = if stage >= *s {
             1.0
-        } else if stage.next() == Some(*s) {
+        } else if stage.next(practice) == Some(*s) {
             view.progress[t].clamp(0.0, 1.0)
         } else {
             0.0
@@ -1718,6 +1748,9 @@ fn tooltip(
             note(ui, i18n.tr_args("research-as-goal", &args), color::ACCENT);
         }
     }
+    if let Some(orders) = view.orders.as_deref() {
+        super::research_order::hint(i18n, orders, t, ui);
+    }
     if unknown && !closed_by_programme(tree, view, t) {
         let missing = tu::missing(tree, &view.stages, t);
         if missing.is_empty() {
@@ -1736,9 +1769,14 @@ fn tooltip(
     if brief {
         return;
     }
+    let practice = tech.taught;
     ui.label(
         egui::RichText::new(i18n.tr_args(
-            "research-history",
+            if practice {
+                "research-history-practice"
+            } else {
+                "research-history"
+            },
             &[
                 ("demonstrated", Arg::String(tech.demonstrated.to_string())),
                 (
@@ -1754,7 +1792,11 @@ fn tooltip(
     if first > 0 {
         ui.label(
             egui::RichText::new(i18n.tr_args(
-                "research-first-industrial",
+                if practice {
+                    "research-first-innovation"
+                } else {
+                    "research-first-industrial"
+                },
                 &[("year", Arg::String(first.to_string()))],
             ))
             .font(sans(size::NOTE))
@@ -1799,6 +1841,7 @@ mod tests {
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,
+            orders: None,
         };
         view.stages[t] = Stage::Unknown;
         assert!(closed_by_programme(tree, &view, t));
@@ -1853,8 +1896,11 @@ mod tests {
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,
+            orders: None,
         };
         for size in [Vec2::new(960.0, 540.0), Vec2::new(3840.0, 2160.0)] {
+            let screen = Rect::from_min_size(Pos2::ZERO, size);
+            let room = crate::hud::FolderRoom::new(screen, 0.0, None);
             // Another era in view and a search under way: neither holds the tree back.
             let mut camera = TreeCamera::new(ERAS.len() as u8 - 1);
             camera.query = "radar".into();
@@ -1871,10 +1917,9 @@ mod tests {
                             ui.ctx().request_repaint();
                             return;
                         }
-                        let screen = ui.ctx().content_rect();
                         show(
                             ui,
-                            screen,
+                            (room, &mut crate::hud::WindowPlace::default()),
                             &i18n,
                             tree,
                             &data.catalogue,
@@ -1887,7 +1932,8 @@ mod tests {
                 );
             h.run_steps(6);
             let at = h.get_by_label(&name).rect().center();
-            let off = at - Rect::from_min_size(Pos2::ZERO, size).center();
+            let folder = room.rest(&crate::hud::WindowPlace::default(), LEAST);
+            let (size, off) = (folder.size(), at - folder.center());
             // The tree is clamped to its own edges: the card is in view, not on the pixel.
             assert!(
                 off.x.abs() < size.x * 0.3 && off.y.abs() < size.y * 0.35,

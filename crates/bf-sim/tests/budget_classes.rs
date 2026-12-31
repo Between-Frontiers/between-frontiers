@@ -103,14 +103,18 @@ fn missing_forecast_keeps_the_previous_budget_and_hash() {
     );
     s.sim.run_until(Date::new(1925, 1, 8));
     assert!(s.world().budget_classes.countries.is_empty());
-    let mut snapshot = bf_sim::save_format::encode_world(s.world(), None).unwrap();
-    let suffix = laplace_schelling::save::encode_snapshot(&s.world().budget_classes).unwrap();
-    assert!(snapshot.ends_with(&suffix));
-    snapshot.truncate(snapshot.len() - suffix.len());
-    snapshot[4..8].copy_from_slice(&128u32.to_le_bytes());
-    let before = bf_sim::game::decode_world(&snapshot).unwrap();
-    assert!(before.budget_classes.countries.is_empty());
+    let snapshot = bf_sim::save_format::encode_world(s.world(), None).unwrap();
+    let before = bf_sim::save_format::decode_world(&snapshot).unwrap();
     assert_eq!(laplace_schelling::hash::hash_of(&before), s.state_hash());
+    let (old, _) =
+        bf_sim::save_format::migrate(128, include_bytes!("schema/world-v128.postcard")).unwrap();
+    assert!(old.budget_classes.countries.is_empty());
+    assert!(
+        old.econ
+            .markets
+            .iter()
+            .all(|m| m.budget.class_pay.is_none())
+    );
 }
 
 #[test]

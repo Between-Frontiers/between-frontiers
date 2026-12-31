@@ -23,7 +23,6 @@ use crate::laws_view::{
 use crate::sim::Snapshot;
 use bf_sim::game::GameCommand;
 use bf_sim::polity::Enactor;
-use bf_sim::research::Stage;
 use laplace_schelling::calendar::Date;
 
 /// Width of the group list and of the stances column; the laws take the rest.
@@ -752,9 +751,9 @@ fn short_name(effect: usize) -> Option<&'static str> {
 }
 
 /// What a law waits for, in words that lead there, and the stage it asks for.
-fn needs_text(i18n: &I18n, (tech, stage): (&str, Stage)) -> [String; 2] {
+fn needs_text(i18n: &I18n, (tech, stage): (&str, &str)) -> [String; 2] {
     let tech = Arg::String(i18n.tr(&format!("tech-{tech}")));
-    let stage = Arg::String(i18n.tr(&format!("tech-stage-{}", stage.key())));
+    let stage = Arg::String(i18n.tr(&format!("tech-stage-{stage}")));
     [
         i18n.tr_args("laws-needs", &[("tech", tech)]),
         i18n.tr_args("laws-needs-stage", &[("stage", stage)]),
@@ -871,7 +870,7 @@ impl Chosen<'_> {
                         ("tech", Arg::String(i18n.tr(&format!("tech-{tech}")))),
                         (
                             "stage",
-                            Arg::String(i18n.tr(&format!("tech-stage-{}", stage.key()))),
+                            Arg::String(i18n.tr(&format!("tech-stage-{stage}"))),
                         ),
                     ];
                     bf_ui_kit::small(ui, &i18n.tr_args("laws-no-way-back", &at));

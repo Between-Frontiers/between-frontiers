@@ -2,11 +2,12 @@
 //! the right with where it comes from, the conditions that open and close it measured against
 //! their limits, its milestones, the forces that push it, and a pin for the side panel.
 
+use crate::hud::FolderRoom;
 use crate::keys::{self, id};
 use bf_i18n::{Arg as I18nArg, I18n};
 use bf_ui_kit::theme::{sans, sans_medium};
 use bf_ui_kit::tokens::{color, radius, size, space};
-use bf_ui_kit::{Button, ButtonSize, TitlePath, WindowSize};
+use bf_ui_kit::{Button, ButtonSize, TitlePath};
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, Vec2};
 
 use super::list_tools::ListTools;
@@ -20,7 +21,7 @@ use crate::world::World;
 const CLOSE_ROOM: f32 = 48.0;
 const LIST_W: f32 = 330.0;
 /// The smallest the player may make the window.
-const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
+const MIN_WINDOW: Vec2 = FolderRoom::MIN;
 const SCROLL_GUTTER: f32 = 16.0;
 
 /// The open window: the entry picked.
@@ -115,14 +116,20 @@ impl Window {
         (self.drafting() && self.table.fold()) || self.up()
     }
 
+    /// Something is being made in it and not sent yet: an agreement, a demand, a decision.
+    pub fn half_made(&self) -> bool {
+        self.inside || self.drafting() || self.service.is_some() || self.confirm.is_some()
+    }
+
     /// The table shows, with an agreement being drafted.
     fn drafting(&self) -> bool {
-        self.picked.as_deref() == Some(TABLE) || self.table.counter.is_some()
+        let picked = self.picked.as_deref();
+        picked == Some(TABLE) || (self.table.counter.is_some() && picked != Some(AGREEMENTS))
     }
 
     /// The table of an agreement: its two sides ask for the widest window.
     pub fn two_sides(&self) -> bool {
-        self.table.counter.is_some()
+        self.drafting()
             || self
                 .picked
                 .as_deref()
@@ -335,6 +342,8 @@ pub struct Response {
     pub refuse_offer: Option<bf_sim::delegation::RareAct>,
     /// The proposal on the negotiation table, to weigh (`None` off the table).
     pub treaty_draft: Option<crate::treaty_view::Draft>,
+    /// Open this agreement in the list of agreements; the draft on the table stays.
+    pub open_agreement: Option<u32>,
     /// Show this state (index into the map's states) on the map: the window closes.
     pub goto_state: Option<usize>,
 }
@@ -671,7 +680,7 @@ pub fn bar(ui: &mut Ui, share: f32, fill: Color32, width: f32) {
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     world: Option<&World>,
     journal: Option<&Journal>,
@@ -685,14 +694,12 @@ pub fn show(
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = if window.two_sides() {
-        WindowSize::Table
+    let want = if window.two_sides() {
+        FolderRoom::WIDE
     } else {
-        WindowSize::Medium
+        FolderRoom::SIZE
     };
-    let default = size.rect(screen, top);
-    let (rect, moved) = super::window_frame(ui, "journal", default, screen, place, MIN_WINDOW);
+    let (rect, moved) = super::window_frame(ui, i18n, "journal", room, place, want);
     out.place_done |= moved;
     if window.picked.as_deref() == Some(OPEN_WAR) {
         window.picked = None;
@@ -1014,6 +1021,10 @@ pub fn show(
                         &mut window.table,
                         &mut out,
                     );
+                    if let Some(id) = out.open_agreement.take() {
+                        window.picked = Some(AGREEMENTS.to_owned());
+                        window.agreements.sought = Some(id);
+                    }
                 }
             } else if let Some(l) = picked_received {
                 egui::ScrollArea::vertical()
@@ -2031,6 +2042,7 @@ pub(super) fn open_key(screen: crate::journal::Screen) -> &'static str {
     match screen {
         Screen::Budget => "journal-open-budget",
         Screen::Money => "journal-open-money",
+        Screen::Debt => "journal-open-debt",
         Screen::Laws => "journal-open-laws",
         Screen::Research => "journal-open-research",
         Screen::Forces => "journal-open-forces",

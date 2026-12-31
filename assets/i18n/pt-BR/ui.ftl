@@ -191,6 +191,12 @@ game-menu-save = Salvar
 game-menu-saved = Campanha salva
 game-menu-resume = Voltar ao jogo
 game-menu-exit = Sair para o menu principal
+game-unsaved-title = A campanha não foi salva
+game-unsaved-text = { $error }. Quem sair agora volta ao último salvamento que deu certo.
+game-unsaved-late = A gravação ainda não terminou
+game-unsaved-again = Tentar de novo
+game-unsaved-go = Sair sem salvar
+game-unsaved-stay = Ficar no jogo
 
 ## Barra superior
 
@@ -264,6 +270,12 @@ settings-map-relief = Relevo do terreno no mapa
 settings-map-ground = Terreno e lavouras no mapa visto de perto
 settings-map-vector = Divisas lisas no mapa visto de perto
 settings-map-vector-hint = Desligadas, o mapa pesa menos em computador sem placa de vídeo, mas aproxima menos e, de perto, fica sem rios, cidades e monumentos.
+settings-map-quality = Qualidade do mapa
+settings-map-quality-low = Baixa
+settings-map-quality-medium = Média
+settings-map-quality-high = Alta
+settings-map-quality-hint = Baixa é a mais leve e aproxima menos. Média acrescenta relevo com volume, água rasa e ondas. Alta acrescenta também sulcos, areia e árvores menores de perto.
+settings-map-water = Água animada no mapa visto de perto
 settings-map-table = Mesa em volta do mapa ao afastar
 settings-map-tilt = Inclinar o mapa ao aproximar
 settings-sound = Som
@@ -436,10 +448,14 @@ tech-card-unknown = Desconhecida, rumo à Ciência
 tech-card-unknown-short = Rumo à Ciência
 tech-card-science = Ciência, rumo ao Protótipo
 tech-card-science-short = Já em Ciência
+tech-card-practice-science = Ciência, rumo à Inovação
+tech-card-practice-science-short = Já em Ciência
 tech-card-prototype = Protótipo, rumo à Industrial
 tech-card-prototype-short = Já em Protótipo
 tech-card-industrial = Industrial, rumo à Difundida
 tech-card-industrial-short = Já em Industrial
+tech-card-innovation = Inovação, rumo à Difundida
+tech-card-innovation-short = Já em Inovação
 tech-card-diffused = Difundida
 tech-card-diffused-short = Difundida
 tech-card-year = hist. { $year }
@@ -449,6 +465,8 @@ research-unlocks = Libera: { $list }
 research-unlocks-mines = { $method } em { $n } minas
 research-unlocks-many = { $method } em { $n } prédios
 research-history = Na história: protótipo em { $demonstrated } (o ano do cartão), indústria em { $industrialized }
+research-history-practice = Na história: aplicada em larga escala a partir de { $industrialized }
+research-first-innovation = Aplicada pela primeira vez neste jogo em { $year }
 research-first-industrial = Feita em escala pela primeira vez neste jogo em { $year }
 research-state-buyer = O Estado pode ser o primeiro comprador
 research-level = Nível { $n } · base ≈ { $cost } pontos
@@ -465,18 +483,99 @@ research-fit-hint = Mostrar a árvore inteira
 research-all-fields = Todas as áreas
 research-fields-tip = Acender uma área na árvore
 
+# A encomenda do Estado (tech_orders), ao lado da árvore.
+order-title = Encomenda do Estado
+order-why = O Estado paga um laboratório para levar uma tecnologia já compreendida ao protótipo e à indústria. O país faz uma encomenda por vez.
+order-close = Fechar a ficha
+order-stage = Etapa hoje
+order-share = Verba por ano (% do PIB)
+order-share-tip =
+    Parte do PIB que o Estado paga por ano.
+    Sai das outras compras do Estado, inclusive as das forças. O que o mercado não entrega não se paga.
+order-yearly = Até { $money } por ano, das outras compras do Estado
+order-yearly-mean = Cerca de { $mean } por ano (teto de { $money }), das outras compras do Estado
+order-priority = Prioridade nacional
+order-priority-tip = A encomenda prende pesquisadores do país: até { $low } dos pontos de pesquisa, ou até { $high } com prioridade. As outras pesquisas andam mais devagar.
+order-without = Sem encomenda
+order-if-cancelled = Se cancelar hoje
+order-with = Com encomenda
+order-prototype = Protótipo
+order-industry = Indústria
+order-sooner = Indústria antes do previsto sem ela
+order-total = Gasto total
+order-nothing = Nada
+order-never = Sem data
+order-forecast-tip =
+    Previsão com o PIB, a pesquisa e as compras de hoje. Muda todo mês.
+    Sem data: não chega lá nos próximos 75 anos.
+order-held = Pesquisa presa
+order-held-value = até { $share } dos pontos
+order-limit-money = O que segura é o dinheiro: mais verba traz a data para mais perto.
+order-limit-money-most = O que segura é o dinheiro, e a verba já está no máximo.
+order-limit-people = O que segura é a falta de pesquisadores: mais verba não adianta. A prioridade nacional prende mais gente.
+order-limit-people-most = O que segura é a falta de pesquisadores: nem verba nem prioridade adiantam. Mais laboratórios e universidades formam mais gente.
+order-to-universities = Construir universidades
+order-limit-time = O que segura é só o tempo do trabalho: mais verba não adianta.
+order-no-use = A encomenda não adianta a data: o país chega lá sozinho no mesmo prazo.
+order-over-purchases = A verba passa de tudo o que o Estado compra por ano ({ $money }). Ver o Orçamento
+order-no-room = O programa nuclear já usa toda a verba que o Estado pode pôr em tecnologia.
+order-to-programme = Abrir o programa nuclear
+order-replaces = Toma o lugar da encomenda em curso ({ $tech }): o avanço dela fica, e os { $spent } já gastos não voltam.
+order-sign = Contratar
+order-change = Mudar a encomenda
+order-cancel = Cancelar a encomenda
+order-cancel-keeps = Cancelar guarda o avanço; o dinheiro gasto não volta.
+order-toward = Rumo a: { $stage }
+order-since = Desde
+order-spent = Gasto até hoje
+order-needs-science =
+    { $n ->
+        [one] O Estado só encomenda o que a ciência já explica. Falta a ciência { $tech }.
+       *[other] O Estado só encomenda o que a ciência já explica. Faltam { $n } ciências, a começar por { $tech }.
+    }
+order-set-goal = Pesquisar { $tech }
+order-goal-set = Já é a meta da pesquisa.
+order-needs-programme = O Estado só encomenda o que a ciência já explica, e parte dessa ciência só o programa nuclear alcança.
+order-bomb = Armas nucleares não se encomendam: quem as faz é o programa nuclear.
+order-in-programme = O programa nuclear em curso já trabalha nesta tecnologia.
+order-done = O país já produz em escala: não há o que encomendar.
+order-done-practice = O país inteiro já aplica: não há o que o Estado possa acrescentar.
+order-school = Esta prática avança com a matrícula nas escolas, e não com encomenda.
+order-to-schools = Construir escolas
+order-programme-title = Programa público
+order-programme-why = O Tesouro paga para o serviço que aplica esta prática chegar a mais gente. O país mantém um programa por vez.
+order-programme-priority-tip = O serviço chega a mais { $low } da população, ou a mais { $high } com prioridade, que custa o triplo.
+order-programme-cost = Custo por ano
+order-programme-yearly = { $money } · { $share } do PIB
+order-programme-reach = Alcance a mais
+order-programme-pace = No ritmo deste mês, { $stage }: { $when }.
+order-programme-pace-alone = Sem o programa, { $stage }: { $when }.
+order-programme-sign = Abrir o programa
+order-programme-end = Encerrar o programa
+order-programme-keeps = Encerrar guarda o avanço; o dinheiro gasto não volta.
+order-hint = Clique para o Estado encomendá-la
+order-hint-programme = Clique para abrir um programa público
+order-hint-later = O Estado poderá encomendá-la quando a ciência estiver pronta
+outliner-order = Encomenda: { $tech }
+outliner-order-tip =
+    O Estado encomendou { $tech }. Gasto até hoje: { $spent }.
+    Clique para mudar a verba ou cancelar.
+outliner-programme-tip =
+    Programa público: { $tech }. Gasto até hoje: { $spent }.
+    Clique para mudar ou encerrar.
+
 ## Janela do governo
 bar-economy = Economia
 gov-tab-budget = Orçamento
-gov-tab-money = Moeda e dívida
+gov-tab-money = Moeda
 gov-tab-laws = Leis
 gov-tab-governing = Governo
 
 # Dica de cada pasta: o que há nela.
 gov-folder-budget = Impostos, gastos e saldo.
 gov-folder-works = O que o Estado constrói e em que ordem.
-gov-folder-money = Juros, inflação, câmbio e títulos.
-gov-folder-ledger = Quem deve a quem, e renegociar.
+gov-folder-money = Banco central, preços, câmbio, ouro e confiança.
+gov-folder-ledger = Quanto o Estado deve, quanto custa e quanto ainda pode emitir.
 gov-folder-trade = Tarifas por bem e por parceiro.
 gov-folder-laws = Leis em vigor e propostas.
 gov-folder-governing = Legitimidade, grupos de interesse e movimentos.
@@ -514,6 +613,8 @@ governing-parts-tip = As parcelas somam a partir de 100 %.
 governing-part-movements-tip = A soma dos movimentos da lista. Cada 1 % da população na rua tira 3 p.p.
 governing-part-head-tip = Um chefe de governo com nome no jogo, no cargo no dia da medida, soma 5 p.p.
 governing-part-monuments-tip = Um monumento concluído soma e se apaga com os anos.
+governing-part-sales = Venda do que é do Estado
+governing-part-sales-tip = O que os grupos acharam dos níveis do Estado vendidos no ano passado, pelo peso de cada um.
 governing-part-strike = Resposta à última greve
 governing-part-strike-tip = Ceder a uma greve ou reprimi-la custa legitimidade, que volta com as semanas.
 governing-part-ceiling = Teto de 100 %

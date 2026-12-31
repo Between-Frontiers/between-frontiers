@@ -422,6 +422,26 @@ declaração parcial. Onde há declaração, a escolha de método pesa o lucro d
 (`monthly::method_score`) e a obra nova e a troca de método o pagam (`monthly::method_capital`). Onde
 não há, nada muda: com nenhum prédio declarando, a rodada de 101 anos dá o hash final da `main`.
 
+**A usina nuclear (chave `nuclear_capital`, desligada).** Só a nuclear sai do preço comum: 6,5 vezes um
+nível a carvão; os outros quatro métodos valem 1. A conta é a eletricidade do nível (3,33 vezes) vezes o
+custo por kW, com o mesmo aproveitamento de 65 % nas duas:
+
+A mesma chave faz a obra do Estado pagar o capital do método que ergue (`public::level_points`). Sem ela,
+toda obra do Estado custa um nível do primeiro método, também nos prédios das bombas, que declaram o
+capital com ou sem a chave.
+
+| Lugar e época | Nuclear ÷ carvão, por kW |
+|---|---|
+| Canadá, Pickering A (1971–73) e Lambton (1969–70) | 2,8 (Marczak, McMaster, 1982, p. 148) |
+| EUA, modelo de custo, 800 MW, dólares de 1984 | **1,94** (ORNL/TM-10195, p. 45–46) |
+| EUA, 89 nucleares e 108 a carvão, média geométrica | 1,6 (ORNL/Sub/85-7685/1, p. 35–36) |
+
+- **A obra do Estado paga o método que ergue** (`public::level_points`). Antes pagava sempre o primeiro.
+- **Usina em pé compara o lucro cheio.** O custo só pesa no método novo: sem isso, a nuclear pronta seria
+  convertida a gás no ano seguinte.
+- **Efeito esperado, sem medida ainda:** a preços de base, a empresa privada só escolhe nuclear com
+  capital abaixo de cerca de 3. Quem a constrói é o Estado.
+
 **As usinas (testado e guardado).** Os valores pelo custo de capital por kW (EIA, *Capital Cost and
 Performance Characteristic Estimates for Utility Scale Electric Power Generating Technologies*,
 fevereiro de 2020, Tabela 2, dólares de 2019 por kW: carvão ultrassupercrítico 3 676, ciclo
@@ -453,6 +473,137 @@ campos acompanham a demanda, e o modelo não tem o que mantém a mistura real: p
 combustível (o carvão é barato perto da mina e caro longe dela), a idade da usina que já existe e o
 despacho (a térmica a gás cobre o pico, o carvão e a nuclear a base). Os valores ficam na branch `feat/method-capital-power` até uma dessas peças
 existir; a parcela nuclear que a política travou depois de 1979 não é meta.
+
+## Método fixado na segunda-feira (chave `orders_on_monday`, desligada)
+
+O dono pediu, em 30/12/2026, um jogo que responda mais depressa. A ordem mais lenta de todas era o
+método fixado: cada estado só olha seus métodos no mês dele (`gradual_switches`), então a ordem
+esperava meio ano em média e um ano no pior caso, e em 1925 nenhum estado olhava.
+
+- **O que muda:** toda segunda-feira, as plantas que ainda não usam o método fixado começam a trocar
+  (`yearly::OrderedMethods`), em todos os estados que a ordem alcança, desde 1925.
+- **O que não muda:** o preço da troca, o fundo que paga e a vez da ordem à frente das obras; o
+  equipamento que chega aos poucos (`switch_by_level`); a falta de energia ou de transporte no
+  estado, que segura a troca; e a troca que os donos decidem, que fica no mês do estado.
+- **O que o fundo não paga** numa semana é pedido de novo na seguinte. Antes a ordem gastava o fundo
+  uma vez por mês, com um doze avos dos estados; agora uma ordem grande pode levar o que entra no
+  fundo por semanas seguidas, e as obras privadas esperam por ela.
+- **Só com** `gradual_switches` e `fixed_methods`. Não muda o save. Sem ordem de método no mundo, a
+  regra não faz nada.
+
+## O governo manda no método do que é dele (chave `state_levels_obey`, desligada)
+
+Pedido do dono, em 30/12/2026, com o Brasil no laissez-faire: 179 dos 715 níveis de ferrovia eram do
+Estado e ele não podia mudar o método deles.
+
+- **O que obedece:** tantos níveis quantos o Estado tem naquele estado do país
+  (`industry::state_level`). No laissez-faire os outros seguem com os donos; nas demais leis a ordem
+  já valia para todos e continua valendo. Se a lei mudar para uma com propriedade estatal, a ordem
+  guardada passa a valer também para os privados.
+- **Quem é do Estado:** nenhum nível tem dono escrito. Com ordem, os do Estado são os que já rodam o
+  método ordenado, até o número que ele tem, e depois os das outras plantas (`industry::state_split`).
+  A troca pede só o que falta, e os donos não mexem nesses níveis. Sem ordem, eles se repartem pelas
+  plantas em proporção, e a planta volta inteira à escolha dos donos.
+- **Limite aceito:** se os níveis privados do lugar já rodam o método ordenado, a ordem se dá por
+  cumprida sem trocar nada, porque os do Estado passam a ser contados entre eles.
+- **Quem paga:** o Tesouro, sob qualquer lei, pela regra de caixa das obras públicas
+  (`public::machines_cash`): o que há acima da reserva e das obras prometidas, mais o que ele pode
+  tomar emprestado para obras na semana. O preço do dia sai do Tesouro, entra na linha de obras
+  públicas do orçamento e vai inteiro ao fundo de investimento, que compra as máquinas enquanto elas
+  chegam. O que o caixa não paga é pedido de novo na semana seguinte. A parte privada que obedece à
+  ordem, nas outras leis, sai do fundo como antes.
+- **Reposição, obra e fechamento:** o nível do Estado que se desgasta, ou que o governo manda
+  construir, sobe no método ordenado; a planta com prejuízo fecha só o que não é do Estado.
+- **Recusa:** no laissez-faire, sem nível do Estado no lugar, a ordem é recusada com o motivo
+  (`refusal::Refused::Method`). Método sem a tecnologia ou sem insumo espera.
+- **Consulta para a tela:** `yearly::read_state_order` devolve os níveis do Estado, os que já rodam
+  o método, os que faltam, os que não podem, o preço e quantos o caixa paga na semana.
+- **Só com** `fixed_methods`, `switch_by_level` e `gradual_switches`. Não muda o save.
+
+O lucro dos níveis do Estado era contado duas vezes quando um tipo de prédio rodava dois métodos no
+mesmo estado: cada planta pagava ao Tesouro até o número todo de níveis dele. Isso foi consertado sem
+chave (`industry::state_part`).
+
+## O que o Tesouro paga é do Estado (chave `treasury_builds_own`, desligada)
+
+O Tesouro paga as obras que o governo encomenda e também a ferrovia, o transporte rodoviário, a usina
+elétrica e a moradia urbana que a regra de obras públicas ergue quando faltam. Sem a chave, só as
+encomendadas viram níveis do Estado; as outras ficam com os donos privados, que recebem o lucro.
+
+- **Obra pronta:** todo nível produtivo pago pelo Tesouro é do Estado (`industry::state_builds`), a
+  partir do dia em que a chave está ligada, inclusive o que já estava na fila. Escola, hospital e
+  laboratório já eram prédio público. O que um ocupante ergue é da terra, então do Estado dono dela.
+- **Lucro e prejuízo:** inteiros do Tesouro (`industry::state_part`).
+- **Desgaste, com `upkeep_replaces_wear`:** o de cada mês se reparte pelos níveis de cada dono. O
+  fundo repõe a parte privada da planta que dá lucro; o Tesouro repõe a do Estado, com lucro ou não,
+  até o caixa das obras públicas (`public::machines_cash`). O dinheiro passa ao fundo, que compra os
+  bens. Sem a chave, um só nível do Estado deixava a planta inteira sem reposição mensal. O que
+  ninguém paga vira desgaste da planta e, em janeiro, sai em proporção dos dois donos.
+- **Prejuízo prolongado:** no país de quem joga, o nível do Estado não fecha sozinho. Nos outros
+  não há quem o feche, e a planta encolhe pela regra de sempre, primeiro nos níveis privados.
+- **Só com** `state_industry` e `state_levels_obey`. Não muda o save.
+
+**Medida (31/12), que deixa a chave fora do `play`.** Um par de rodadas do `play` de 1925 a 1935, com
+e sem ela, contra o limite escrito antes: nenhum país perde mais de 1 % da receita nem ganha um
+calote. Dos 83 países, 11 perdem mais de 1 % (Suécia 6,3 %, Butão 3,0 %, Nepal 2,5 %) e Liechtenstein
+tem um calote a mais; a receita mediana cai 0,1 %. Um par só não separa a regra do ruído em cada
+país. `Aberto`: por que a Suécia perde tanto.
+
+## Vender o que é do Estado (chave `state_sales`, só no perfil `play`)
+
+O governo põe à venda níveis do Estado de um prédio num estado do país (`SellStateLevels`); escola,
+hospital e universidade são prédio público e ficam fora. A ordem fica aberta até o último nível ou
+até o governo desistir. O que já foi vendido não volta. O código é `econ/state_sales.rs`.
+
+- **Preço de um nível:** lucro anual esperado para o dono ÷ retorno mínimo do país
+  (`monthly::hurdle`: piso de 5 % ao ano, mais o juro e o medo). O lucro é o da conta que o fundo faz
+  para uma obra nova, aos preços e ao salário do mês, com o método que o nível roda e a parte dele em
+  uso. A parte que a lei de propriedade manda ao Estado sai do preço. O teto é o custo de erguer
+  outro, menos o desgaste.
+- **Mínimo do vendedor:** em milésimos desse custo, 100 por padrão (valor de projeto). Abaixo dele, o
+  lote do mês espera. Com prejuízo não há comprador.
+- **Ritmo:** no dia 7 de cada mês, um doze avos do pedido, no mínimo um nível, ao preço do mês. É a
+  véspera das obras novas do fundo, que gastam todo o dinheiro livre que acham.
+- **Comprador:** o fundo de investimento do país, com no máximo metade do que lhe sobra depois das
+  obras prometidas e do que o medo segura. Sem dinheiro para um nível, espera. Pedidos do mesmo país
+  são atendidos na ordem em que foram feitos.
+- **Dinheiro:** o que sai do fundo entra no Tesouro, em `Budget::state_sales`, fora da receita: não
+  muda imposto nem a reserva, e não conta como produção.
+- **Capital de fora** (com `foreign_flow`): o que o fundo do país não compra no mês vai aos fundos dos outros países, se a lei de
+  capital estrangeiro deixa entrar, se o país do fundo já tem esse prédio e se os dois não estão em
+  guerra. O fundo de fora pede o retorno mínimo do país dele mais os prêmios de uma obra nova lá
+  (`foreign_capital::site_return_for`: lei, remessa e risco de expropriação). Entre
+  eles, compra primeiro quem paga mais. Do dinheiro do mês, só sai do país do comprador a parte que
+  poderia ir para obra no exterior, e o vendedor recebe no máximo metade do teto mensal de capital de
+  fora. O nível vira participação do comprador (`foreign_stakes`), que passa a receber o lucro, e a
+  compra entra na balança de pagamentos como investimento direto.
+- **Depois:** o nível segue na planta, dos donos privados, que escolhem o método, repõem o desgaste e
+  podem fechá-lo.
+- **Sem venda:** em economia planejada (90 % ou mais do Estado) e em terra ocupada.
+
+- **Reação** (`state_sales::reaction`): em janeiro a política lê que parte do capital do Estado foi
+  vendida no ano anterior. Cada grupo pesa a venda como pesa `state_ownership` numa lei, pelo peso
+  político que tem: empresariado (−3) e grandes proprietários (−2) apoiam, funcionalismo (+2) e
+  trabalhadores (+1) se opõem. Vender tudo num ano, com todos os grupos de um lado só e no peso
+  máximo, moveria a legitimidade em 20 pontos por cento (valor de projeto).
+- **Movimentos:** a venda aumenta o apoio a `nationalization` na medida do desemprego de quem ele
+  recruta, com efeito inteiro em 15 %, o desemprego que a própria causa dele pede, e tira de
+  `market_reform` a mesma parte do apoio que foi vendida do capital.
+
+- **Na tela** (`screens/state_sale.rs`, no painel do estado): antes de confirmar, o que um nível custou
+  e vale, quantos saem por mês e até quando, quem compra, o lucro ou o prejuízo que sai do Tesouro, as
+  obras novas que o fundo deixa de pagar e o que os grupos acham. A conta é a do mês (`Eyes::read`),
+  com o dinheiro que as vendas já abertas deixam aos fundos. Parada a venda, a tela diz por quê.
+
+- **No orçamento** (`screens/budget.rs`): a semana da venda mostra o que entrou numa linha própria. O
+  valor não é anual e fica fora da receita e do saldo, porque entra uma vez só.
+
+**Medida (31/12): há quem compre.** No `play` de 1925 a 1935, em 132 meses, metade dos 83 países tem
+dinheiro livre no fundo em todos os meses, e três quartos em 116 ou mais; 1 país nunca tem e 4 têm em
+menos de um décimo dos meses. No melhor mês, o fundo das grandes economias paga de 0,4 % a 0,9 % do
+PIB.
+
+`Aberto`: a venda decidida pelos outros países.
 
 ## Ordem de trabalho do mercado
 

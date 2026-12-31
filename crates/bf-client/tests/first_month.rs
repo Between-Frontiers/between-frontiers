@@ -339,8 +339,8 @@ fn a_save_keeps_the_weeks_of_the_chart() {
     wait(&run, |s| s.weeks.shown().len() >= 8);
     run.send(Command::SetPaused(true));
     let then = wait(&run, |s| s.paused);
-    let copies = vec![point.clone()];
-    let answer = run.save_to(world.clone(), copies, "Semanas".into());
+    let flight = bf_client::save_writer::InFlight::to(vec![world.clone(), point.clone()]);
+    let answer = run.save_to(flight, "Semanas".into());
     answer.recv().unwrap().unwrap();
 
     let open = |watched: bool| {
@@ -365,8 +365,8 @@ fn a_save_keeps_the_weeks_of_the_chart() {
         written: 1,
         bytes: 0,
     };
-    bf_client::points::record(&save, kept).unwrap();
-    bf_client::points::restore(&mut save, "p1").unwrap();
+    let bytes = std::fs::read(&point).unwrap();
+    bf_client::points::put_back(&mut save, &bytes, &kept).unwrap();
     assert_eq!(open(true).weeks.shown(), then.weeks.shown());
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -599,7 +599,7 @@ fn the_schooling_is_told_from_the_first_day() {
     }
 }
 
-/// A method fixed by the government waits for the laws, read on the first day: the card says the
+/// A method fixed by the government waits for the laws, read on the first day: its page says the
 /// day the order counts from while it would have to wait.
 #[test]
 fn a_fixed_method_waits_for_its_day() {
@@ -617,7 +617,7 @@ fn a_fixed_method_waits_for_its_day() {
         h.query_all(field()).next().unwrap().type_text("comércio");
         settle(&mut h);
         let see = h.query_all(by().label("ver")).next();
-        see.expect("the word that opens the card").click();
+        see.expect("the word that opens the page").click();
         settle(&mut h);
         assert_eq!(
             said(&h, "a partir de 2 de janeiro"),

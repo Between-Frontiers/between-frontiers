@@ -19,7 +19,8 @@ journal-forces = FACTORS
 journal-exit = CONDITIONS TO END
 journal-completes = WHEN IT COMPLETES
 journal-open-budget = Open the budget
-journal-open-money = Open money and debt
+journal-open-money = Open the Money folder
+journal-open-debt = Open the Debt folder
 journal-open-laws = Open the laws
 journal-open-research = Open research
 journal-group-politics = Politics
@@ -157,6 +158,14 @@ outliner-proposal-line = { $count ->
     [one] Answer within { $weeks } week. Click to see it.
    *[other] Answer within { $weeks } weeks. Click to see it.
 }
+outliner-peace-stays = The request stands while they want out of the war.
+outliner-peace-doubts = { ART($country, caps: 1) } may take back the request for peace
+outliner-peace-until = No longer wants out of the war. Accept before { $date }.
+outliner-peace-gone = { ART($country, caps: 1) } took back the request for peace
+outliner-peace-gone-line = No longer wants out of the war: { $support }% support for it.
+outliner-peace-gone-plain = No longer wants out of the war.
+outliner-peace-changed = { ART($country, caps: 1) } changed the terms of the request for peace
+outliner-peace-changed-line = The new request replaces the old one.
 outliner-journal = Agendas →
 outliner-works = Works
 outliner-works-count = { $public } public · { $private } private
@@ -249,6 +258,14 @@ outliner-character-line = { $country }. { $role }
 outliner-character-movement = Movement: { $name }
 outliner-character-group = Group: { $name }
 
+# A new war that finds the task force in port.
+outliner-fleet = { $count ->
+    [one] Task force { $n } is in port
+   *[other] { $count } task forces are in port
+}
+outliner-fleet-line = No mission since the last peace.
+outliner-fleet-no-coast = The enemy has no coast: only trade to protect.
+
 # The front's ammunition rationed (MU1).
 outliner-ammo = Ammunition rationed
 outliner-ammo-line = The front gets { $share } of what it asks for.
@@ -257,4 +274,4 @@ outliner-ammo-line = The front gets { $share } of what it asks for.
 outliner-crowd = Crowd before a building
 outliner-crowd-line = The man high above was a workman.
 outliner-crowd-tip = A crowd gathered before a building in the financial district at the sight of a man high above. He was a workman on the job.
-outliner-crowd-cause = { $country }: shares fell { $fall } or more from their top. Click to see it in Money and debt.
+outliner-crowd-cause = { $country }: shares fell { $fall } or more from their top. Click to see it in Money.

@@ -2245,13 +2245,16 @@ impl System<GameWorld> for Forces {
             .map(|setup| {
                 super::fight::fight_week(setup, &self.military, world, ctx.date, &ammunition)
             });
-        // The war at sea, only while a war is under way.
+        // The war at sea, only while a war is under way, and the task forces' way back to port
+        // after it.
         let date = ctx.date.to_string();
         let sea = self
             .fight
             .as_ref()
             .and_then(|f| f.sea.as_ref())
-            .filter(|_| !world.war.conflicts.wars.is_empty())
+            .filter(|_| {
+                !world.war.conflicts.wars.is_empty() || !world.war.fleet_missions.is_empty()
+            })
             .map(|s| super::sea::sea_week(s, &self.military, world, &date));
         // The nuclear programmes (N1), with the war switched on.
         let programmes = (self.fight.is_some() && !world.war.nuclear.is_empty())
@@ -2451,6 +2454,7 @@ impl System<GameWorld> for Forces {
                                 cw,
                                 &mut cc,
                                 &week.front_losses,
+                                week.battle_cuts.as_ref(),
                             );
                             if let Some(x) = world.contingents.of_mut(cc.country) {
                                 *x = cc;
@@ -2462,6 +2466,7 @@ impl System<GameWorld> for Forces {
                             &mut cf,
                             &week.front_losses,
                             exact,
+                            week.battle_cuts.as_ref(),
                         ),
                     }
                 }
@@ -2479,6 +2484,28 @@ impl System<GameWorld> for Forces {
                     .fronts
                     .countries
                     .retain(|x| Some(x.country) == player);
+                // With no line left, no front holds men back from the reserve.
+                if let Some(f) = &self.fight
+                    && let Some(mut cf) = player.and_then(|p| world.war.fronts.of(p).cloned())
+                {
+                    let line = super::fronts::contact(
+                        world,
+                        &world.war.fighting,
+                        &f.neighbours,
+                        cf.country,
+                    );
+                    let closed = super::fronts::close_off_line(&mut cf, &line);
+                    if let Some(cc) = world.contingents.of_mut(cf.country) {
+                        for (id, enemy) in closed {
+                            let colony =
+                                world.war.colonial.iter().any(|k| {
+                                    !k.peace && k.owner == cf.country && k.colony == enemy
+                                });
+                            cc.front_closed(id, colony);
+                        }
+                    }
+                    world.war.fronts.countries = vec![cf];
+                }
             }
             for (c, men) in &week.lost_men {
                 let killed = (*men as i64 * super::fight::KILLED_PER_MILLE / 1000).max(0) as u64;
@@ -2601,6 +2628,8 @@ impl System<GameWorld> for Forces {
                 let conduct = self.fight.as_ref().and_then(|f| f.conduct.as_ref());
                 conduct.is_some_and(|k| k.rules.support.will.is_some())
             });
+            // `Switches::peace_request_stays`, between two AIs as before.
+            let keeps = cat.is_some_and(|c| c.request_stays);
             for (from, to, p) in asks {
                 // `Switches::war_will`: a government that has not fallen does not offer the
                 // whole country.
@@ -2612,9 +2641,16 @@ impl System<GameWorld> for Forces {
                 {
                     continue;
                 }
+                let stays = keeps && crate::treaty_table::is_player(world, &to);
                 let table = &mut world.treaties.table;
-                table.propose_by(&from, &to, p, ctx.date, by_date);
+                if stays {
+                    table.request_peace(&from, &to, p, ctx.date);
+                } else {
+                    table.propose_by(&from, &to, p, ctx.date, by_date);
+                }
             }
+            let requests = std::mem::take(&mut week.support.requests);
+            crate::treaty_table::week_of_requests(world, requests, ctx.date);
             record_ended(world, &week.ended, &week.support, ctx.date);
             world.war.fighting = week.fighting;
             // A peace signed at the table ends its war.
@@ -2642,6 +2678,7 @@ impl System<GameWorld> for Forces {
                 }
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
             }
+            crate::treaty_table::drop_requests(world, ended, ctx.date);
             leave_wars(world, ended);
         }
         if let Some(s) = changes.soldiers {
@@ -2790,6 +2827,7 @@ fn end_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
     for c in &mut world.war.colonial {
         c.peace |= ended.contains(&c.war);
     }
+    crate::treaty_table::drop_requests(world, ended, date);
     leave_wars(world, ended);
 }
 

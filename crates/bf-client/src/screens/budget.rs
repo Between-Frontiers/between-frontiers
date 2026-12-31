@@ -73,12 +73,24 @@ fn goods_tip(i18n: &I18n, v: &GovernmentView) -> String {
     let r = &v.goods_rule;
     let y = |x: f64| money(i18n, x * WEEKS);
     let planned = r.revenue + r.deficit_room - r.committed;
+    let ordered = if r.ordered > 0.0 {
+        i18n.tr_args(
+            "gov-tip-goods-ordered",
+            &[
+                ("ordered", arg(y(r.ordered))),
+                ("off", arg(y(r.ordered_off))),
+            ],
+        )
+    } else {
+        String::new()
+    };
     i18n.tr_args(
         "gov-tip-goods",
         &[
             ("revenue", arg(y(r.revenue))),
             ("room", arg(y(r.deficit_room))),
             ("committed", arg(y(r.committed))),
+            ("ordered", arg(ordered)),
             ("planned", arg(signed_money(i18n, planned * WEEKS))),
             ("floor", arg(y(r.floor))),
             ("kept", arg(pct(i18n, r.austerity * 100.0, 0))),
@@ -414,12 +426,21 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     }
     let [from, to] = v.between_governments;
     between_governments(ui, i18n, v, "gov-from-governments", from, revenue);
+    // Paid once: neither a year's figure nor a share of the revenue, as the other lines are.
+    let sales = fx(b.state_sales);
+    if sales > 0.0 {
+        let tip = i18n.tr("gov-state-sales-tip");
+        Account::new(&i18n.tr("gov-state-sales"), &money(i18n, sales), &tip).show(ui);
+    }
     bf_ui_kit::gap(ui, space::MD);
 
     bf_ui_kit::heading(ui, &i18n.tr("gov-spending"));
     let spending = v.spending();
     let total = v.paid_out();
-    let wage_pct = pct(i18n, fx(PUBLIC_PAY) * 100.0, 0);
+    let wage = v.levers.map_or(fx(PUBLIC_PAY) * 100.0, |l| {
+        l.public_pay.fixed.unwrap_or(l.public_pay.rule) / 10.0
+    });
+    let wage_pct = crate::text::pct_read(i18n, wage);
     let debt = fx(v.money.total_debt());
     let interest_cost = if debt > 0.0 {
         pct(i18n, v.debt_interest() * WEEKS / debt * 100.0, 1)
@@ -646,6 +667,7 @@ pub(super) fn tax_steps(
 
 fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     super::treasury_folder::show(ui, cx);
+    super::seek::here(ui, super::seek::Spot::Tax);
     if v.folders {
         super::tax_folder::show(ui, cx, v);
     } else {
@@ -656,7 +678,7 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
 
     // The budget levers: payroll, pay, treasury, deficit.
     if let Some(l) = v.levers {
-        super::levers::show(ui, cx, &l, v.purchases.as_ref(), v.admin.as_ref());
+        super::levers::show(ui, cx, &l, v.purchases.as_ref());
     }
     // MD4, paid propaganda, below the purchases.
     if let Some(p) = &v.propaganda {

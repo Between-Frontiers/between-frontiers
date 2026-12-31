@@ -1,19 +1,14 @@
 //! NE1-B, the custom of small families (switch `fertility_custom`, off;
 //! docs/fertility-schooling.pt-BR.md).
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::demography::communities::IN_TRANSITION;
 use bf_sim::demography::{CUSTOM_WHOLE, F_CUSTOM, FertilityUnit};
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
 use laplace_schelling::Date;
 use laplace_schelling::hash::hash_of;
-use old_war::before_126;
 
 fn data(rules: &str) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -78,7 +73,7 @@ fn the_screen_splits_the_weight() {
     );
 }
 
-/// Saving in the middle changes nothing; a version 96 save opens, without the custom.
+/// Saving in the middle changes nothing.
 #[test]
 fn a_save_keeps_the_custom() {
     let d = data("fertility_custom");
@@ -91,14 +86,6 @@ fn a_save_keeps_the_custom() {
     s.sim.run_until(end);
     again.sim.run_until(end);
     assert_eq!(again.state_hash(), s.state_hash());
-
-    let w = data("").new_world();
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
-    // The empty pace of the tractor (100), monuments (99), land of the farms (98) and custom (97).
-    assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 4]);
-    let v = WORLD_MAGIC.len();
-    b[v..v + 4].copy_from_slice(&96u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
 }
 
 /// Children per woman of every country's metropole and of its colonies (`tag`, `colony`).

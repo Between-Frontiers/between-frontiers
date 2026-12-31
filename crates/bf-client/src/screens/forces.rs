@@ -12,7 +12,6 @@ use bf_ui_kit::{Button, ButtonSize, ink};
 use egui::Ui;
 
 use super::budget::{WEEKS, of_gdp, pct};
-use super::contingents;
 use super::defence_strip::{self, Spot};
 use super::defence_table;
 use super::government::TabContext;
@@ -67,14 +66,6 @@ impl Page {
             Page::Nuclear => "defence-page-nuclear",
         }
     }
-
-    /// The name of its tab: the first one is the contingents', where the army is in them.
-    pub(super) fn name(self, i18n: &I18n, snap: &crate::sim::Snapshot) -> String {
-        i18n.tr(match self {
-            Page::Strength if snap.army.is_some() => "defence-page-contingents",
-            _ => self.label_key(),
-        })
-    }
 }
 
 /// What the first page shows: the table, or a step it leads to.
@@ -83,8 +74,6 @@ pub enum Step {
     #[default]
     Table,
     Disband,
-    /// The army by theatre: the contingents, to join, cut and name ([`super::contingents`]).
-    Theatres,
     /// The new forces: what can be ordered and the queue ([`super::orders`]).
     Orders,
 }
@@ -103,12 +92,14 @@ fn open_page_id() -> egui::Id {
 }
 
 /// Where a link of another window leads the folder.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Opening {
     page: Page,
     step: Step,
     /// The whole queue open over the catalogue.
     queue: bool,
+    /// The sheet of a type, with the elements to order filled in.
+    order: Option<(String, u32)>,
     /// The page keeps the way back to the technology tree.
     from_research: bool,
 }
@@ -151,6 +142,18 @@ pub fn open_orders(ctx: &egui::Context) {
     );
 }
 
+/// [`open_orders`] on the sheet of `unit`, with `count` elements asked for and nothing ordered.
+pub fn open_order(ctx: &egui::Context, unit: String, count: u32) {
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            order: Some((unit, count)),
+            ..Default::default()
+        },
+    );
+}
+
 /// [`open_orders`] with the whole queue open over the catalogue.
 pub fn open_queue(ctx: &egui::Context) {
     open(
@@ -163,20 +166,33 @@ pub fn open_queue(ctx: &egui::Context) {
     );
 }
 
+fn open_unit_id() -> egui::Id {
+    egui::Id::unique("forces.unit.open")
+}
+
+/// [`open_orders`] on the sheet of `unit`.
+pub fn open_unit(ctx: &egui::Context, unit: &str) {
+    open_orders(ctx);
+    ctx.data_mut(|d| d.insert_temp(open_unit_id(), unit.to_owned()));
+}
+
 /// What stays while a page scrolls: when the forces were read and the tabs.
 pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
     if let Some(to) = ui.data_mut(|d| d.remove_temp::<Opening>(open_page_id())) {
         if to.step == Step::Orders {
             super::orders::enter(cx.orders);
+            if let Some((unit, count)) = &to.order {
+                super::orders::draft(cx.orders, unit, *count);
+            }
         }
         cx.orders.page = to.page;
         cx.orders.step = to.step;
         cx.orders.queue_open = to.queue;
         cx.orders.from_research = to.from_research;
-    }
-    if cx.orders.step == Step::Theatres && cx.snap.army.is_none() {
-        cx.orders.step = Step::Table;
+        if let Some(unit) = ui.data_mut(|d| d.remove_temp::<String>(open_unit_id())) {
+            super::orders::pick(cx.orders, &unit);
+        }
     }
     let Some(f) = cx.snap.forces.as_deref() else {
         return;
@@ -200,7 +216,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     }
     let options: Vec<_> = pages
         .into_iter()
-        .map(|p| (p, p.name(i18n, cx.snap)))
+        .map(|p| (p, i18n.tr(p.label_key())))
         .collect();
     let numbers = ["1", "2", "3", "4", "5"];
     let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
@@ -330,10 +346,6 @@ fn strength_head(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             defence_table::filter(ui, cx);
             defence_table::heads(ui, cx, f);
         }
-        Step::Theatres => {
-            defence_table::filter(ui, cx);
-            contingents::heads(ui, cx);
-        }
         Step::Disband => defence_table::back(ui, cx),
         Step::Orders => super::orders::head(ui, cx, f),
     }
@@ -346,8 +358,6 @@ pub fn foot_height(cx: &TabContext<'_>) -> f32 {
         Some(f) if st.page == Page::Strength => match st.step {
             // The button of an order is in sight in the lowest window too.
             Step::Orders => super::orders::foot_height(f, st),
-            // So are the orders over what is marked.
-            Step::Theatres => contingents::FOOT_H,
             _ if st.strip_scrolls => 0.0,
             Step::Table => defence_table::foot_height(f, st),
             Step::Disband => defence_table::confirm_height(cx, f),
@@ -374,7 +384,6 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 super::orders::foot(ui, cx, view);
             }
         }
-        Step::Theatres => contingents::foot(ui, cx),
         Step::Table => defence_table::foot(ui, cx, f),
     }
 }
@@ -410,7 +419,6 @@ fn strength(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 defence_table::foot(ui, cx, f);
             }
         }
-        Step::Theatres => contingents::rows(ui, cx),
         Step::Disband => defence_table::disband(ui, cx, f),
         Step::Orders => {
             defence_strip::land(ui, Spot::Orders);
@@ -1173,7 +1181,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         bf_ui_kit::small(ui, &i18n.tr("programme-tested"));
     } else if p.test_asked {
         bf_ui_kit::small(ui, &i18n.tr("programme-test-asked"));
-    } else if p.warheads >= 1.0 && st.programme_confirm != Some(false) {
+    } else if p.whole && st.programme_confirm != Some(false) {
         if st.programme_confirm == Some(true) {
             match confirm_step(
                 ui,
@@ -1199,6 +1207,13 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             }
             bf_ui_kit::small(ui, &i18n.tr("programme-test-note"));
         }
+    } else if p.warheads > 0.0 && !p.whole {
+        // The simulation drops the order of a test without one whole warhead.
+        Button::secondary(&i18n.tr("journal-programme-test"))
+            .size(ButtonSize::Small)
+            .enabled(false)
+            .show(ui);
+        bf_ui_kit::small(ui, &i18n.tr("programme-test-whole"));
     }
     if st.programme_confirm == Some(false) {
         match confirm_step(
@@ -2269,8 +2284,6 @@ pub struct OrdersUi {
     /// What the first page shows, and the filter, the open lines and the marks of its table.
     pub step: Step,
     pub table: super::defence_table::TableUi,
-    /// What the player set on the army by theatre.
-    pub contingents: contingents::ContingentsUi,
     /// The queue is open over the catalogue or the sheet.
     pub queue_open: bool,
     /// The line of the government's own purchases is open.
@@ -2501,19 +2514,22 @@ fn school(
             Some(x) => pc(x),
             None => i18n.tr("folder-school-value"),
         };
-        let why = if fixed {
-            i18n.tr("school-fixed-note")
+        let (why, does) = if fixed {
+            (i18n.tr("school-fixed-note"), String::new())
         } else {
             // The folder's class is free: whoever takes the school pays for it.
             let cost = s.room_week * f64::from(s.reference) / 1000.0;
-            let [years] = years;
-            let cost = ("cost", arg(money_short(i18n, cost)));
-            i18n.tr_args("folder-school-why", &[years, cost])
+            let cost = [("cost", arg(money_short(i18n, cost)))];
+            (
+                i18n.tr_args("folder-school-why", &years),
+                i18n.tr_args("folder-school-take", &cost),
+            )
         };
         let (name, tip) = (i18n.tr("school-lever"), i18n.tr("school-note"));
         let who = money_folder::by_value(fixed);
         let texts = (&*name, &*value, &*tip);
-        let asked = money_folder::head_of(ui, i18n, money_folder::SCHOOL, texts, who, &why);
+        let mark = money_folder::SCHOOL;
+        let asked = money_folder::head_does(ui, i18n, mark, texts, who, &why, &does);
         if let Some(a) = asked {
             fixed = a == Act::Take;
         }

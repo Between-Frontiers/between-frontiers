@@ -6,6 +6,7 @@
 
 use bf_sim::econ::{Catalogue, Region};
 use bf_sim::game::GameWorld;
+use bf_sim::supply_offer::{SupplyRules, View};
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
@@ -22,6 +23,8 @@ pub struct GoodRow {
     pub good: u16,
     pub key: String,
     pub category: String,
+    /// Whether it is sold across borders, and so may pay a tariff.
+    pub tradable: bool,
     /// The market's price over the base price, and the world's.
     pub price: f64,
     pub world: f64,
@@ -50,7 +53,22 @@ pub struct GoodRow {
     /// take it.
     pub makers: Vec<(u16, String)>,
     pub takers: Vec<String>,
+    /// Who lacks what the country has over of it, and who has over what the country lacks
+    /// (`supply_offer::View::partners`); empty with `Switches::supply_contracts` off.
+    pub buyers: Vec<Partner>,
+    pub sellers: Vec<Partner>,
 }
+
+/// Another country a supply contract of the good would fit today.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Partner {
+    pub tag: String,
+    /// The first quantity of the contract a year, in units of the good.
+    pub quantity: Fixed,
+}
+
+/// Partners a good shows on each side.
+const PARTNERS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GoodsView {
@@ -66,6 +84,7 @@ pub fn read(
     cat: &Catalogue,
     tree: Option<&bf_sim::research::TechTree>,
     date: Date,
+    contracts: Option<&SupplyRules>,
 ) -> Option<GoodsView> {
     let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
     let m = world.econ.markets.get(ci)?;
@@ -76,6 +95,19 @@ pub fn read(
         .filter(|r| usize::from(r.market) == ci)
         .collect();
     let grids = bf_sim::econ::local::national(cat, tree, &world.research, world.econ.markets.len());
+    let deals = contracts.map(|r| View::new(world, r));
+    let partners = |good: u16, sells: bool| -> Vec<Partner> {
+        let found = (deals.as_ref()).map(|v| v.partners(ci as u16, good, sells, PARTNERS));
+        (found.into_iter().flatten())
+            .filter_map(|(other, c)| {
+                let (_, country) = world.countries.iter().nth(usize::from(other))?;
+                Some(Partner {
+                    tag: country.tag.clone(),
+                    quantity: c.start,
+                })
+            })
+            .collect()
+    };
     let mut goods = Vec::new();
     for (g, d) in cat.goods.iter().enumerate() {
         if d.available_from > date.year {
@@ -143,6 +175,7 @@ pub fn read(
             good: gi,
             key: d.key.clone(),
             category: d.category.clone(),
+            tradable: d.tradable,
             price: now,
             world: price(world.econ.world_price.get(g)),
             made: year(w.made),
@@ -159,6 +192,8 @@ pub fn read(
             stock,
             makers,
             takers,
+            buyers: partners(gi, true),
+            sellers: partners(gi, false),
         });
     }
     Some(GoodsView {

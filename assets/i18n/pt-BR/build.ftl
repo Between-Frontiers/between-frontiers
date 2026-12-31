@@ -21,7 +21,8 @@ build-none-found = Nenhum prédio com essa procura.
 build-waiting = Lendo os prédios do país…
 build-line-short = { $good }: faltam { $gap } · { N($n, "obra", "obras") }
 build-line-abroad = { $good }: { $gap } vêm de fora
-build-line-states = { $good }: falta em { N($n, "estado", "estados") }
+build-line-states = { $good }: falta em { N($n, "estado", "estados") } · aqui cabe em { $fits } deles
+build-line-states-none = { $good }: falta em { N($n, "estado", "estados") }, e em nenhum cabe este prédio
 build-line-covered = { $good }: a fila cobre o que falta
 build-line-starved = A fila cobre { $good }, mas faltará { $input }
 build-line-even = { $good }: em dia
@@ -41,12 +42,37 @@ build-urgent-tip = As próximas obras entram na frente das outras obras pública
 build-undo = Desfazer
 build-undo-tip = Tira da fila o último pedido, enquanto nada foi pago por ele
 build-research = Ver pesquisa
-build-table-country = País · US$ por ano
 build-table-state = Uso no estado
 build-table-today = Hoje
 build-table-queue = Com a fila
 build-table-order = Com o pedido
-build-table-tip = Sobra (+) ou falta (−) do bem no país a preço-base: hoje, com as obras da fila prontas e com este pedido também pronto
+build-table-tip = Sobra (+) ou falta (−) do bem a preço-base: hoje, com as obras da fila prontas e com este pedido também pronto. Linha com nome de estado: o bem é usado só ali, e a conta é daquele estado. As outras são do país inteiro.
+build-table-makes = Produz · US$ por ano
+build-table-takes = Consome · US$ por ano
+build-table-lacking = { $good } · { N($n, "estado em falta", "estados em falta") }
+build-makes = Cada obra produz { $good }: +{ $sum } por ano
+build-makes-local = Cada obra produz { $good }, usado só no estado onde está: +{ $sum } por ano
+build-makes-nothing = Não produz bem à venda: é serviço público
+build-lack = Falta { $good }: { $sum } por ano, { $share } do que se pede
+build-lack-queue = Com a fila pronta, faltará { $good }: { $sum } por ano, { $share } do que se pede
+build-lack-works = Além da fila, { $n ->
+    [1] falta 1 obra
+   *[other] faltam { $n } obras
+} deste prédio para cobrir
+build-lack-covered = A fila já cobre o que falta
+build-lack-serves = Aqui serve: { $buildings }. Clique no estado para escolher.
+build-lack-nothing = Nenhum prédio que faz este bem cabe neste estado agora
+build-mark-works = { $n ->
+    [1] falta 1
+   *[other] faltam { $n }
+}
+build-rival-title = Uma obra em { $state }
+build-rival-cost = Custo
+build-rival-makes = Produz por ano
+build-rival-takes = Insumos por ano
+build-rival-ready = Pronta em
+build-rival-refused = { $building } · não cabe
+build-rival-tip = Prédios que fazem o mesmo bem, com a produtividade deste estado e a preço-base, em US$. A data conta a fila de hoje, com a obra no fim dela.
 build-no-supply = sem oferta
 build-lot-line = { $state }: { N($n, "obra", "obras") } por { $cost }
 build-lot-ready = Pronta em { $from }

@@ -8,7 +8,7 @@
 
 use bf_sim::econ::customs::{Duties, TariffTable};
 use bf_sim::game::GameWorld;
-use bf_sim::treaty::TariffTerm;
+use bf_sim::treaty::{ClauseKind, TariffTerm, TreatyState};
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
@@ -42,6 +42,19 @@ pub struct PartnerLine {
     pub exports: f64,
     /// What the agreements in force do to the player's tariff on its goods.
     pub terms: Vec<TariffTerm>,
+    /// The agreement that makes the two one customs territory, the latest signed.
+    pub union: Option<u32>,
+}
+
+/// The terms of `terms` that count, and those a customs union covers: with the tariff at zero, a
+/// margin or a cap changes nothing.
+pub fn weighing(terms: &[TariffTerm]) -> (Vec<TariffTerm>, Vec<TariffTerm>) {
+    if !terms.contains(&TariffTerm::Union) {
+        return (terms.to_vec(), Vec::new());
+    }
+    let covered = terms.iter().copied();
+    let covered = covered.filter(|t| *t != TariffTerm::Union).collect();
+    (vec![TariffTerm::Union], covered)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -69,6 +82,9 @@ pub struct TariffView {
     pub on: bool,
     /// The embargoes in force the player is in: `(by, on)` tags, the player on one side.
     pub embargoes: Vec<(String, String)>,
+    /// The agreements and the breaches there were when it was read: one signed, ended or broken
+    /// changes what the partners pay.
+    bound: (usize, usize),
 }
 
 /// Partners listed without a search: the largest by imports.
@@ -107,8 +123,14 @@ pub fn fresh(
         && rule_of(world, ci, src.duties) == Some(last.rule)
         && world.tariffs.countries.get(ci).cloned().unwrap_or_default() == last.table
         && embargoes_of(world, ci) == last.embargoes
+        && bound(world) == last.bound
         // The budget tells the same revenue, and turns with the week.
         && collected(world, ci) == last.revenue
+}
+
+fn bound(world: &GameWorld) -> (usize, usize) {
+    let t = &world.treaties;
+    (t.agreements.len(), t.breaches.len())
 }
 
 /// Last week's customs revenue.
@@ -184,6 +206,25 @@ pub fn read(world: &GameWorld, tag: &str, date: Date, src: &Sources<'_>) -> Opti
     let tags: Vec<String> = world.countries.iter().map(|(_, c)| c.tag.clone()).collect();
     let day = format!("{:04}-{:02}-{:02}", date.year, date.month, date.day);
     let links = world.treaties.tariff_relations(&tags, &day);
+    // The unions the player is in, each agreement with the partners it alone frees.
+    let unions: Vec<(u32, Vec<u16>)> = (world.treaties.agreements.iter())
+        .filter(|a| a.side_a.contains(&tag) || a.side_b.contains(&tag))
+        .filter(|a| (a.kept.iter()).any(|c| matches!(c.kind, ClauseKind::CustomsUnion)))
+        .map(|a| {
+            let alone = TreatyState {
+                agreements: vec![a.clone()],
+                breaches: world.treaties.breaches.clone(),
+                ..TreatyState::default()
+            };
+            let links = alone.tariff_relations(&tags, &day);
+            let freed = links
+                .iter()
+                .filter(|l| usize::from(l.giver) == ci && l.rule == TariffTerm::Union)
+                .map(|l| l.receiver)
+                .collect();
+            (a.id, freed)
+        })
+        .collect();
     let mut partners: Vec<PartnerLine> = tags
         .iter()
         .enumerate()
@@ -206,6 +247,10 @@ pub fn read(world: &GameWorld, tag: &str, date: Date, src: &Sources<'_>) -> Opti
                 .filter(|l| usize::from(l.giver) == ci && usize::from(l.receiver) == p)
                 .map(|l| l.rule)
                 .collect(),
+            union: (unions.iter())
+                .filter(|(_, freed)| freed.iter().any(|&r| usize::from(r) == p))
+                .map(|(id, _)| *id)
+                .max(),
         })
         .collect();
     partners.sort_by(|a, b| {
@@ -227,6 +272,7 @@ pub fn read(world: &GameWorld, tag: &str, date: Date, src: &Sources<'_>) -> Opti
         gdp: m.gdp_last_year.to_f64_lossy(),
         on: src.duties.is_some(),
         embargoes: embargoes_of(world, ci),
+        bound: bound(world),
     })
 }
 
@@ -341,6 +387,7 @@ mod tests {
                 tag: "ARG".into(),
                 imports: 1.0,
                 exports: 0.0,
+                union: terms.contains(&TariffTerm::Union).then_some(1),
                 terms,
             }],
             year: 1925,
@@ -349,6 +396,23 @@ mod tests {
             gdp: 1.0,
             on: true,
             embargoes: Vec::new(),
+            bound: (0, 0),
+        }
+    }
+
+    #[test]
+    fn a_union_covers_the_other_terms() {
+        let (union, margin) = (TariffTerm::Union, TariffTerm::Margin(milli(100)));
+        assert_eq!(weighing(&[margin]), (vec![margin], vec![]));
+        assert_eq!(weighing(&[margin, union]), (vec![union], vec![margin]));
+        // And the rate says the same, whatever the adjustment and the order of the terms.
+        for terms in [vec![margin, union], vec![union, margin]] {
+            let v = view(terms);
+            for points in [-100, 0, 100] {
+                let mut t = TariffTable::default();
+                t.set_partner(1, Some(points));
+                assert_eq!(v.effective(&t, &v.partners[0]), Fixed::ZERO);
+            }
         }
     }
 

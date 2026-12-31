@@ -16,9 +16,9 @@ tariff-total-partners = Pelas compras de cada parceiro em { $year }: { $amount }
 tariff-total-partners-so-far = Pelas compras de cada parceiro em { $year } até agora: { $amount }, já dentro dos acordos em vigor.
 tariff-line = Tarifa por bem, com importação e receita por ano a preços-base de 1925.
 tariff-col-good = Bem
-tariff-col-rule = Regra
 tariff-col-rate = Tarifa
 tariff-col-net-imports = Importação líquida/ano
+tariff-col-exports = Exportação/ano
 tariff-col-imports = Importação/ano
 tariff-imports-tip = Por bem: a importação líquida da semana passada (o que o país comprou de fora menos o que vendeu), × 52, a preços de base. Um bem que o país exporta mais do que importa mostra um traço. Por parceiro: o que se comprou dele no ano.
 tariff-col-revenue = Receita/ano
@@ -28,14 +28,29 @@ tariff-fixed-count = { $n } de { $of } { $n ->
     [one] fixado
    *[other] fixados
 }
-tariff-group-apply = Aplicar ao grupo:
-tariff-apply = Aplicar
 tariff-back-to-rule = Voltar à regra
-tariff-rate-limits = De 0 % a 200 %, de um em um ponto percentual.
+tariff-back-tip = A tarifa que você fixou acaba e o bem volta a pagar a tarifa geral, hoje de { $rate }.
+tariff-rate-limits = De 0 % a 200 %. Os botões mudam um ponto percentual; digitando, vale até um décimo.
+tariff-col-made = Produção/ano
+tariff-made-tip = O que o país produz do bem, no ritmo da última semana × 52, a preços de base. Um traço: ninguém produz no país.
+tariff-goods-not-made = Não produzimos
+tariff-goods-fixed = Tarifa fixada
+tariff-goods-by-category = Por grupo
+tariff-goods-search-hint = Ex.: carvão
+tariff-goods-one-rate = Uma tarifa para todos:
+tariff-goods-apply = { $n ->
+    [1] Aplicar a 1 bem
+   *[other] Aplicar a { $n } bens
+}
+tariff-goods-made = O país produz { $value } por ano.
+tariff-goods-open = Clique para ver o bem em Economia › Bens.
+tariff-goods-no-market = Ninguém no país produz, compra ou vende este bem.
+tariff-goods-effect = A tarifa rende ao Tesouro e, se há produtor em casa, desloca compras dos de fora para ele. Ela não muda o preço que as fábricas pagam.
+tariff-goods-effect-tip = Cada mercado tem um só preço por bem, que mistura o nacional e o importado: baixar a tarifa não barateia o insumo, e subir não o encarece. Na escolha entre o produtor de casa e o de fora conta a tarifa média dos bens que o mesmo tipo de indústria faz, não só a deste bem.
 tariff-partners = Por parceiro
-tariff-partners-basis = Os { $n } maiores vendedores ao país em { $year }, a preços de base, mais os que têm ajuste e os escolhidos pelo nome.
-tariff-partners-basis-so-far = Os { $n } maiores vendedores ao país em { $year } até agora (o primeiro ano ainda não fechou), mais os que têm ajuste e os escolhidos pelo nome.
-tariff-partners-none = Ainda sem compras de outro país; escolha um pelo nome para ajustar a tarifa.
+tariff-partners-basis = Os { $n } maiores parceiros do país, na compra e na venda, em { $year }, a preços de base, mais os que têm ajuste e os escolhidos pelo nome.
+tariff-partners-basis-so-far = Os { $n } maiores parceiros do país, na compra e na venda, em { $year } até agora (o primeiro ano ainda não fechou), mais os que têm ajuste e os escolhidos pelo nome.
+tariff-partners-none = Ainda sem comércio com outro país; escolha um pelo nome para ajustar a tarifa.
 tariff-col-partner = Parceiro
 tariff-col-agreement = Acordo em vigor
 tariff-col-points = Ajuste
@@ -48,9 +63,10 @@ tariff-points = { $sign }{ $n } { $n ->
 tariff-points-none = sem ajuste
 tariff-points-tip = Pontos sobre a tarifa de cada bem para este parceiro: positivos, uma sobretaxa; negativos, uma preferência. De −100 a +100 pontos. A tarifa efetiva é a média dos bens, já dentro dos acordos em vigor.
 tariff-limit-cap = O acordo limita a tarifa a { $rate }: a sobretaxa acima disso não vale.
-tariff-limit-union = A união aduaneira não cobra tarifa deste parceiro: a sobretaxa não vale.
+tariff-union-open = Clique para ver o acordo nas Agendas.
+tariff-union-no-points = Os dois formam uma união aduaneira: a tarifa entre eles é zero, com qualquer ajuste. Para voltar a cobrar, denuncie o acordo.
+tariff-union-kept = Ajuste guardado: sem efeito enquanto a união aduaneira valer.
 tariff-breach-cap = Passar de { $rate } com { ART($partner) } ({ $points }) quebra a cláusula de tarifa do acordo em vigor: a sua reputação geral de honrar acordos cai, { ART($partner) } { V($partner, "ganha", "ganham") } uma causa contra você e a cláusula deixa de valer entre os dois. Um ponto de restauração é gravado antes.
-tariff-breach-union = Cobrar tarifa { DE($partner) } ({ $points }) quebra a união aduaneira do acordo em vigor: a sua reputação geral de honrar acordos cai, { ART($partner) } { V($partner, "ganha", "ganham") } uma causa contra você e a união deixa de valer entre os dois. Um ponto de restauração é gravado antes.
 tariff-breach-confirm = Quebrar a cláusula
 tariff-breach-cancel = Cancelar
 

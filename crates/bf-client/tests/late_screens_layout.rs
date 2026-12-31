@@ -228,17 +228,16 @@ fn the_late_screens_fit_and_answer_their_keys() {
         // between governments.
         h.key_press(egui::Key::G);
         steps(&mut h);
-        h.key_press(egui::Key::B);
-        steps(&mut h);
         failures.extend(check_sizes(&mut h, locale, "government budget"));
-        for lever in [
-            "payroll",
-            "pay",
-            "treasury",
-            "deficit",
-            "purchases",
-            "military",
-        ] {
+        // The payroll and the pay have their own page, where they wait for "Confirm".
+        need(&mut h, "gov.payroll.open", &mut failures);
+        need(&mut h, "gov.payroll.staff.you", &mut failures);
+        need(&mut h, "gov.payroll.pay.you", &mut failures);
+        top(&mut h);
+        failures.extend(check_sizes(&mut h, locale, "government payroll"));
+        need(&mut h, "gov.payroll.confirm", &mut failures);
+        need(&mut h, "gov.payroll.back", &mut failures);
+        for lever in ["treasury", "deficit", "purchases", "military"] {
             need(&mut h, &format!("gov.lever.{lever}.fixed"), &mut failures);
         }
         top(&mut h);
@@ -266,7 +265,7 @@ fn the_late_screens_fit_and_answer_their_keys() {
         // The trade tab with a category open: its goods, the group's controls, the partners.
         need(&mut h, "gov.tariff.cat.industrial", &mut failures);
         failures.extend(check_sizes(&mut h, locale, "government trade goods"));
-        need(&mut h, "gov.tariff.good.steel.fixed", &mut failures);
+        need(&mut h, "gov.tariff.good.steel.up", &mut failures);
         failures.extend(check_sizes(&mut h, locale, "government trade fixed"));
         need(&mut h, "gov.close", &mut failures);
         // The Agendas: the demand, the table with Austria selected, the agreements, the crisis.

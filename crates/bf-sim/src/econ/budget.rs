@@ -626,10 +626,15 @@ impl Plan {
         (ordered, fill(ordered, want))
     }
 
-    /// The last two baskets on the order book are the programme and retooling.
-    pub(super) fn fund_orders(&self, orders: &mut [(u16, Fixed)], programme_len: usize) {
-        let (programme, conversion) = orders.split_at_mut(programme_len);
-        for (_, q) in programme {
+    /// Laboratory orders between the two military baskets are funded separately.
+    pub(super) fn fund_orders(
+        &self,
+        orders: &mut [(u16, Fixed)],
+        programme_len: usize,
+        retool_from: usize,
+    ) {
+        let (before, conversion) = orders.split_at_mut(retool_from);
+        for (_, q) in &mut before[..programme_len] {
             *q *= self.expansion;
         }
         for (_, q) in conversion {
@@ -702,6 +707,7 @@ pub(super) fn plans<'a>(
     waiting: impl Fn(usize) -> construction::Waiting<'a>,
     transport: Option<(usize, usize)>,
     national: &[Vec<bool>],
+    tech_orders: bool,
 ) -> Vec<Plan> {
     let markets = &world.econ.markets;
     let mut plans: Vec<Plan> = markets.iter().map(|_| Plan::default()).collect();
@@ -773,6 +779,11 @@ pub(super) fn plans<'a>(
             });
         p.account = a;
         p.bills.debt = m.budget.interest + a.due;
+        // Orders already placed at laboratories and the weekly share of research
+        // programmes are paid by the market and Research respectively.
+        if tech_orders {
+            p.bills.services += m.ordered;
+        }
         p.bills.war = crate::war::budget::at_war(world, mi);
         if let Some(c) = world.war.countries.get(mi) {
             p.forces_of(c, &m.price);

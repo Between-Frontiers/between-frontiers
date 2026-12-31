@@ -1,7 +1,7 @@
 //! Read-only view of the scenario for the client: countries, provinces and derived figures.
 //!
 //! Built from the scenario files; during a campaign the simulation's figures are laid over the
-//! scenario's (`World::live`), refreshed once a month.
+//! scenario's (`World::live`), refreshed once a week.
 
 use std::path::Path;
 
@@ -63,7 +63,7 @@ impl Country {
 pub enum Source {
     /// The 1925 scenario: GDP in 2011 international dollars (Maddison Project).
     Scenario,
-    /// The simulation, read once a month: GDP in dollars at the simulation's base prices, of the
+    /// The simulation, read once a week: GDP in dollars at the simulation's base prices, of the
     /// year `gdp_year` (`None` while the first year runs on the 1925 calibration).
     Live { gdp_year: Option<i32> },
 }
@@ -143,6 +143,12 @@ pub struct FigureTable {
     pub countries: Vec<Figures>,
     /// Each country's closed years, in the map's order; empty outside a campaign.
     pub history: Vec<Vec<crate::live::YearPoint>>,
+    /// The yearly pace of each country's GDP in the last months, colonies included, in the map's
+    /// order, and the month today is in, the one after the newest of them.
+    pub pace: Vec<Vec<f64>>,
+    /// The campaign reads that pace, or will from its second month on.
+    pub paced: bool,
+    pub month: (i32, u8),
     /// Each country's mass media, in the map's order; empty outside a campaign or with the
     /// switch `media` off.
     pub media: Vec<Option<crate::live::MediaLine>>,
@@ -181,6 +187,9 @@ impl FigureTable {
             world_population: countries.iter().map(Figures::total_population).sum(),
             world_gdp: countries.iter().map(Figures::total_gdp).sum(),
             history: Vec::new(),
+            pace: Vec::new(),
+            paced: false,
+            month: (0, 1),
             media: Vec::new(),
             countries,
         }
@@ -247,16 +256,21 @@ impl FigureTable {
             },
             rows,
         );
-        table.history = countries
+        let of = |c: &Country| live.countries.iter().position(|l| l.tag == c.def.tag);
+        (table.history, table.pace) = countries
             .iter()
             .map(|c| {
-                live.countries
-                    .iter()
-                    .position(|l| l.tag == c.def.tag)
-                    .and_then(|i| live.history.get(i).cloned())
-                    .unwrap_or_default()
+                let i = of(c);
+                (
+                    i.and_then(|i| live.history.get(i).cloned())
+                        .unwrap_or_default(),
+                    i.and_then(|i| live.pace.get(i).cloned())
+                        .unwrap_or_default(),
+                )
             })
-            .collect();
+            .unzip();
+        table.month = live.month;
+        table.paced = live.paced;
         table.media = if live.media.is_empty() {
             Vec::new()
         } else {
@@ -292,7 +306,7 @@ pub struct World {
     pub land: Vec<Option<bf_sim::resources::StateLand>>,
     /// Figures on the start date.
     pub scenario: FigureTable,
-    /// Figures from the simulation during a campaign, refreshed once a month; `None` outside
+    /// Figures from the simulation during a campaign, refreshed once a week; `None` outside
     /// one, where the scenario's stand.
     pub live: Option<FigureTable>,
     pub countries: Vec<Country>,
@@ -309,6 +323,8 @@ pub struct World {
     pub live_blocs: Option<std::sync::Arc<crate::blocs_view::BlocsView>>,
     /// Live: who holds what in every war, for the "War" lens.
     pub live_control: Option<std::sync::Arc<crate::war_view::ControlView>>,
+    /// The occupied states, with their garrisons and resistance.
+    pub live_occupation: Option<std::sync::Arc<crate::occupation_view::OccupationView>>,
     /// Live: the player's drawn fronts, for the "Fronts" lens.
     pub live_fronts: Option<std::sync::Arc<crate::fronts_view::FrontsView>>,
     /// The front being drawn on the map (its id, or `None` for a new one) and its states.
@@ -317,6 +333,8 @@ pub struct World {
     pub live_pick: Option<LivePick>,
     /// What the lens for building says of the player's states; `None` while it is closed.
     pub live_build: Option<crate::map::build_marks::BuildMarks>,
+    /// What the lens of trade marks on each country, while it is open.
+    pub live_trade: Option<crate::map::trade_marks::TradeMarks>,
     /// Every country's exchange regime (the gold standard's lens).
     pub live_gold: Option<std::sync::Arc<Vec<crate::gold_view::MapCountry>>>,
     /// Every state's figures of the month (the states' lenses and table).
@@ -357,6 +375,7 @@ fn new_country_def(tag: &str, candidates: &[bf_sim::borders::Candidate]) -> Coun
             .and_then(|c| c.government.clone())
             .unwrap_or_else(|| "presidential_republic".into()),
         capital_lon_lat: c.map_or((0.0, 0.0), |c| c.capital_lon_lat),
+        capital_state: None,
         population: 0,
         gdp_per_capita: 0,
         source: String::new(),
@@ -486,10 +505,12 @@ impl World {
             live_influence: None,
             live_blocs: None,
             live_control: None,
+            live_occupation: None,
             live_fronts: None,
             live_front_draft: None,
             live_pick: None,
             live_build: None,
+            live_trade: None,
             live_gold: None,
             live_states: None,
             live_power: None,
@@ -729,8 +750,10 @@ impl World {
         self.live_influence = None;
         self.live_blocs = None;
         self.live_control = None;
+        self.live_occupation = None;
         self.live_pick = None;
         self.live_build = None;
+        self.live_trade = None;
         self.live_gold = None;
         self.live_states = None;
         self.live_power = None;

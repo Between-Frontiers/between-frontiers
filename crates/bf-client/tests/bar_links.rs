@@ -7,7 +7,6 @@ use common::layout::*;
 mod shots;
 
 use bf_client::App;
-use bf_client::hud::PanelId;
 use bf_client::screens::government::Tab;
 use bf_client::screens::population::Section;
 use bf_client::screens::tiles::{DEFAULT, Open, TILES};
@@ -61,13 +60,7 @@ fn under_the_top(h: &Harness<'_, App>, start: &str) -> Option<f32> {
 /// What a click must have opened.
 fn check_open(h: &Harness<'_, App>, open: Open) -> Result<(), String> {
     let s = state(h);
-    let panel = h
-        .state()
-        .shared
-        .hud
-        .layout
-        .place(PanelId::Population)
-        .visible;
+    let panel = s.open_windows() == ["population"];
     let tab = |t: Tab| match s.government_tab() {
         Some(x) if x == t => Ok(()),
         x => Err(format!("the government window is at {x:?}")),
@@ -76,6 +69,7 @@ fn check_open(h: &Harness<'_, App>, open: Open) -> Result<(), String> {
         Open::Budget => tab(Tab::Budget),
         Open::Works => tab(Tab::Works),
         Open::Money => tab(Tab::Money),
+        Open::Debt => tab(Tab::Ledger),
         Open::Governing => tab(Tab::Governing),
         Open::Research => nodes(h)
             .iter()
@@ -172,7 +166,7 @@ fn each_figure_opens_its_window() {
             if let Err(e) = check_open(&h, open) {
                 failures.push(format!("{key}: {e}"));
             }
-            // The research covers the screen, the bar too.
+            // The research reaches the edge of the screen: closed for the next figure's turn.
             if open == Open::Research {
                 h.key_press(egui::Key::Escape);
                 settle(&mut h);

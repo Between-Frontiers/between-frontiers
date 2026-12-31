@@ -37,7 +37,7 @@ fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: bool) ->
         .unwrap();
     let cg = kinds.construction.unwrap();
     let tfp = plant_tfp(r, &w.econ.markets[mi], &cat.buildings[school]);
-    let cost = level_points(cat, school, cg, tfp) * w.econ.markets[mi].price[cg as usize];
+    let cost = level_points(cat, school, 0, cg, tfp) * w.econ.markets[mi].price[cg as usize];
     let m = &mut w.econ.markets[mi];
     m.budget.priority.fill(0);
     m.budget.priority[EDUCATION] = 1;
@@ -125,7 +125,7 @@ fn houses(data: &GameData, going_up: usize, on_account: bool) -> usize {
         &w.econ.markets[mi],
         &cat.buildings[school],
     );
-    let points = level_points(cat, school, cg, tfp);
+    let points = level_points(cat, school, 0, cg, tfp);
     let m = &mut w.econ.markets[mi];
     m.queue.clear();
     m.budget.priority.fill(0);

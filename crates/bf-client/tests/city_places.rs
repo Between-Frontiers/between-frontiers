@@ -76,3 +76,42 @@ fn each_place_is_in_its_state() {
         assert!(m.finished.is_none_or(|y| y != 0 && y <= 1925), "{}", m.key);
     }
 }
+
+/// The war reads the state of each capital (`GameData::capital_states`): the fall by occupation,
+/// the supply and the reach of the launchers. It is the state under the capital on the map, or,
+/// where the coast leaves the capital in the water, one a few texels away.
+#[test]
+fn each_capital_is_in_its_state() {
+    let data = bf_sim::data::GameData::load(&root()).expect("the data");
+    let (w, _, ids) =
+        bf_client::map::read_ids(&root().join("assets/map/provinces.png")).expect("the map");
+    let state_of: std::collections::HashMap<u16, u16> = (data.map.provinces.iter())
+        .map(|p| (p.id, p.state))
+        .collect();
+    let capitals = data.capital_states();
+    let mut astray = Vec::new();
+    for c in &data.countries.countries {
+        let (lon, lat) = c.capital_lon_lat;
+        let (x, y) = bf_client::world::project(&data.map.meta, lon, lat).expect("on the map");
+        let under = state_of.get(&ids[(y as u32 * w + x as u32) as usize]);
+        let read = capitals.get(&c.tag);
+        // Portugal, Haiti, Kuwait and Liberia: the capital is in the water of the map.
+        if under.is_some() && under != read {
+            astray.push((c.tag.clone(), under, read));
+        }
+        if let Some(key) = &c.capital_state {
+            let recorded = data.map.states.iter().find(|s| s.key == *key);
+            assert_eq!(
+                recorded.map(|s| &s.id),
+                read,
+                "{}: {key} is not read",
+                c.tag
+            );
+        }
+        assert!(read.is_some(), "{} has no capital", c.tag);
+    }
+    assert!(
+        astray.is_empty(),
+        "(country, under the capital, read): {astray:?}"
+    );
+}

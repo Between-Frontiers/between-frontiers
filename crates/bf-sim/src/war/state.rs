@@ -1924,10 +1924,6 @@ pub(crate) mod v124 {
         }
     }
 
-    pub(crate) fn countries<S: Serializer>(c: &[CountryWar], s: S) -> Result<S::Ok, S::Error> {
-        c.iter().map(forces).collect::<Vec<_>>().serialize(s)
-    }
-
     pub(crate) fn war<S: Serializer>(w: &WarState, s: S) -> Result<S::Ok, S::Error> {
         War {
             countries: w.countries.iter().map(forces).collect(),

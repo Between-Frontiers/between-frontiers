@@ -9,7 +9,6 @@ defence-signs-reported = Apresentados: { $reported } · ainda podem ser chamados
 defence-signs-reported-all = Apresentados: { $reported } · reserva toda chamada
 defence-signs-tip = O que pesa a favor das armas no governo. A parte militar das compras do Estado só aparece quando você a fixa, no Orçamento.
 defence-page-strength = Efetivo
-defence-page-contingents = Contingentes
 defence-page-people = Pessoal
 defence-page-supplies = Suprimentos
 defence-page-doctrine = Doutrina e modelos
@@ -619,9 +618,6 @@ war-fronts-basis = Uma frente por país inimigo, lida da última semana de comba
 war-front = Frente com { ART($country) }
 war-posture = Postura:
 war-posture-mixed = Ordem mista: { $n } de { $m } frentes atacando
-war-posture-link = Mudar em Frentes
-war-attacking = Atacando
-war-holding = Segurando
 war-hold = Segurar
 war-attack = Atacar
 war-hold-note = Segurando: as tropas defendem e só lutam se o inimigo atacar.
@@ -892,9 +888,9 @@ army-hold-regime = A forma de governo mudou: o corpo de oficiais responde à pol
 war-expedition-cut = Desembarque parado: a rota { $from }–{ $to } está cortada { EM($zone) }, zona que o inimigo controla.
 
 war-fleet = Frota
-war-fleet-blockading = Mais forte na superfície que { ART($country) }: guarda a saída para o mar do inimigo e corta o comércio que passa por ali.
-war-fleet-home = Mais fraca na superfície que { ART($country) }: fica na própria saída do mar, como frota em potência, sem buscar batalha.
-war-fleet-home-alone = O inimigo não tem frota: a sua fica na própria saída do mar.
+war-fleet-blockading = Mais forte na superfície que { ART($country) }: guarda a zona por onde passa a maior parte das rotas do inimigo e corta o comércio que passa por ali.
+war-fleet-home = Mais fraca na superfície que { ART($country) }: fica na zona por onde passa a maior parte das nossas rotas, como frota em potência, sem buscar batalha.
+war-fleet-home-alone = O inimigo não tem frota: a sua fica na zona por onde passa a maior parte das nossas rotas.
 war-fleet-ships = Navios
 war-fleet-zone = Zona
 war-fleet-zone-value = { $zone } · missão: controlar
@@ -955,6 +951,7 @@ programme-note = Os núcleos vêm das usinas de núcleos do país e do mercado. 
 
 programme-test = Testar a arma
 programme-test-note = O teste torna o arsenal conhecido de todos: até ele, os outros contam metade das suas ogivas. Ele é ouvido no mundo inteiro e não se desfaz.
+programme-test-whole = O teste pede uma ogiva inteira, e a primeira ainda está sendo montada. O botão abre quando ela ficar pronta.
 programme-test-asked = Teste marcado: acontece na semana que vem.
 programme-tested = Arma testada: o arsenal é conhecido de todos.
 
@@ -965,6 +962,17 @@ strike-countervalue = Contravalor
 strike-warheads = Ogivas
 strike-warheads-tip = Quantas ogivas lançar, até as que os lançadores carregam
 strike-ready = Ogivas prontas nos lançadores
+strike-reaching = Delas, alcançam { $capital }
+strike-none-reaches = Nenhum lançador alcança { $capital }: { $n ->
+    [one] a ogiva pronta não tem como sair
+   *[other] as { $ready } ogivas prontas não têm como sair
+}.
+strike-short = { $launcher }: alcance de { $range } km. { $capital } fica a { $away } km do ponto de lançamento mais próximo.
+strike-short-sea = { $launcher }: alcance de { $range } km. { $capital } fica a { $away } km da costa mais próxima.
+strike-would-reach = Chegariam ao alvo:
+strike-would = Ver { $launcher } (alcance de { $range } km)
+strike-would-anywhere = Ver { $launcher } (alcança qualquer lugar)
+strike-base-would = Uma base cedida por acordo a até { $range } km de { $capital } também resolve, com os lançadores que você já tem.
 strike-dead = Mortos estimados, se todas chegarem
 strike-men = Homens das forças de terra do inimigo postos fora da guerra
 strike-stain = A reputação de segurança perde o equivalente a { $years } anos do custo das nossas forças.
@@ -980,6 +988,10 @@ strike-confirm-line = { $n ->
     [one] { $warheads } ogiva
    *[other] { $warheads } ogivas
 } sobre { ART($country) }, cerca de { $dead } mortos. Não se desfaz. Um ponto de restauração é gravado antes.
+strike-confirm-part = { $n ->
+    [one] Sai { $warheads }
+   *[other] Saem { $warheads }
+} das { $ready } ogivas prontas: só { $reaching } alcançam o alvo.
 
 # A precipitação (N8)
 war-fallout = Precipitação nuclear
@@ -1107,50 +1119,11 @@ school-pace = Custa { $cost } por semana; a turma do ano sai { $speed }× mais d
 school-none = Nada na escola: nenhuma turma nova; o corpo fica como está.
 school-note = A turma aprende o que a escola ensina: a doutrina nova quando a guerra blindada chega ao estágio industrial, a tradição até lá. Um exército sem tradição registrada que paga a escola funda uma, a partir do corpo que tem.
 
-# The Defence folder, the army by theatre (switch `contingents`).
-contingents-by-type = Por tipo
-contingents-by-theatre = Por teatro
-contingents-col-theatre = Teatro
-contingents-col-count = Contingentes
-contingents-col-state = Situação
-contingents-fighting = { $men } em frente
-contingents-moving = { $men } a caminho
-contingents-stationed = Estacionado
-contingents-cohesion = { $place } · coesão { $share }
-contingents-cohesion-tip = Coesão: quanto do treino vale no combate. Cai quando outros se juntam e volta em cerca de { $weeks } semanas.
-contingents-marked-in = { $n ->
-    [1] 1 marcado
-   *[other] { $n } marcados
-}
-contingents-mark-all = Marcar todos: { $theatre }
 contingents-none = Nenhum contingente em terra.
-contingents-total = { $n ->
-    [1] Total: 1 contingente
-   *[other] Total: { $n } contingentes
-} · { $men } homens
-contingents-hint = Marque contingentes para juntar, dividir ou dar nome. Com Shift, marca até o último clicado.
-contingents-chosen = { $n ->
-    [1] 1 marcado
-   *[other] { $n } marcados
-} · { $men } homens
-contingents-merge = Juntar
-contingents-merge-said = Juntos em { $into }, com coesão { $share }.
-contingents-merge-tip = Ficam um só contingente, com o número e o nome do maior.
-contingents-split = Dividir em { $parts }
-contingents-split-short = Em { $parts }
-contingents-split-tip = { $n ->
-    [1] { $parts } contingentes de { $men } homens cada. A coesão não muda.
-   *[other] Cada um dos marcados vira { $parts } iguais. A coesão não muda.
-}
-contingents-name = Dar nome
-contingents-name-tip = O nome aparece antes do número. Vazio tira o nome.
-contingents-name-one = Marque um só para dar nome.
 contingents-name-field = Nome do contingente
 contingents-name-help = Até { $most } letras. Enter grava, Esc desiste, vazio tira o nome.
 contingents-name-save = Gravar
 contingents-name-cancel = Desistir
-contingents-clear = Limpar
-contingents-to-fronts = Ordens na aba Frentes ›
 contingents-no-front = Quem está numa frente não se junta nem se divide: mande à reserva primeiro.
 contingents-no-moving = Quem está a caminho não se junta nem se divide: espere chegar.
 contingents-no-apart = Para juntar, marque contingentes do mesmo teatro e na mesma situação.

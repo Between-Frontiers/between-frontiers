@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 3;
+const PENDING: usize = 2;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -64,7 +64,6 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
-    page("contingents.rs", 0, &[("contingents", Tools)]),
     page("country_find.rs", 1, &[("countries", Own)]),
     page("crisis.rs", 1, &[("demand-states", Tools)]),
     page("defence_table.rs", 0, &[("force-types", Tools)]),
@@ -77,12 +76,8 @@ const PAGES: &[Page] = &[
     ),
     page(
         "fronts.rs",
-        2,
-        &[
-            ("front-divisions", Tools),
-            ("front-states", Tools),
-            ("front-objective", Tools),
-        ],
+        1,
+        &[("front-states", Tools), ("front-objective", Tools)],
     ),
     page(
         "game.rs",
@@ -156,7 +151,7 @@ const PAGES: &[Page] = &[
             Short("a law has fewer than ten options"),
         )],
     ),
-    page("ledger.rs", 1, &[("ledger", Tools)]),
+    page("ledger.rs", 0, &[("ledger", Tools)]),
     page(
         "lens_panel.rs",
         2,
@@ -169,6 +164,19 @@ const PAGES: &[Page] = &[
         ],
     ),
     page("liberate.rs", 2, &[("liberate", Tools)]),
+    page(
+        "loans.rs",
+        0,
+        &[("loan-lend", Tools), ("loan-borrow", Tools)],
+    ),
+    page(
+        "method_sheet.rs",
+        1,
+        &[(
+            "goods of the method",
+            Short("what one building takes and makes"),
+        )],
+    ),
     page("monuments.rs", 0, &[("monuments", Tools)]),
     page(
         "mood_chart.rs",
@@ -208,13 +216,21 @@ const PAGES: &[Page] = &[
         &[("truces", Tools), ("causes-of-war", Tools)],
     ),
     page(
+        "research_order.rs",
+        1,
+        &[(
+            "the order",
+            Short("one technology and the terms of its order"),
+        )],
+    ),
+    page(
         "resettle.rs",
         0,
         &[("resettle", Tools), ("resettle-orders", Tools)],
     ),
     page(
         "saves.rs",
-        3,
+        4,
         &[
             ("campaigns", Tools),
             ("points", Tools),
@@ -237,10 +253,19 @@ const PAGES: &[Page] = &[
         3,
         &[("status-units", Tools), ("status-lines", Tools)],
     ),
+    page("tariff_goods.rs", 0, &[("tariff by good", Own)]),
+    page("tariffs.rs", 0, &[("tariff-partners", Tools)]),
     page(
-        "tariffs.rs",
-        0,
-        &[("tariff-goods", Tools), ("tariff-partners", Tools)],
+        "trade_lens.rs",
+        3,
+        &[
+            ("goods", Own),
+            ("countries", Own),
+            (
+                "the sheet of a country",
+                Short("figures and a handful of actions"),
+            ),
+        ],
     ),
     page(
         "treaty_sheet.rs",
@@ -258,9 +283,25 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
+    page("supply_terms.rs", 1, &[("supply-goods", Tools)]),
+    page(
+        "troops.rs",
+        6,
+        &[
+            ("the divisions of a group", Own),
+            (
+                "places, destinations and those on their way",
+                Short("a line for each front, home and the reserve"),
+            ),
+            (
+                "the orders to confirm and the sheet of a place",
+                Short("a handful of figures and groups"),
+            ),
+        ],
+    ),
     page(
         "war.rs",
-        5,
+        4,
         &[
             (
                 "wars ended",
@@ -277,10 +318,6 @@ const PAGES: &[Page] = &[
         0,
         &[
             (
-                "works under way",
-                Pending("redone with the lens of construction"),
-            ),
-            (
                 "building to raise",
                 Pending("redone with the lens of construction"),
             ),
@@ -290,6 +327,7 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
+    page("works_queue.rs", 0, &[("works under way", Own)]),
 ];
 
 /// Files that draw no list which may pass twenty items: pages of figures, bars, forms, drawings on
@@ -299,6 +337,7 @@ const NO_LONG_LIST: &[&str] = &[
     "budget.rs",
     "campaign.rs",
     "country_panel.rs",
+    "debt.rs",
     "defence_folder.rs",
     "defence_strip.rs",
     "demand.rs",
@@ -315,6 +354,7 @@ const NO_LONG_LIST: &[&str] = &[
     "hud_edit.rs",
     "issuance.rs",
     "law_decree.rs",
+    "law_hold.rs",
     "law_term.rs",
     "levers.rs",
     "lines_map.rs",
@@ -329,6 +369,8 @@ const NO_LONG_LIST: &[&str] = &[
     "money.rs",
     "money_folder.rs",
     "nuclear.rs",
+    "occupation.rs",
+    "payroll.rs",
     "pen.rs",
     "primary.rs",
     "propaganda.rs",
@@ -340,6 +382,8 @@ const NO_LONG_LIST: &[&str] = &[
     "seek.rs",
     "shortcuts_chip.rs",
     "state_panel.rs",
+    "state_sale.rs",
+    "tax_folder.rs",
     "tech_unlocks.rs",
     "tiles.rs",
     "top_bar.rs",

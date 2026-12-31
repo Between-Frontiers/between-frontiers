@@ -15,6 +15,7 @@ use bf_sim::borders::op::Operation;
 use bf_sim::econ::levers::WorkKey;
 use bf_sim::polity::Enactor;
 use bf_sim::research::Stage;
+use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
 use crate::characters_view::CharacterRole;
@@ -28,6 +29,9 @@ use crate::sim::Snapshot;
 pub const NEWS_DAYS: i64 = 30;
 /// A situation that comes back within these days is the same one: no arrival, no sound.
 pub const SAME_DAYS: i64 = 183;
+/// Days from an agreement on tariffs to the notice of what the trade did: just before the table
+/// forgets, at 180 days, the day it was signed.
+const DEAL_DAYS: i64 = 150;
 /// Months in a row without trouble before the treasury's notice goes away.
 const GOOD_MONTHS: u8 = 2;
 /// Lines the history of the session keeps.
@@ -59,7 +63,12 @@ pub enum Kind {
     Revolt,
     Slump,
     Fiscal,
+    PayrollLate,
     Ammunition,
+    StateLost,
+    GarrisonShort,
+    ResistanceGrowing,
+    IdleFleet,
     RivalMobilized,
     AgendaAgainst,
     PushAgainst,
@@ -68,10 +77,15 @@ pub enum Kind {
     OrderRefused,
     PartnerLeft,
     TableAnswer,
+    TradeDeal,
     Law,
     Character,
     SlumpOver,
+    PayrollPaid,
+    StateTaken,
     Technology,
+    /// What the state ordered reached another stage.
+    TechOrder,
     LargeWork,
     CampaignEnded,
 }
@@ -97,7 +111,12 @@ impl Kind {
             Kind::Revolt => "revolt",
             Kind::Slump => "slump",
             Kind::Fiscal => "fiscal",
+            Kind::PayrollLate => "payroll-late",
             Kind::Ammunition => "ammunition",
+            Kind::StateLost => "state-lost",
+            Kind::GarrisonShort => "garrison-short",
+            Kind::ResistanceGrowing => "resistance-growing",
+            Kind::IdleFleet => "idle-fleet",
             Kind::RivalMobilized => "rival-mobilized",
             Kind::AgendaAgainst => "agenda-against",
             Kind::PushAgainst => "push-against",
@@ -106,10 +125,14 @@ impl Kind {
             Kind::OrderRefused => "order-refused",
             Kind::PartnerLeft => "partner-left",
             Kind::TableAnswer => "table-answer",
+            Kind::TradeDeal => "trade-deal",
             Kind::Law => "law",
             Kind::Character => "character",
             Kind::SlumpOver => "slump-over",
+            Kind::PayrollPaid => "payroll-paid",
+            Kind::StateTaken => "state-taken",
             Kind::Technology => "technology",
+            Kind::TechOrder => "tech-order",
             Kind::LargeWork => "large-work",
             Kind::CampaignEnded => "campaign-ended",
         }
@@ -133,6 +156,8 @@ pub enum What {
         /// The clauses' kinds (`clause-<key>`), each once.
         kinds: Vec<&'static str>,
         weeks: i64,
+        /// A guarantee alone: the sentence that says who guarantees whom, and the country asked.
+        guarantee: Option<(&'static str, String)>,
     },
     /// The enemy offers the peace: what it gives, and until when it waits.
     PeaceOffer {
@@ -140,7 +165,11 @@ pub enum What {
         offer: crate::treaty_view::EnemyOffer,
         by: Date,
         days: i64,
+        /// Whether it stays on the table, or is about to leave it.
+        request: Option<crate::treaty_view::Request>,
     },
+    /// The enemy took its request of peace back, or changed its terms.
+    PeaceGone(crate::treaty_view::Withdrawn),
     FolderOffer(OfferLine),
     War {
         theirs: Vec<String>,
@@ -154,8 +183,43 @@ pub enum What {
     Slump(Box<SlumpView>),
     /// How many months it lasted.
     SlumpOver(u32),
+    /// The state pays only this share of its payroll.
+    PayrollLate(f64),
+    /// It pays all of it again.
+    PayrollPaid,
     /// The share of the ammunition asked for that the front gets.
     Ammunition(f64),
+    /// A state (map state id) that fell, and the country it was taken from.
+    StateTaken {
+        state: u16,
+        owner: String,
+    },
+    /// One of ours that fell, and who took it.
+    StateLost {
+        state: u16,
+        by: String,
+    },
+    /// The states whose garrison is short, the one that asks most first, and the men of all the
+    /// land held: kept, needed.
+    GarrisonShort {
+        states: Vec<u16>,
+        kept: u64,
+        need: u64,
+    },
+    /// The states where the resistance grows, the most hostile first, with its hostility per
+    /// mille and what a week adds.
+    ResistanceGrowing {
+        states: Vec<u16>,
+        level: i32,
+        trend: i32,
+    },
+    /// Task forces a new war finds in port, where the last peace sent them: the first one's
+    /// number, how many, and whether some enemy has a coast.
+    IdleFleet {
+        first: u16,
+        count: usize,
+        coast: bool,
+    },
     RivalMobilized {
         rival: String,
         /// The country has forces or a reserve to mobilize.
@@ -176,11 +240,26 @@ pub enum What {
     },
     /// How a proposal of the player's ended.
     TableAnswer(crate::treaty_view::ClosedLine),
+    /// An agreement on tariffs: when it came into force, or what the trade did since (`later`).
+    TradeDeal {
+        deal: Box<crate::trade_deals::Deal>,
+        /// The year running.
+        year: i32,
+        later: bool,
+    },
     /// Index in the technology tree.
     Technology(u16),
+    /// The technology the state ordered and the stage it reached.
+    Ordered {
+        tech: u16,
+        stage: Stage,
+        form: bf_sim::tech_orders::Form,
+    },
     LargeWork {
         building: String,
         state: u16,
+        /// Whose work: the player's country.
+        country: String,
     },
     /// Indices in the catalogue of laws.
     Law {
@@ -202,17 +281,30 @@ pub enum Goto {
     /// An entry of the Agendas, by its id.
     Entry(String),
     War,
+    /// The panel of a state (map state id), framed on the map.
+    State(u16),
+    /// The order of garrisons, with what is missing filled in.
+    Garrison,
+    /// The War window on the navy.
+    Fleet,
     Supplies,
     Mobilize,
     Money,
+    Debt,
     Budget,
+    /// The budget's page of the state's payroll.
+    Payroll,
     /// The historical track.
     History,
     Research,
+    /// The research, on this technology.
+    Tech(u16),
     Works,
     /// The line between two regions, among the works.
     Line(u32, u32),
     Laws,
+    /// The lens of trade, on the sheet of a country (tag).
+    Trade(String),
     /// Told and nothing else.
     Nowhere,
 }
@@ -331,6 +423,16 @@ pub struct Reader {
 struct Memory {
     stages: Option<Vec<Stage>>,
     works: Option<Works>,
+    held: Option<Held>,
+    /// The last day the state's payroll was in arrears, until it is told that it ended.
+    late: Option<Date>,
+}
+
+/// The states occupied at one reading: those the player holds, and the player's others hold.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Held {
+    ours: Vec<u16>,
+    lost: Vec<u16>,
 }
 
 /// The largest public work in the queue at one reading of it.
@@ -645,10 +747,16 @@ fn read(snap: &Snapshot, proposals: bool, memory: &mut Memory) -> Reading {
     let mut out = Vec::new();
     if snap.player.is_some() {
         conflicts(snap, &mut out);
+        occupation(snap, memory, &mut out);
         entries(snap, &mut out);
         against(snap, &mut out);
         offers(snap, proposals, &mut out);
+        deals(snap, &mut out);
         money(snap, &mut out);
+        let view = snap.government.as_deref();
+        if let Some(p) = view.and_then(|g| g.payroll.as_deref()) {
+            out.extend(payroll(p.paid, snap.date, &mut memory.late));
+        }
         borders(snap, &mut out);
         orders(snap, &mut out);
         laws(snap, &mut out);
@@ -741,6 +849,24 @@ fn conflicts(snap: &Snapshot, out: &mut Vec<Event>) {
             });
         }
     }
+    if let Some(v) = snap.fleet.as_deref()
+        && let idle = v.idle()
+        && let Some(&first) = idle.first()
+    {
+        let what = What::IdleFleet {
+            first,
+            count: idle.len(),
+            coast: !v.out_of_reach(),
+        };
+        let kind = Kind::IdleFleet;
+        out.push(situation(
+            "idle-fleet".into(),
+            kind,
+            Nature::Bad,
+            what,
+            Goto::Fleet,
+        ));
+    }
     let ammunition = snap.war.as_deref().and_then(|v| v.ammunition.as_ref());
     if let Some(a) = ammunition.filter(|a| a.rationed) {
         out.push(situation(
@@ -749,6 +875,119 @@ fn conflicts(snap: &Snapshot, out: &mut Vec<Event>) {
             Nature::Bad,
             What::Ammunition(a.share),
             Goto::Supplies,
+        ));
+    }
+}
+
+/// The state's payroll falls into arrears, and is paid in full again: told after four weeks of it,
+/// because the cash may stay around the line for a while. `late`: the last day in arrears.
+fn payroll(paid: Fixed, today: Date, late: &mut Option<Date>) -> Option<Event> {
+    if paid < Fixed::ONE {
+        *late = Some(today);
+        return Some(situation(
+            "payroll-late".into(),
+            Kind::PayrollLate,
+            Nature::Bad,
+            What::PayrollLate(paid.to_f64_lossy()),
+            Goto::Payroll,
+        ));
+    }
+    late.take_if(|last| today.to_days() - last.to_days() >= 28)?;
+    Some(news(
+        format!("payroll-paid.{}.{}.{}", today.year, today.month, today.day),
+        Kind::PayrollPaid,
+        Nature::Good,
+        What::PayrollPaid,
+        Goto::Payroll,
+        today,
+    ))
+}
+
+/// The hostility from which its growth is worth a notice, per mille.
+const HOSTILE: i32 = 150;
+
+/// The land that changed hands since the last look, and what the land the player holds lacks.
+fn occupation(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
+    let Some(me) = &snap.player else {
+        return;
+    };
+    let view = snap.occupation.as_deref();
+    let all = || view.iter().flat_map(|v| &v.states);
+    let now = Held {
+        ours: all().filter(|s| s.by == *me).map(|s| s.state).collect(),
+        lost: all().filter(|s| s.owner == *me).map(|s| s.state).collect(),
+    };
+    let on = snap.date;
+    if let Some(was) = &memory.held {
+        for s in all() {
+            let key = |what: &str| format!("{what}.{}.{}", s.state, on.to_days());
+            if s.by == *me && !was.ours.contains(&s.state) {
+                out.push(news(
+                    key("taken"),
+                    Kind::StateTaken,
+                    Nature::Good,
+                    What::StateTaken {
+                        state: s.state,
+                        owner: s.owner.clone(),
+                    },
+                    Goto::State(s.state),
+                    on,
+                ));
+            }
+            if s.owner == *me && !was.lost.contains(&s.state) {
+                out.push(news(
+                    key("lost"),
+                    Kind::StateLost,
+                    Nature::Bad,
+                    What::StateLost {
+                        state: s.state,
+                        by: s.by.clone(),
+                    },
+                    Goto::State(s.state),
+                    on,
+                ));
+            }
+        }
+    }
+    if memory.held.as_ref() != Some(&now) {
+        memory.held = Some(now);
+    }
+    let Some(view) = view else {
+        return;
+    };
+    let mut short: Vec<_> = view
+        .held_by(me)
+        .filter(|s| s.garrisoned().short())
+        .collect();
+    short.sort_by_key(|s| std::cmp::Reverse(s.need));
+    if !short.is_empty() {
+        out.push(situation(
+            "garrison".into(),
+            Kind::GarrisonShort,
+            Nature::Bad,
+            What::GarrisonShort {
+                kept: short.iter().map(|s| s.kept).sum(),
+                need: short.iter().map(|s| s.need).sum(),
+                states: short.iter().map(|s| s.state).collect(),
+            },
+            Goto::Garrison,
+        ));
+    }
+    let mut hostile: Vec<_> = (view.held_by(me))
+        .filter(|s| s.trend > 0 && (HOSTILE..1000).contains(&s.resistance))
+        .collect();
+    hostile.sort_by_key(|s| std::cmp::Reverse(s.resistance));
+    if let Some(worst) = hostile.first() {
+        out.push(situation(
+            "resistance".into(),
+            Kind::ResistanceGrowing,
+            Nature::Bad,
+            What::ResistanceGrowing {
+                states: hostile.iter().map(|s| s.state).collect(),
+                level: worst.resistance,
+                trend: worst.trend,
+            },
+            Goto::State(worst.state),
         ));
     }
 }
@@ -811,6 +1050,7 @@ fn entries(snap: &Snapshot, out: &mut Vec<Event>) {
             journal::Kind::Fiscal(f) => {
                 let goto = match e.screen {
                     journal::Screen::Money => Goto::Money,
+                    journal::Screen::Debt => Goto::Debt,
                     _ => Goto::Budget,
                 };
                 let line = Event {
@@ -897,7 +1137,12 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
             }
         }
         let weeks = |days: i64| (days.max(0) + 6) / 7;
-        let left = weeks(l.deadline.to_days() - snap.date.to_days());
+        // A request about to be taken back waits until that day.
+        let by = match l.request {
+            Some(crate::treaty_view::Request::Doubts(day)) => day,
+            _ => l.deadline,
+        };
+        let left = weeks(by.to_days() - snap.date.to_days());
         let total = weeks(l.deadline.to_days() - l.sent.to_days());
         let offer = table.and_then(|t| l.peace(&t.me));
         let (kind, what) = match offer {
@@ -906,8 +1151,9 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                 What::PeaceOffer {
                     from: l.from.clone(),
                     offer,
-                    by: l.deadline,
-                    days: (l.deadline.to_days() - snap.date.to_days()).max(0),
+                    by,
+                    days: (by.to_days() - snap.date.to_days()).max(0),
+                    request: l.request,
                 },
             ),
             None => (
@@ -916,6 +1162,8 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                     from: l.from.clone(),
                     kinds,
                     weeks: left,
+                    guarantee: crate::screens::treaty_table::guarantee_key(l)
+                        .map(|(key, _)| (key, l.to.clone())),
                 },
             ),
         };
@@ -929,12 +1177,31 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
             ..situation(format!("proposal.{}", l.id), kind, Nature::Asks, what, goto)
         });
     }
+    for w in table.iter().flat_map(|t| &t.withdrawn) {
+        let nature = match w.instead {
+            Some(_) => Nature::Own,
+            None => Nature::Bad,
+        };
+        out.push(news(
+            format!("peace-gone.{}.{}", w.from, w.date.to_days()),
+            Kind::TableAnswer,
+            nature,
+            What::PeaceGone(w.clone()),
+            Goto::Entry(agendas::TABLE.to_owned()),
+            w.date,
+        ));
+    }
     // How the player's own ended; a counterproposal comes as a proposal received.
     use bf_sim::treaty_table::Outcome;
+    let agreed: Vec<u32> = (snap.deals.iter())
+        .flat_map(|v| v.deals.iter().map(|d| d.agreement))
+        .collect();
     for t in table.iter() {
         for l in t.closed.iter().filter(|l| l.from == t.me) {
             let nature = match &l.outcome {
                 Outcome::Countered(_) => continue,
+                // An agreement on tariffs tells of itself, with what it did.
+                Outcome::Signed(id) if agreed.contains(id) => continue,
                 Outcome::Signed(_) => Nature::Good,
                 _ => Nature::Bad,
             };
@@ -982,6 +1249,37 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
     }
 }
 
+/// The agreements on tariffs signed in the last months, and what the trade did since.
+fn deals(snap: &Snapshot, out: &mut Vec<Event>) {
+    let Some(v) = snap.deals.as_deref() else {
+        return;
+    };
+    for d in &v.deals {
+        let Some(since) = d.since else { continue };
+        let mut tell = |later: bool, on: Date| {
+            let sort = if later { "later" } else { "signed" };
+            out.push(news(
+                format!("deal.{}.{}.{sort}", d.agreement, d.tag),
+                Kind::TradeDeal,
+                Nature::Own,
+                What::TradeDeal {
+                    deal: Box::new(d.clone()),
+                    year: v.year,
+                    later,
+                },
+                Goto::Trade(d.tag.clone()),
+                on,
+            ));
+        };
+        tell(false, since);
+        let then = Date::from_days(since.to_days() + DEAL_DAYS);
+        // The pace of the year says nothing in its first weeks.
+        if snap.date >= then && d.exports.pace.is_some() {
+            tell(true, then);
+        }
+    }
+}
+
 /// The first crash of the largest exchange, a crowd before a building.
 fn money(snap: &Snapshot, out: &mut Vec<Event>) {
     let mood = snap.government.as_deref().and_then(|g| g.mood.as_ref());
@@ -1022,6 +1320,9 @@ fn orders(snap: &Snapshot, out: &mut Vec<Event>) {
         let to = match &r.what {
             Dropped::Work { .. } => Goto::Works,
             Dropped::Line { border, .. } => Goto::Line(border.0, border.1),
+            Dropped::Method { state: Some(s), .. } => Goto::State(*s),
+            // For the whole country it is the law on ownership that would have to change.
+            Dropped::Method { state: None, .. } => Goto::Laws,
         };
         out.push(news(
             format!("order.{}", r.n),
@@ -1056,9 +1357,27 @@ fn research(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
     let Some(r) = &snap.research else {
         return;
     };
+    let moved = r.orders.as_deref().and_then(|v| v.moved.as_ref());
+    if let Some(m) = moved {
+        let on = Date::new(m.month.0, m.month.1, 1);
+        out.push(news(
+            format!("tech-order.{}.{}", m.tech, m.stage.key()),
+            Kind::TechOrder,
+            Nature::Good,
+            What::Ordered {
+                tech: m.tech,
+                stage: m.stage,
+                form: m.form,
+            },
+            Goto::Tech(m.tech),
+            on,
+        ));
+    }
     if let Some(was) = &memory.stages {
         for (t, (now, was)) in r.stages.iter().zip(was).enumerate() {
-            if *now >= Stage::Industrial && *was < Stage::Industrial {
+            // The notice of the order already says it.
+            let told = moved.is_some_and(|m| usize::from(m.tech) == t);
+            if *now >= Stage::Industrial && *was < Stage::Industrial && !told {
                 out.push(news(
                     format!("tech.{t}"),
                     Kind::Technology,
@@ -1105,6 +1424,7 @@ fn works(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
                 What::LargeWork {
                     building: l.building,
                     state: l.state,
+                    country: snap.player.clone().unwrap_or_default(),
                 },
                 Goto::Works,
                 d,
@@ -1187,6 +1507,22 @@ mod tests {
 
     /// What is there when the campaign opens is shown and not heard; what comes after is heard
     /// once.
+    #[test]
+    fn the_payroll_in_arrears_stands_and_its_end_is_told_once() {
+        let mut late = None;
+        let mut on = |paid: i64, month, day| {
+            let e = payroll(Fixed::from_ratio(paid, 100), at(month, day), &mut late);
+            e.map(|e| (e.kind, e.lasting))
+        };
+        assert_eq!(on(100, 1, 1), None, "paid from the start: nothing to tell");
+        assert_eq!(on(40, 2, 1), Some((Kind::PayrollLate, true)));
+        assert_eq!(on(100, 2, 8), None, "one good week is not the end");
+        assert_eq!(on(90, 2, 15), Some((Kind::PayrollLate, true)));
+        assert_eq!(on(100, 3, 14), None);
+        assert_eq!(on(100, 3, 15), Some((Kind::PayrollPaid, false)));
+        assert_eq!(on(100, 4, 15), None, "told once");
+    }
+
     #[test]
     fn the_first_look_is_silent_and_an_arrival_is_heard_once() {
         let mut r = Reader::default();

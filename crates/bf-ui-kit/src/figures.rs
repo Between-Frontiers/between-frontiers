@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use egui::{Color32, Galley, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
 
-use crate::components::{columns, noted, stat_block_label, stat_row, tooltip_text};
+use crate::components::{columns, noted, stat_block_label, stat_height, stat_row, tooltip_text};
 use crate::dossier::hatched_bar;
 use crate::icons::Icon;
 use crate::palette::SERIES;
@@ -134,6 +134,7 @@ pub struct Stat<'a> {
     tip: &'a str,
     seal: Option<(&'a str, &'a str)>,
     opens: bool,
+    captions: &'a [String],
 }
 
 impl<'a> Stat<'a> {
@@ -145,6 +146,7 @@ impl<'a> Stat<'a> {
             tip: "",
             seal: None,
             opens: false,
+            captions: &[],
         }
     }
 
@@ -166,6 +168,13 @@ impl<'a> Stat<'a> {
         self
     }
 
+    /// The captions this number takes as the days run: it keeps the room of the tallest, so that
+    /// a date with one more digit does not push what is under it. For a number with no detail.
+    pub fn steady(mut self, captions: &'a [String]) -> Self {
+        self.captions = captions;
+        self
+    }
+
     /// The number leads to the window that explains it (C6).
     pub fn opens(mut self) -> Self {
         self.opens = true;
@@ -175,6 +184,9 @@ impl<'a> Stat<'a> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let under = ui.painter().add(egui::Shape::Noop);
         let drawn = ui.vertical(|ui| {
+            if !self.captions.is_empty() {
+                ui.set_min_height(stat_height(ui, self.captions));
+            }
             if self.tip.is_empty() {
                 stat_block_label(ui, self.label, self.value, self.detail);
             } else {
@@ -1682,17 +1694,7 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
     let (clicked, rect) = ui
         .horizontal(|ui| {
             let (rect, arrow) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::click());
-            let c = rect.center();
-            let tip = if open {
-                [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
-            } else {
-                [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
-            };
-            ui.painter().add(egui::Shape::convex_polygon(
-                tip.iter().map(|&(x, y)| c + vec2(x, y)).collect(),
-                tint,
-                Stroke::NONE,
-            ));
+            crate::icons::fold_mark(ui.painter(), rect.center(), open, tint);
             let label = ui
                 .add(
                     egui::Label::new(
@@ -1803,6 +1805,43 @@ pub(crate) mod tests {
         assert!(up.iter().chain(&down).all(|p| r.contains(*p)));
     }
     use egui::{RawInput, Shape};
+
+    #[test]
+    fn a_steady_number_keeps_its_height_whatever_the_date() {
+        let ctx = context();
+        let days = [
+            "9 de jun. de 1925",
+            "10 de jun. de 1925",
+            "28 de maio de 1925",
+        ];
+        let captions = days.map(|d| format!("Semana fechada em {d}"));
+        let mut jumps = 0;
+        for width in 440..900 {
+            let height = |k: usize, steady: bool| {
+                let (area, ..) = drawn(&ctx, width as f32, |ui| {
+                    let first = Stat::new(&captions[k], "+US$ 19 mi");
+                    let first = if steady {
+                        first.steady(&captions)
+                    } else {
+                        first
+                    };
+                    let rest = Stat::new("Juros", "−US$ 38 mi");
+                    summary(ui, &[first, rest, rest, rest]);
+                });
+                area.height()
+            };
+            jumps += usize::from(height(0, false) != height(1, false));
+            let kept = [0, 1, 2].map(|k| height(k, true));
+            assert!(
+                kept.iter().all(|h| (h - kept[0]).abs() < 0.1),
+                "{width}: {kept:?}"
+            );
+        }
+        assert!(
+            jumps > 0,
+            "no width where the date alone moves what is under it"
+        );
+    }
 
     pub(crate) fn context() -> egui::Context {
         let ctx = egui::Context::default();

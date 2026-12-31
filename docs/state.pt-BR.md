@@ -306,6 +306,12 @@ o valor real da dívida, os juros e o crédito.
   sobe 1 (perde 10 % ao ano: o prêmio fica alto por anos). Quando os juros passam de metade da
   receita, o Estado reestrutura 40 % de toda a dívida fora do banco central. No máximo um calote
   por ano.
+  - **Só com dívida que pese** (chave `default_needs_debt`, desligada; ligada no perfil do jogo): o
+    calote por caixa negativo exige dívida externa de pelo menos 10 % da receita anual, somando a
+    em moeda estrangeira, a em moeda própria na mão de estrangeiros e a devida a outros governos.
+    O caixa arma o gatilho devendo 13 semanas de receita; perdoar metade de menos de 5 semanas não
+    resolve o caixa e custa três anos de crédito. O número é valor de desenho. Desligada, qualquer
+    dívida externa basta.
 - **O caso japonês** sai das regras: dívida alta em moeda própria, comprada em casa, com poupança
   sobrando, tem prêmio negativo e juro no piso, e não há calote porque não há serviço em moeda
   estrangeira; dois quintos do PIB em dólar com pouca poupança passam do limite e dão calote (teste
@@ -384,7 +390,7 @@ impostos.
   vence, e a obra muda de lugar na fila mas não se constrói mais rápido.
 - **Tela.** O Orçamento ganha uma linha por alavanca, com "Regra histórica" e "Fixado", o valor da
   regra ao lado do fixado e o efeito estimado. Tudo pelo teclado, como os impostos. D6 fica nas
-  Agendas, e D9 em Moeda e dívida.
+  Agendas, e D9 em Dívida.
 - **CPU.** Uma conta escalar por país por semana em D1 a D5 e D9. D8 ordena até 200 obras por país
   por mês. Nada mensurável no tick. O PR mede 10 anos contra o `main`.
 
@@ -415,6 +421,11 @@ impostos.
   país, a arrecadação cai na proporção que falta; acima deles, não sobe. É a ideia de capacidade
   fiscal de Besley e Persson (2009, AER 99(4)). Entra como `fiscal_capacity` em `data/rules.ron`,
   desligada, e o PR traz a elasticidade e a conta.
+
+- **Previsão para a tela (`econ::payroll::ahead`):** servidores, clero, custo da semana e parte do
+  imposto que se consegue cobrar, em 1, 3 e 12 meses, com a alavanca em vigor ou com uma ainda não
+  escolhida. Usa as mesmas funções do mês e da semana. Mantém fixos a população, o salário e o caixa
+  de hoje, e a tela precisa dizer isso. Os soldados ficam de fora: seguem as forças.
 
 ### D2. Salário público
 
@@ -611,7 +622,7 @@ de renda e no de consumo, e o `view` diz a fração perdida (`uncollected`) e o 
 no caixa (`week_effect`).
 
 1. D1, D2, D4 e D5: escalares do orçamento, comando e tela no Orçamento.
-2. D3 com `military_room`, junto com a guerra, e D9 em Moeda e dívida.
+2. D3 com `military_room`, junto com a guerra, e D9 em Dívida.
 3. D8, a fila com a lista do jogador.
 4. D6 nas Agendas, com ponto de restauração.
 
@@ -1256,7 +1267,7 @@ estar medida contra a faixa.
 
 ### Fatias seguintes (aprovadas, por fazer)
 
-5. **Telas e decisões.** Agendas: aderir, sair, defender ou desvalorizar. Governo → Moeda e dívida:
+5. **Telas e decisões.** Agendas: aderir, sair, defender ou desvalorizar. Governo → Moeda:
    a linha do câmbio ("Regra histórica" ou "Fixado"), a reserva, a cobertura, o balanço do ano e o
    controle de capital.
 6. **Conferências.** O Reino Unido de 1925 a 1931 (volta a US$ 4,86, taxa do banco de 4 a 5 %,

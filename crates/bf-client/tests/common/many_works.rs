@@ -18,6 +18,11 @@ pub fn queued(s: &Session) -> usize {
 
 /// Brazil in February 1925, with the switches of `play` and at least `n` public works.
 pub fn campaign(n: usize) -> Session {
+    campaign_alike(0, n)
+}
+
+/// [`campaign`] whose queue begins with `alike` works of trade in one state.
+pub fn campaign_alike(alike: usize, n: usize) -> Session {
     GameData::open_with_profile("play");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data = GameData::load(&root).expect("game data");
@@ -41,7 +46,19 @@ pub fn campaign(n: usize) -> Session {
             None,
         )
         .expect("the works");
-        let left = n - queued(&s);
+        if round == 0 && alike > 0 {
+            // Trade is not a public service: the state orders it with the factories.
+            let trade = v.factories.iter().find(|b| b.building == "trade_center");
+            let trade = trade.expect("the state builds trade");
+            for _ in 0..alike {
+                s.submit(GameCommand::AddWork {
+                    tag: TAG.into(),
+                    region: trade.regions[0].region,
+                    kind: trade.kind,
+                });
+            }
+        }
+        let left = (n - queued(&s)).saturating_sub(if round == 0 { alike } else { 0 });
         let sites: Vec<(u32, u16)> = (v.buildable.iter().chain(v.factories.iter()))
             .flat_map(|b| b.regions.iter().map(move |r| (r.region, b.kind)))
             .collect();

@@ -347,7 +347,7 @@ fn half_the_programme_budget_halves_demand_and_delivered_research_credit() {
         expansion: share,
         ..Default::default()
     }
-    .fund_orders(&mut demand, 1);
+    .fund_orders(&mut demand, 1, 1);
     p.fund(share);
     assert_eq!(demand, vec![(0, n(25))]);
     assert_eq!(p.buying, demand);
@@ -388,7 +388,7 @@ fn conversion_credit_tracks_both_demand_and_payment_even_in_a_five_week_month() 
     };
     for _ in 0..5 {
         let mut orders = [(0, n(50))];
-        plan.fund_orders(&mut orders, 0);
+        plan.fund_orders(&mut orders, 0, 0);
         assert_eq!(orders[0].1, n(25));
         market.buy_ratio[0] = F::ONE;
         plan.record_conversion(&orders, &market);
@@ -608,4 +608,16 @@ fn d3_wartime_orders_and_conversion_use_credit_before_extra_civilian_goods() {
     assert_eq!(p.account.purchase_funded, n(45));
     assert_eq!(p.account.purchase_wanted, milli(67500));
     assert_eq!(p.account.starts, n(0));
+}
+
+#[test]
+fn laboratory_orders_are_neither_nuclear_nor_retooling_purchases() {
+    let mut orders = [(1, n(10)), (2, n(10)), (3, n(10))];
+    let plan = Plan {
+        expansion: milli(500),
+        retool: milli(200),
+        ..Default::default()
+    };
+    plan.fund_orders(&mut orders, 1, 2);
+    assert_eq!(orders, [(1, n(5)), (2, n(10)), (3, n(2))]);
 }

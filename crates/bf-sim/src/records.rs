@@ -177,6 +177,8 @@ pub enum TransferKind {
     Tribute,
     /// What an occupier takes (`war::system`).
     Occupation,
+    /// The price of a supply contract over the world's, or under it (`supply_deal`).
+    Supply,
 }
 
 /// What one treasury paid another in a year, by kind.

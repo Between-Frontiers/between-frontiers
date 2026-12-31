@@ -70,6 +70,14 @@
         // land, accepts a peace at no loss once 52 weeks pass without either side taking land
         // with 10 per mille of its owner's people. DESIGN VALUES, both.
         will: Some((still_weeks: 52, still_share: 10)),
+        // What a state neither occupied nor claimed costs in a peace asked of a government that
+        // wants out and has not fallen (switch land_price_in_war, off), thousandths of a year of
+        // its value added: `full` at full support with nothing occupied, `floor` with no support
+        // left; a colony costs `colony` per mille of it. The end of the war never pays for more
+        // than `share` per mille of the land, times the square of the support lost. DESIGN
+        // VALUES, all four; `share` aims at a country at the end of its strength giving up about
+        // an eighth of its land, as Germany did in 1919.
+        land: Some((floor: 100, full: 1000, colony: 250, share: 150)),
         // From the collapse to the fall: Ludendorff asked for an armistice at the end of
         // September 1918, the Kaiser abdicated on 9 November.
         revolution_weeks: 6,
@@ -298,6 +306,26 @@
             defect: 1000,
             after_defeat: 500,
             pairs: [("CHN", "CSR"), ("ESP", "NSP")],
+            // Switch civil_war_any, off (docs/war.pt-BR.md, "Guerra civil em qualquer país"): any
+            // country, for the form of government (the marks above) or for the land. ALL DESIGN
+            // VALUES.
+            any: Some((
+                // The movement grows at twice its pace in the year after a refusal.
+                refusal_growth: 2000,
+                land: (
+                    movement: "agrarian_reform",
+                    pace: 3000,
+                    strong: 400,
+                    mark: 50,
+                    legitimacy_max: 700,
+                ),
+                // Ten soldiers for each thousand people hold a state.
+                held: 10,
+                // The rebels' irregulars, per thousand people of the country.
+                arms_cap: 10,
+                // Killed, wounded and captured of both sides in a year, per million people.
+                loss_cap: 2500,
+            )),
         )),
     )),
     // Fronts drawn by the player and divisions sent one by one (`war::fronts`; switch `fronts`,

@@ -19,7 +19,7 @@ use bf_sim::politics::{
     Measure, MovementsFile, Politics, ScenarioLawsFile, Scope,
 };
 use bf_sim::polity::{self, Enactor, LawChangeRecord, MovementState, PoliticsState, TaxContext};
-use bf_sim::research::{Stage, TechTree};
+use bf_sim::research::TechTree;
 use bf_sim::rollout::Reading as HoldReading;
 use bf_sim::scenario::CountriesFile;
 use laplace_schelling::calendar::Date;
@@ -46,9 +46,9 @@ pub struct Live {
     pub pending: Vec<u16>,
     /// Law changes of the campaign, oldest first.
     pub changes: Vec<LawChangeRecord>,
-    /// Laws the country lacks the technology to enter, with the technology's key and the stage
-    /// asked for (`law_needs_tech`, [`Live::locks`]).
-    pub locked: Vec<(u16, String, Stage)>,
+    /// Laws the country lacks the technology to enter, with the technology's key and the i18n
+    /// key of the stage asked for (`law_needs_tech`, [`Live::locks`]).
+    pub locked: Vec<(u16, String, &'static str)>,
     /// The laws that take time (`law_takes_time`, [`Live::terms`]); `None` with the switch off.
     pub bills: Option<Bills>,
     /// Ruling by decree (`rule_by_decree`, [`Live::by_decree`]); `None` with the switch off.
@@ -172,7 +172,9 @@ impl Live {
         self.locked = (0..politics.laws.len())
             .filter_map(|l| {
                 let (t, stage) = politics.law_needs(&world.research, c, l)?;
-                Some((l as u16, tree.techs[usize::from(t)].key.clone(), stage))
+                let t = usize::from(t);
+                let stage = tree.stage_key(t, stage);
+                Some((l as u16, tree.techs[t].key.clone(), stage))
             })
             .collect();
         self
@@ -330,7 +332,7 @@ pub enum Blocked<'a> {
     /// A law of the group fell, and nobody brings the subject back before this day.
     Resting(Date),
     /// The country lacks a technology (its key) at the stage the law asks for.
-    NeedsTech(&'a str, Stage),
+    NeedsTech(&'a str, &'static str),
 }
 
 /// The politics catalogue and the scenario's laws, read once from `data/`.
@@ -796,7 +798,7 @@ impl LawsView {
     }
 
     /// The technology (its key) and the stage the country lacks to enter `law`.
-    pub fn lock(&self, law: usize) -> Option<(&str, Stage)> {
+    pub fn lock(&self, law: usize) -> Option<(&str, &'static str)> {
         let mut all = self.live.as_ref()?.locked.iter();
         let found = all.find(|(l, ..)| usize::from(*l) == law);
         found.map(|(_, tech, stage)| (tech.as_str(), *stage))
@@ -1085,14 +1087,14 @@ mod tests {
             movements: Vec::new(),
             pending: Vec::new(),
             changes: Vec::new(),
-            locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
+            locked: vec![(other as u16, "radio".into(), "prototype")],
             bills: None,
             decrees: None,
             holding: None,
             taxes: None,
             board: None,
         });
-        let waits = Blocked::NeedsTech("radio", Stage::Prototype);
+        let waits = Blocked::NeedsTech("radio", "prototype");
         assert_eq!(view.propose(other).err(), Some(waits));
         // The law in force is in force, whatever the country knows.
         assert_eq!(view.propose(current).err(), Some(Blocked::InForce));
@@ -1206,7 +1208,7 @@ mod tests {
             movements: Vec::new(),
             pending: Vec::new(),
             changes: Vec::new(),
-            locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
+            locked: vec![(other as u16, "radio".into(), "prototype")],
             bills: None,
             decrees: None,
             holding: None,
@@ -1217,7 +1219,7 @@ mod tests {
         assert_eq!(view.in_force(taxation), Some(other));
         // A law in force is held whatever it asks for; the way back to it would be closed.
         assert_eq!(view.propose(other), Err(Blocked::InForce));
-        assert_eq!(view.lock(other), Some(("radio", Stage::Prototype)));
+        assert_eq!(view.lock(other), Some(("radio", "prototype")));
         let first = base.in_force(taxation).unwrap();
         assert!(view.lock(first).is_none() && view.propose(first).is_ok());
         let stances = view.stances(base.in_force(taxation).unwrap());

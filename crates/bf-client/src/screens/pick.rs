@@ -68,7 +68,7 @@ impl State {
             let born = crate::newborn::births(&session.world().borders.changes);
             world.apply_borders(&owners_of(session.world(), world), &born);
             // The save's own figures, not 1925's: a country born in the campaign has people.
-            world.live = crate::live::read(session.world(), session.clock().date)
+            world.live = crate::live::read(session.world(), session.clock().date, None)
                 .map(|f| crate::world::FigureTable::live(&world.countries, &f));
         }
         Self {
@@ -134,15 +134,17 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
     }
     let size = super::lens_panel::size(ui.ctx(), view.lens, rect.height() * 0.6);
     let origin = egui::pos2(rect.left() + 12.0, rect.bottom() - 12.0 - size.y);
-    super::lens_panel::show(
-        ui,
-        Rect::from_min_size(origin, size),
-        &shared.i18n,
-        world,
-        view,
-        world.start.year,
-        None,
-    );
+    let modes = Rect::from_min_size(origin, size);
+    let sidebar = if state.selected.is_some() {
+        SIDEBAR_W + space::LG
+    } else {
+        0.0
+    };
+    // A narrow screen has no room for the map modes beside the country's sheet: they wait for it
+    // to close, rather than going on under it.
+    if modes.right() <= rect.right() - sidebar {
+        super::lens_panel::show(ui, modes, &shared.i18n, world, view, world.start.year, None);
+    }
 
     // Back
     let back = Rect::from_min_size(
@@ -180,11 +182,6 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
         ("pick-title", "pick-hint")
     };
     let (title, hint) = (shared.i18n.tr(title), shared.i18n.tr(hint));
-    let sidebar = if state.selected.is_some() {
-        SIDEBAR_W + space::LG
-    } else {
-        0.0
-    };
     let banner = banner_rect(rect, buttons, sidebar, |width| {
         let line = |text: &str, font| {
             let color = egui::Color32::PLACEHOLDER;

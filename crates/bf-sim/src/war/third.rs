@@ -344,17 +344,17 @@ fn full_power(mil: &super::catalogue::Military, world: &GameWorld, country: usiz
     let Some(c) = world.war.countries.get(country) else {
         return Fixed::ZERO;
     };
-    let mut equipment: Vec<(u16, Fixed)> = Vec::new();
+    let mut fire = super::calc::ArmyFire::default();
     for f in c
         .formations
         .iter()
         .filter(|f| mil.types[f.unit as usize].domain == super::catalogue::Domain::Land)
     {
-        for (g, q) in &mil.spec(f.unit, f.generation as usize).equipment {
-            equipment.push((*g, *q * f.elements));
-        }
+        let full = &mil.spec(f.unit, f.generation as usize).equipment;
+        let held: Vec<(u16, Fixed)> = full.iter().map(|(g, q)| (*g, *q * f.elements)).collect();
+        fire.add(mil, f.unit, super::state::men(mil, f), &held);
     }
-    mil.land_fire(&equipment)
+    fire.total(mil)
 }
 
 /// Whether `party` would honour a call against an enemy of combat power `enemy`, with its side

@@ -84,14 +84,87 @@ impl Stage {
         }
     }
 
-    pub fn next(self) -> Option<Stage> {
+    /// The stage after this one. A practice (`Switches::practice_path`) has no prototype: what is
+    /// understood goes straight to the first places that apply it.
+    pub fn next(self, practice: bool) -> Option<Stage> {
         match self {
             Stage::Unknown => Some(Stage::Science),
+            Stage::Science if practice => Some(Stage::Industrial),
             Stage::Science => Some(Stage::Prototype),
             Stage::Prototype => Some(Stage::Industrial),
             Stage::Industrial => Some(Stage::Diffused),
             Stage::Diffused => None,
         }
+    }
+}
+
+/// Who takes a practice to people (`TechnologyDef::practice`, `Switches::practice_path`): the
+/// service whose reach sets its pace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Practice {
+    /// Its stage is read from the primary enrolment.
+    PrimarySchool,
+    /// Its stage is read from the higher enrolment.
+    HigherEducation,
+    /// Reaches whom the secondary school reaches.
+    DistanceLearning,
+    /// Reaches whom the hospitals reach.
+    Health,
+    /// Shops, firms and farms: as far as the technologies it requires have arrived.
+    Business,
+}
+
+/// The enrolment, per ten thousand of the ages of a school level, that puts a practice in the
+/// innovation stage and in the diffused one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnrolmentCuts {
+    /// Index into the school levels: primary, secondary, tertiary.
+    pub level: usize,
+    pub innovation: u16,
+    pub diffused: u16,
+}
+
+impl Practice {
+    /// The cuts of the practices whose stage is a reading of the enrolment. Higher education: mass
+    /// above 15 % of the age (Trow 2000, p. 7) and universal past a third or a half (p. 1; the half
+    /// is a design value, as are the primary school's cuts).
+    pub fn cuts(self) -> Option<EnrolmentCuts> {
+        let (level, innovation, diffused) = match self {
+            Practice::PrimarySchool => (0, 2_500, 8_000),
+            Practice::HigherEducation => (2, 1_500, 5_000),
+            _ => return None,
+        };
+        Some(EnrolmentCuts {
+            level,
+            innovation,
+            diffused,
+        })
+    }
+}
+
+impl EnrolmentCuts {
+    /// Stage and progress `enrolment` puts a country at, never below `stage`.
+    pub fn read(self, stage: Stage, enrolment: u16) -> (Stage, Fixed) {
+        let reached = if enrolment >= self.diffused {
+            Stage::Diffused
+        } else if enrolment >= self.innovation {
+            Stage::Industrial
+        } else {
+            Stage::Unknown
+        };
+        let stage = stage.max(reached);
+        let part = |from: u16, to: u16| {
+            Fixed::from_ratio(
+                i64::from(enrolment.clamp(from, to) - from),
+                i64::from(to - from),
+            )
+        };
+        let progress = match stage {
+            Stage::Science => part(0, self.innovation),
+            Stage::Industrial => part(self.innovation, self.diffused),
+            _ => Fixed::ZERO,
+        };
+        (stage, progress)
     }
 }
 
@@ -142,6 +215,11 @@ pub struct TechnologyDef {
     /// reaches it otherwise.
     #[serde(default)]
     pub programme_only: bool,
+    /// A practice: a country takes it by teaching people, in the school, the clinic, the shop, the
+    /// firm or the farm, to use what is already sold or made by another technology. Read with
+    /// `Switches::practice_path`; without it, every technology is a product.
+    #[serde(default)]
+    pub practice: Option<Practice>,
     /// Stage on 1 January 1925; omitted means unknown everywhere.
     #[serde(default)]
     pub start: Option<Start>,
@@ -184,6 +262,13 @@ pub struct Tech {
     pub state_buyer: bool,
     /// Reached only by a country with a nuclear programme (`TechDef::programme_only`).
     pub programme_only: bool,
+    /// `TechnologyDef::practice`; `None` everywhere with `Switches::practice_path` off.
+    pub practice: Option<Practice>,
+    /// Taken by teaching people, whatever the switch: the screens give it three stages
+    /// ([`Tech::shown`]).
+    pub taught: bool,
+    /// The enrolment of 1925 by tag, for a practice read from it: what its gain is counted from.
+    pub enrolment_1925: Vec<(String, u16)>,
     pub start: Option<Start>,
 }
 
@@ -192,6 +277,76 @@ impl Tech {
     /// it first worked anywhere.
     pub fn science_from(&self) -> i32 {
         self.demonstrated - 3
+    }
+
+    /// Years between the first use and the use at scale in history, at least two.
+    pub fn interval(&self) -> i64 {
+        i64::from((self.industrialized - self.demonstrated).max(2))
+    }
+
+    /// Years a practice takes from the idea to the first places that apply it, at full reach: the
+    /// interval of history and the three years the prototype took.
+    pub fn practice_years(&self) -> i64 {
+        self.interval() + 3
+    }
+
+    /// Weight of a stage in productivity and effects. A product gives half at the industrial stage;
+    /// a practice, from a tenth to all of it, as it spreads.
+    pub fn weight(&self, stage: Stage, progress: Fixed) -> Fixed {
+        match stage {
+            Stage::Industrial if self.practice.is_some() => {
+                Fixed::from_ratio(1, 10)
+                    + Fixed::from_ratio(9, 10) * progress.clamp(Fixed::ZERO, Fixed::ONE)
+            }
+            Stage::Industrial => Fixed::from_ratio(1, 2),
+            Stage::Diffused => Fixed::ONE,
+            _ => Fixed::ZERO,
+        }
+    }
+
+    /// A practice has no prototype: a country at one, from before `Switches::practice_path`, goes
+    /// back to the idea with the share of the longer way it had already done. Anything else stays
+    /// as it is, so doing it again changes nothing.
+    pub fn without_prototype(&self, stage: Stage, progress: Fixed) -> (Stage, Fixed) {
+        if self.practice.is_none() || stage != Stage::Prototype {
+            return (stage, progress);
+        }
+        (Stage::Science, self.past_prototype(progress))
+    }
+
+    /// Of the way from the idea to the first places that apply it, what is done at `progress` of a
+    /// prototype.
+    fn past_prototype(&self, progress: Fixed) -> Fixed {
+        let left = Fixed::ONE - progress.clamp(Fixed::ZERO, Fixed::ONE);
+        Fixed::ONE - left * self.interval() / self.practice_years()
+    }
+
+    /// Stage and progress as the screens tell them. What is taught goes from the idea to innovation
+    /// and to everywhere, also where the simulation makes a prototype of it (`practice_path` off):
+    /// that prototype is the second part of the way out of the idea.
+    pub fn shown(&self, stage: Stage, progress: Fixed) -> (Stage, Fixed) {
+        if !self.taught || self.practice.is_some() {
+            return (stage, progress);
+        }
+        match stage {
+            Stage::Science => {
+                let whole = progress.clamp(Fixed::ZERO, Fixed::ONE);
+                (stage, whole * self.past_prototype(Fixed::ZERO))
+            }
+            Stage::Prototype => (Stage::Science, self.past_prototype(progress)),
+            _ => (stage, progress),
+        }
+    }
+
+    /// Stage and progress `tag` starts 1925 at, given its stage in the data.
+    pub fn opening(&self, stage: Stage, tag: &str) -> (Stage, Fixed) {
+        let (stage, progress) = self.without_prototype(stage, Fixed::ZERO);
+        let cuts = self.practice.and_then(Practice::cuts);
+        let enrolment = self.enrolment_1925.iter().find(|(t, _)| t == tag);
+        match (cuts, enrolment) {
+            (Some(cuts), Some(&(_, e))) => cuts.read(stage, e),
+            _ => (stage, progress),
+        }
     }
 }
 
@@ -364,6 +519,9 @@ impl TechTree {
                 effects,
                 state_buyer: d.state_buyer,
                 programme_only: d.programme_only,
+                practice: d.practice,
+                taught: d.practice.is_some(),
+                enrolment_1925: Vec::new(),
                 start: d.start.clone(),
             });
         }
@@ -447,6 +605,60 @@ impl TechTree {
         })
     }
 
+    /// The practices take the enrolment of 1925, by country and school level.
+    pub fn with_enrolment(mut self, of_1925: &[(String, [u16; 3])]) -> Self {
+        for t in &mut self.techs {
+            if let Some(cuts) = t.practice.and_then(Practice::cuts) {
+                t.enrolment_1925 = (of_1925.iter())
+                    .map(|(tag, e)| (tag.clone(), e[cuts.level]))
+                    .collect();
+            }
+        }
+        self
+    }
+
+    /// The i18n suffix of `stage` for technology `tech`: the industrial stage of what is taught is
+    /// called innovation (`tech-stage-innovation`), and it has no prototype.
+    pub fn stage_key(&self, tech: usize, stage: Stage) -> &'static str {
+        match stage {
+            Stage::Industrial if self.is_taught(tech) => "innovation",
+            Stage::Prototype if self.is_taught(tech) => Stage::Science.key(),
+            _ => stage.key(),
+        }
+    }
+
+    /// The stage reached by technology `tech` and the one it is on the way to, for the i18n key on
+    /// its card.
+    pub fn card_key(&self, tech: usize, stage: Stage) -> &'static str {
+        match self.stage_key(tech, stage) {
+            "science" if self.is_taught(tech) => "practice-science",
+            key => key,
+        }
+    }
+
+    /// Whether the screens give technology `tech` three stages, whatever the switch.
+    pub fn is_taught(&self, tech: usize) -> bool {
+        self.techs.get(tech).is_some_and(|t| t.taught)
+    }
+
+    /// Without `Switches::practice_path` every technology spreads as a product.
+    pub fn products_only(mut self) -> Self {
+        for t in &mut self.techs {
+            t.practice = None;
+        }
+        self
+    }
+
+    /// Whether any technology spreads as a practice (`Switches::practice_path`).
+    pub fn has_practices(&self) -> bool {
+        self.techs.iter().any(|t| t.practice.is_some())
+    }
+
+    /// Whether technology `tech` spreads as a practice.
+    pub fn is_practice(&self, tech: usize) -> bool {
+        self.techs.get(tech).is_some_and(|t| t.practice.is_some())
+    }
+
     /// Stage of `tech` on 1 January 1925 in the country `tag`.
     pub fn start_stage(&self, tech: usize, tag: &str) -> Stage {
         self.techs[tech].start.as_ref().map_or(Stage::Unknown, |s| {
@@ -482,25 +694,27 @@ pub struct ResearchState {
 impl ResearchState {
     /// The 1925 state for the given country tags, in market order.
     pub fn initial<'a>(tree: &TechTree, tags: impl IntoIterator<Item = &'a str>) -> Self {
-        let stage: Vec<Vec<Stage>> = tags
+        let (stage, progress): (Vec<Vec<Stage>>, Vec<Vec<Fixed>>) = tags
             .into_iter()
             .map(|tag| {
-                (0..tree.techs.len())
-                    .map(|t| tree.start_stage(t, tag))
-                    .collect()
+                (tree.techs.iter().enumerate())
+                    .map(|(t, tech)| tech.opening(tree.start_stage(t, tag), tag))
+                    .unzip()
             })
-            .collect();
+            .unzip();
         let n = stage.len();
         let mut firsts = vec![[0i32; 5]; tree.techs.len()];
         for (t, first) in firsts.iter_mut().enumerate() {
             for s in Stage::ALL.into_iter().skip(1) {
-                if stage.iter().any(|c| c[t] >= s) {
+                if stage.iter().any(|c| c[t] >= s)
+                    && !(s == Stage::Prototype && tree.is_practice(t))
+                {
                     first[s as usize] = 1925;
                 }
             }
         }
         Self {
-            progress: vec![vec![Fixed::ZERO; tree.techs.len()]; n],
+            progress,
             focus: vec![None; n],
             points: vec![Fixed::ZERO; n],
             effects: vec![[Fixed::ZERO; 5]; n],

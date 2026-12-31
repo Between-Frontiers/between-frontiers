@@ -2,9 +2,6 @@
 //! `farm_productivity_seed`, `jobs_beyond_town_room` and `farm_gap_closes`, all off;
 //! docs/trades-1925.pt-BR.md, "As chaves da OF1").
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,10 +9,9 @@ use bf_sim::data::GameData;
 use bf_sim::econ::prof;
 use bf_sim::econ::yearly::Yearly;
 use bf_sim::game::GameWorld;
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::schedule::{System, TickCtx};
 use laplace_schelling::{Date, Fixed};
-use old_war::before_126;
 
 const SEED: &str = "farm_productivity_seed,jobs_beyond_town_room";
 
@@ -32,6 +28,7 @@ fn yearly(d: &GameData, farm_gap: bool) -> Yearly {
         family_hours: false,
         real_loss: false,
         if_sold: false,
+        nuclear_capital: false,
         cat: Arc::clone(&d.catalogue),
         tree: None,
         wage_floor: false,
@@ -95,83 +92,6 @@ fn the_catalogue_changes_only_under_its_switch() {
         assert_eq!(b.1, clerks / 2);
         assert_eq!((a.0, a.3), (b.0, b.3), "the output and the staff in all");
         assert_eq!(a, level(&banks, "trade_center", method, "services"));
-    }
-}
-
-/// Without the seed no farm has a productivity of its own, no plant is changing method, no law
-/// waits for the years, nobody is counted as laid off and no share has a price or mood and no rounding, ended claim, tension, rearmament, land's pay, training, rivalry or custom is kept, so the save's last
-/// fields are empty: a save of version 82, 83, 84, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109 or 110, which lacks some of them, opens as the same world.
-#[test]
-fn saves_of_82_to_110_open_in_111() {
-    let w = data("").new_world();
-    assert!(w.farms.is_empty() && w.switching.is_empty() && w.livelihood.is_empty());
-    assert!(w.farm_pay.is_empty());
-    assert!(w.farm_land.is_empty() && w.monuments.is_empty() && w.tractors.is_empty());
-    assert!(
-        w.shares.is_empty()
-            && w.mood.is_empty()
-            && w.remainders.is_empty()
-            && w.claim_memory.is_empty()
-            && w.agenda_tension.is_empty()
-            && w.rearmament.is_empty()
-            && w.training.is_empty()
-            && w.rivalry.is_empty()
-            && w.family_custom.is_empty()
-    );
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
-    let at = WORLD_MAGIC.len();
-    assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
-    // Before the strikes in peace.
-    assert!(w.strikes.is_empty());
-    assert_eq!(b.pop(), Some(0), "the empty strikes");
-    b[at..at + 4].copy_from_slice(&110u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
-    // Before the records, whose thirteen parts are empty.
-    assert!(w.records.is_empty());
-    for _ in 0..13 {
-        assert_eq!(b.pop(), Some(0), "the empty records");
-    }
-    b[at..at + 4].copy_from_slice(&109u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
-    // Before the levels of mobilization.
-    assert!(w.mobilization.is_empty());
-    assert_eq!(b.pop(), Some(0), "the empty levels of mobilization");
-    b[at..at + 4].copy_from_slice(&108u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
-    // Before the treasury folder, whose levers are variants at the end.
-    b[at..at + 4].copy_from_slice(&107u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
-    // Before the productivity of industry and of services.
-    assert!(w.sectors.is_empty());
-    assert_eq!(b.pop(), Some(0), "the empty sectors");
-    b[at..at + 4].copy_from_slice(&106u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
-    // Before the defence, research and works folders, whose levers, motives and act are variants
-    // at the end.
-    for old in [105u32, 104, 103] {
-        b[at..at + 4].copy_from_slice(&old.to_le_bytes());
-        assert_eq!(decode_world(&b).unwrap(), w);
-    }
-    // Before the life of 1925.
-    assert!(w.life_start.is_empty());
-    assert_eq!(b.pop(), Some(0), "the empty life of 1925");
-    for old in [102u32, 101] {
-        b[at..at + 4].copy_from_slice(&old.to_le_bytes());
-        assert_eq!(decode_world(&b).unwrap(), w);
-    }
-    // Before the folders of the government, whose five parts are empty.
-    assert!(w.delegation.is_empty());
-    for _ in 0..5 {
-        assert_eq!(b.pop(), Some(0), "the empty folders");
-    }
-    b[at..at + 4].copy_from_slice(&100u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
-    for old in [
-        99u32, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 86, 84, 83, 82,
-    ] {
-        assert_eq!(b.pop(), Some(0), "the empty field after {old}");
-        b[at..at + 4].copy_from_slice(&old.to_le_bytes());
-        assert_eq!(decode_world(&b).unwrap(), w);
     }
 }
 

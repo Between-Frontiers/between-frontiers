@@ -16,10 +16,14 @@
 use std::collections::BTreeMap;
 
 use laplace_schelling::hash::{HashState, StateHasher};
-use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
+use laplace_schelling::schedule::{Cadence, TickCtx};
 use serde::{Deserialize, Serialize};
 
-use crate::game::GameWorld;
+use crate::access::{Rule, view};
+use crate::demography::DemographyState;
+use crate::econ::Economy;
+
+use super::state::WarState;
 
 /// A whole memory, in the state's unit (per million).
 pub const WHOLE: u32 = 1_000_000;
@@ -101,13 +105,13 @@ impl HashState for WarMemory {
 
 /// Each market's deaths last month per million of its people: the regions' yearly death rates
 /// (`demography::Vital::deaths`, per thousand) weighted by their people, over twelve.
-pub fn deaths_per_million(world: &GameWorld) -> Vec<u32> {
-    let n = world.econ.markets.len();
+pub fn deaths_per_million(econ: &Economy, demography: &DemographyState) -> Vec<u32> {
+    let n = econ.markets.len();
     let mut dead = vec![0i128; n];
     let mut people = vec![0i128; n];
-    for (ri, r) in world.econ.regions.iter().enumerate() {
+    for (ri, r) in econ.regions.iter().enumerate() {
         let m = usize::from(r.market);
-        let Some(v) = world.demography.vital.get(ri) else {
+        let Some(v) = demography.vital.get(ri) else {
             continue;
         };
         if m >= n {
@@ -132,8 +136,8 @@ pub fn deaths_per_million(world: &GameWorld) -> Vec<u32> {
 }
 
 /// The enemy whose war `c` remembers: the leader of the other side of its first war.
-fn enemy(world: &GameWorld, c: u16) -> Option<u16> {
-    world.war.conflicts.wars.iter().find_map(|w| {
+fn enemy(war: &WarState, c: u16) -> Option<u16> {
+    war.conflicts.wars.iter().find_map(|w| {
         if w.side_a.contains(&c) {
             w.side_b.first().copied()
         } else if w.side_b.contains(&c) {
@@ -145,8 +149,8 @@ fn enemy(world: &GameWorld, c: u16) -> Option<u16> {
 }
 
 /// A month: the memories fall by the month's deaths, then the wars under way leave theirs.
-pub fn month(rules: &MemoryRules, world: &GameWorld) -> WarMemory {
-    let deaths = deaths_per_million(world);
+pub fn month(rules: &MemoryRules, world: MemoryReads<'_>) -> WarMemory {
+    let deaths = deaths_per_million(world.econ, world.demography);
     let mut out: BTreeMap<(u16, u16), (u32, u32)> = BTreeMap::new();
     for m in &world.war_memory.pairs {
         let d = u64::from(deaths.get(usize::from(m.country)).copied().unwrap_or(0));
@@ -154,7 +158,7 @@ pub fn month(rules: &MemoryRules, world: &GameWorld) -> WarMemory {
         out.insert((m.country, m.against), (fall(m.losses), fall(m.occupation)));
     }
     for (c, i) in &world.war.record.inputs {
-        let Some(against) = enemy(world, *c) else {
+        let Some(against) = enemy(world.war, *c) else {
             continue;
         };
         let losses = (u128::from(i.killed_per_million) * u128::from(WHOLE)
@@ -179,12 +183,24 @@ pub fn month(rules: &MemoryRules, world: &GameWorld) -> WarMemory {
     }
 }
 
+view! {
+    /// What the month of the memories reads.
+    pub struct MemoryReads reads { econ, demography, war, war_memory }
+}
+
+view! {
+    /// What it writes.
+    pub struct MemoryWrites writes { war_memory } reads {}
+}
+
 /// The monthly step (`Switches::war_memory`).
 pub struct MemoryMonth {
     pub rules: MemoryRules,
 }
 
-impl System<GameWorld> for MemoryMonth {
+impl Rule for MemoryMonth {
+    type Reads<'a> = MemoryReads<'a>;
+    type Writes<'a> = MemoryWrites<'a>;
     type Changes = Option<WarMemory>;
 
     fn name(&self) -> &'static str {
@@ -195,22 +211,14 @@ impl System<GameWorld> for MemoryMonth {
         Cadence::Monthly { day: 8 }
     }
 
-    fn access(&self) -> Access {
-        Access::new()
-            .read(crate::econ::week::ECON)
-            .read(crate::demography::DEMOGRAPHY)
-            .read(super::state::WAR)
-            .write(super::state::WAR)
-    }
-
-    fn compute(&self, _ctx: &TickCtx, world: &GameWorld) -> Self::Changes {
+    fn compute(&self, _ctx: &TickCtx, world: MemoryReads<'_>) -> Self::Changes {
         let next = month(&self.rules, world);
-        (next != world.war_memory).then_some(next)
+        (next != *world.war_memory).then_some(next)
     }
 
-    fn apply(&self, _ctx: &TickCtx, changes: Self::Changes, world: &mut GameWorld) {
+    fn apply(&self, _ctx: &TickCtx, changes: Self::Changes, world: MemoryWrites<'_>) {
         if let Some(m) = changes {
-            world.war_memory = m;
+            *world.war_memory = m;
         }
     }
 }
@@ -218,6 +226,21 @@ impl System<GameWorld> for MemoryMonth {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The access the views give is the one this system declared by hand.
+    #[test]
+    fn the_scheduler_gets_the_access_of_the_views() {
+        use laplace_schelling::schedule::{Access, System};
+        let rules = MemoryRules { killed_full: 1 };
+        let by_hand = Access::new()
+            .read(crate::econ::week::ECON)
+            .read(crate::demography::DEMOGRAPHY)
+            .read(crate::war::state::WAR)
+            .write(crate::war::state::WAR);
+        let typed = crate::access::Typed(MemoryMonth { rules }).access();
+        assert_eq!(typed.reads(), by_hand.reads());
+        assert_eq!(typed.writes(), by_hand.writes());
+    }
 
     #[test]
     fn the_term_is_the_larger_memory_of_either() {

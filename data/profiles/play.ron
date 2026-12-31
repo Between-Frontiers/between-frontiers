@@ -28,10 +28,11 @@
         "crisis",
         "crisis_after_peace", "crisis_mobilise", "call_up_by_kit", "call_up_from_all",
         "conscript_payroll", "career_cadre", "customs_duties", "debt_worth_by_flow",
+        "default_needs_debt",
         "debtor_asks_relief", "demand_rest_as_debt", "demob_follows_war", "depot_ammunition", "market_mood",
         "no_army_no_orders", "peace_budget_pace", "peace_budget_gap", "founding_army", "depot_cap",
         "equip_abroad", "essential_men", "exact_front_fire",
-        "exact_front_share", "fiscal_capacity", "fallout_by_burst",
+        "exact_front_share", "exact_air_share", "infantry_cover", "fiscal_capacity", "fallout_by_burst",
         "fallout_deaths", "family_hours_unpaid", "farm_gap_closes", "farm_productivity_seed",
         "basics_by_own_goods", "state_firm_profit_once", "households_spend_spare",
         "cost_by_building", "upkeep_replaces_wear", "mechanized_works_by_technology",
@@ -55,9 +56,9 @@
         "method_by_input_loss", "migration_to_vacancy", "mothers_schooling_step", "negotiation",
         "new_level_family_hours", "occupation_resistance", "occupied_works", "occupier_works",
         "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
-        "payment_within_cash", "country_not_for_sale", "even_peace", "gone_countries_leave", "war_will", "payments_settle", "peace_army_by_class", "peace_army_budget",
-        "peace_ask_wait", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
-        "law_needs_tech", "tariff_offers", "peace_of_the_war", "mobilization_levels",
+        "payment_within_cash", "country_not_for_sale", "even_peace", "gone_countries_leave", "pact_by_reach", "war_will", "land_price_in_war", "payments_settle", "peace_army_by_class", "peace_army_budget",
+        "peace_ask_wait", "peace_request_stays", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
+        "law_needs_tech", "nuclear_capital", "tariff_offers", "peace_of_the_war", "mobilization_levels",
         "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
         "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
@@ -72,20 +73,41 @@
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
-        "generation_choice",
+        "generation_choice", "first_year_trade", "march_to_the_line",
+        "laws_take_hold", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
     ],
     left_out: {
         "budget_classes":
             "awaiting the paired spending, payroll and public works measurements",
+        "supply_contracts":
+            "over 101 years the world's product ends 8.3% lower on the mean of three pairs (13.3, 3.5 and 7.9), beyond the 7.0% three runs without it differ by; on once the cause is found (docs/trade.pt-BR.md, \"Contratos de fornecimento\")",
+        "colony_pace":
+            "off until measured over 101 years (docs/borders.pt-BR.md, \"Ritmo das colônias\")",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":
             "alternative of `no_army_no_orders`: with both on, that one prevails",
-        "laws_take_hold":
-            "on once the 101-year runs pass (docs/politics.pt-BR.md, \"Lei que entra aos poucos\")",
+        "civil_war_any":
+            "nearly every civil war ends after 57 days, the rebels giving up on the balance of strength alone; on once that is mended (docs/war.pt-BR.md, \"Guerra civil em qualquer país\")",
+        "state_tension":
+            "on with the map lens that shows it (docs/politics.pt-BR.md, \"Tensão por estado\")",
+        "legitimacy_at_home":
+            "off until measured over 101 years (docs/politics.pt-BR.md, \"Legitimidade em casa\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
+        "treasury_builds_own":
+            "failed its pair of 1925 to 1935: 11 countries lose more than 1 % of their revenue and one more defaults (docs/economy.pt-BR.md, \"O que o Tesouro paga é do Estado\")",
+        "practice_path":
+            "breaks the match with history: with it, deaths of 1950 to 2020 miss the record by 8 % more (docs/research.pt-BR.md, \"Caminho da prática\"); on once that is mended",
+        "exchange_moves_trade":
+            "waits for the measure of docs/trade.pt-BR.md (\"O câmbio e o comércio\") and the tariffs others raise against a devaluation",
+        "arrival_price":
+            "waits for its measure (docs/trade.pt-BR.md, \"O preço de chegada\")",
+        "balance_moves_exchange":
+            "waits for the measure of docs/trade.pt-BR.md (\"O câmbio e o comércio\"), with `exchange_moves_trade`",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
+        "tech_orders":
+            "the state's works not bought in the year turn into purchases, so an order held for years stops them: on again with a budget that keeps works apart (docs/research.pt-BR.md, \"Encomenda tecnológica\")",
     },
 )

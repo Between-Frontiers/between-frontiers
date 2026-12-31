@@ -2,9 +2,6 @@
 //! 1925: where the list comes from, what changes it, the satisfaction and its weight in the laws
 //! a country without a player chooses.
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -12,9 +9,8 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::politics::Politics;
 use bf_sim::polity::{Enactor, LawChangeRecord};
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::Date;
-use old_war::before_126;
 
 const START: Date = Date::new(1925, 1, 1);
 
@@ -306,42 +302,8 @@ fn the_legitimacy_does_not_read_who_governs() {
 }
 
 #[test]
-fn a_save_keeps_who_governs_and_one_of_115_opens() {
+fn a_save_keeps_who_governs() {
     let w = seated();
     let back = decode_world(&encode_world(w, None).unwrap()).unwrap();
     assert_eq!(back.governing, w.governing);
-    // A version 118 body ends before the economic crisis. One of 117 also lacks
-    // the last four lists of the power lines, empty here, which come just before who governs; one
-    // of 116 ends before the part-time forces, another empty list.
-    let mut old = w.clone();
-    old.governing = Default::default();
-    // Every version up to 118 ends before the economic crisis, the men disbanded, the laws on
-    // their way (three lists), the orders against a crisis and the decrees (four): ten empty
-    // lists.
-    let of_118 = |w: &GameWorld| {
-        let mut bytes = before_126(w, encode_world(w, None).unwrap());
-        assert_eq!(bytes.split_off(bytes.len() - 10), [0; 10]);
-        bytes
-    };
-    let mut bytes = of_118(&old);
-    let at = WORLD_MAGIC.len();
-    assert_eq!(bytes[at..at + 4], WORLD_VERSION.to_le_bytes());
-    let end = bytes.len() - 2;
-    let mut older = of_118(w);
-    older[at..at + 4].copy_from_slice(&118u32.to_le_bytes());
-    assert_eq!(decode_world(&older).unwrap(), *w);
-    let mut of_117 = of_118(w);
-    assert_eq!(of_117.drain(end - 4..end).collect::<Vec<u8>>(), [0; 4]);
-    of_117[at..at + 4].copy_from_slice(&117u32.to_le_bytes());
-    assert_eq!(decode_world(&of_117).unwrap(), *w);
-    let mut of_116 = of_117;
-    assert_eq!(of_116.pop(), Some(0));
-    of_116[at..at + 4].copy_from_slice(&116u32.to_le_bytes());
-    assert_eq!(decode_world(&of_116).unwrap(), *w);
-    // A version 115 body ends before who governs, empty here.
-    bytes.truncate(end - 4);
-    bytes[at..at + 4].copy_from_slice(&115u32.to_le_bytes());
-    let opened = decode_world(&bytes).unwrap();
-    assert_eq!(opened.politics, old.politics);
-    assert!(opened.governing.is_empty());
 }

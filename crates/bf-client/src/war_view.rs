@@ -581,6 +581,8 @@ pub struct WarView {
     /// The pace of the fronts (`front` of the military rules): men per km of a full line, and
     /// the weeks a still segment takes to dig in fully.
     pub full_line_men_km: f64,
+    /// Men per km past which a denser line no longer slows an attacker (`density_min`).
+    pub dense_men_km: f64,
     pub dig_weeks: u16,
     /// What the fighting looked like when read: a change reads it again.
     pub signature: Signature,
@@ -954,12 +956,13 @@ pub fn read(
         let Some(m) = world.econ.markets.get(usize::from(x.market)) else {
             return 0.0;
         };
+        let prices = m.plan_prices();
         x.plants
             .iter()
             .filter_map(|p| {
                 let b = cat.buildings.get(usize::from(p.kind))?;
                 let method = b.methods.get(usize::from(p.method))?;
-                let va = method.value_added(|g| m.price.get(g).copied().unwrap_or(Fixed::ZERO));
+                let va = method.value_added(&prices);
                 Some(f(va
                     * Fixed::from_int(p.levels)
                     * p.staffing
@@ -1504,7 +1507,7 @@ pub fn read(
                         account: setup
                             .colonial
                             .as_deref()
-                            .filter(|cs| cs.civil_of(k).is_none())
+                            .filter(|cs| cs.civil_of(world, k).is_none())
                             .and_then(|cs| {
                                 let (value, cost) =
                                     bf_sim::war::colonial::cost_account(cs, world, k)?;
@@ -1611,6 +1614,10 @@ pub fn read(
             .as_ref()
             .map_or(0, |c| c.rules.support.revolution_weeks),
         full_line_men_km: front.map_or(0.0, |r| f(r.full_line_men_km)),
+        dense_men_km: front.map_or(0.0, |r| {
+            let least = f(r.density_min).max(1e-3);
+            f(r.full_line_men_km) / least.powf(1.0 / f64::from(r.density_power.max(1)))
+        }),
         dig_weeks,
         signature: signature(world, days),
         overrun,

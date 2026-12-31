@@ -135,6 +135,10 @@ pub struct Market {
     pub sell_ratio: Vec<Fixed>,
     /// Imports (positive) or exports (negative) last week.
     pub net_import: Vec<Fixed>,
+    /// Of it, what left and what came under supply contracts, by good (`econ::supply`); empty
+    /// without one.
+    #[serde(default)]
+    pub contracted: Vec<super::supply::Contracted>,
     /// Savings waiting to be invested.
     pub pool: Fixed,
     pub treasury: Fixed,
@@ -189,6 +193,20 @@ pub struct Market {
     /// there, not here).
     #[serde(skip)]
     pub confidence: Option<super::confidence::Effects>,
+    /// What the technology the state ordered costs this week (`tech_orders::TechOrder::week`;
+    /// zero without an order). Copied from `GameWorld::tech_orders` (saved and hashed there, not
+    /// here).
+    #[serde(skip)]
+    pub ordered: Fixed,
+    /// What the budget's rule takes off the other purchases to pay for it
+    /// (`tech_orders::TechOrders::line_share`).
+    #[serde(skip)]
+    pub ordered_line: Fixed,
+    /// What parts the price paid, `price`, from the clearing price and from what the sellers get
+    /// (`econ::arrival`; empty with the switch off), copied from `GameWorld::exchange` (saved and
+    /// hashed there, not here).
+    #[serde(skip)]
+    pub arrival: super::arrival::Wedge,
 }
 
 /// The country's laws that the economy reads.
@@ -329,6 +347,7 @@ impl Market {
             buy_ratio: zeros.clone(),
             sell_ratio: zeros.clone(),
             net_import: zeros.clone(),
+            contracted: Vec::new(),
             pool: Fixed::ZERO,
             treasury: Fixed::ZERO,
             tfp: Fixed::ONE,
@@ -346,8 +365,11 @@ impl Market {
             admin_efficiency: None,
             admin_computers: None,
             propaganda_spent: None,
+            ordered: Fixed::ZERO,
+            ordered_line: Fixed::ZERO,
             issue_last: None,
             confidence: None,
+            arrival: Default::default(),
         }
     }
 }
@@ -411,6 +433,10 @@ pub struct Budget {
     pub revenue_indirect: Fixed,
     #[serde(default)]
     pub revenue_firms: Fixed,
+    /// This week, outside `revenue`: what the fund paid for the state's levels it bought
+    /// (`econ::state_sales`).
+    #[serde(default)]
+    pub state_sales: Fixed,
     /// Last week's appropriation, mirrored from GameWorld after loading.
     #[serde(skip)]
     pub class_pay: Option<Fixed>,
@@ -436,6 +462,7 @@ impl Default for Budget {
             indirect_rate: Fixed::ZERO,
             revenue_indirect: Fixed::ZERO,
             revenue_firms: Fixed::ZERO,
+            state_sales: Fixed::ZERO,
             class_pay: None,
         }
     }
@@ -492,6 +519,10 @@ impl HashState for Budget {
             self.revenue_indirect.hash_state(h);
             self.revenue_firms.hash_state(h);
         }
+        if self.state_sales != Fixed::ZERO {
+            h.section("state_sales");
+            self.state_sales.hash_state(h);
+        }
     }
 }
 
@@ -532,6 +563,34 @@ pub(crate) struct EconomyBeforeLedger {
     markets: Vec<super::compat::MarketBeforeResearch>,
     world_price: Vec<Fixed>,
     history: Vec<YearRecord>,
+}
+
+impl Economy {
+    /// Exports of `from` to `to` in a year, at base prices: the last full year's or, while none
+    /// has closed, the year's so far at the pace of the seller's output (its yearly output over
+    /// what it made in the same weeks).
+    pub fn yearly_exports(&self, from: usize, to: usize) -> Fixed {
+        if self.trade.first_year() {
+            self.exports_so_far(from, to)
+        } else {
+            self.trade.exports(from, to)
+        }
+    }
+
+    /// Exports of `from` to `to` in the year so far, brought to a whole year.
+    pub fn exports_so_far(&self, from: usize, to: usize) -> Fixed {
+        let n = usize::from(self.trade.n);
+        if from >= n || to >= n {
+            return Fixed::ZERO;
+        }
+        let sold = self.trade.year[from * n + to];
+        match self.markets.get(from) {
+            Some(m) if m.gdp_running > Fixed::ZERO && m.gdp_last_year > Fixed::ZERO => {
+                sold * (m.gdp_last_year / m.gdp_running).max(Fixed::ONE)
+            }
+            _ => sold,
+        }
+    }
 }
 
 impl From<EconomyBeforeLedger> for Economy {
@@ -645,6 +704,11 @@ impl HashState for Market {
         // Markets without politics keep their old hash, and old saves load.
         if self.laws.effects.iter().any(|e| !e.is_neutral()) {
             self.laws.effects.hash_state(h);
+        }
+        // Without contracts the market keeps its hash.
+        if !self.contracted.is_empty() {
+            h.section("contracted");
+            self.contracted.hash_state(h);
         }
         self.money.hash_state(h);
     }

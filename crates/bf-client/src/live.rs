@@ -1,4 +1,4 @@
-//! Country figures read from the simulation for the HUD and the country panel, once a month.
+//! Country figures read from the simulation for the HUD and the country panel, once a week.
 //!
 //! Metropole and colonies stay apart, as on the map. Population, literacy and urbanization are
 //! exact sums over the regions. GDP exists only per market (the colonies trade in the
@@ -40,7 +40,14 @@ pub struct LiveFigures {
     pub countries: Vec<LiveCountry>,
     /// Each country's closed years (`econ.history`), oldest first, in the same order: the whole
     /// market, colonies included.
-    pub history: Vec<Vec<YearPoint>>,
+    pub history: Arc<Vec<Vec<YearPoint>>>,
+    /// The closed years it was read from ([`years_closed`]).
+    pub years: (usize, usize),
+    /// The pace of each country's GDP, a year's worth, in each of the last months it was read in
+    /// ([`pace`]), the newest being the month before [`Self::month`]: colonies included.
+    pub pace: Arc<Vec<Vec<f64>>>,
+    /// The rules read that pace every month (switch `economic_crisis`).
+    pub paced: bool,
     /// Each country's mass media (switch `media`), in the same order; empty with it off.
     pub media: Vec<Option<MediaLine>>,
     /// What each state bought and sold, by good (`map::zones::traded`); empty without the rules.
@@ -154,8 +161,69 @@ impl Sums {
     }
 }
 
-/// Reads the figures; `None` when the world runs without an economy.
-pub fn read(world: &GameWorld, date: Date) -> Option<LiveFigures> {
+/// Each country's closed years, oldest first, in the simulation's country order.
+fn closed_years(world: &GameWorld) -> Vec<Vec<YearPoint>> {
+    let econ = &world.econ;
+    let n = world.countries.len();
+    let series: std::collections::HashMap<(u16, i32), SeriesPoint> = world
+        .series
+        .years
+        .iter()
+        .map(|s| {
+            let f = |x: laplace_schelling::Fixed| x.to_f64_lossy();
+            (
+                (s.market, s.year),
+                SeriesPoint {
+                    life: f(s.life),
+                    life_metro: f(s.life_metro),
+                    debt: f(s.debt),
+                    treasury: f(s.treasury),
+                    inflation: f(s.inflation),
+                    rate: f(s.policy_rate),
+                    population_metro: s.population_metro as f64,
+                    gdp_metro: f(s.gdp_metro),
+                    literacy_metro: f(s.literacy_metro),
+                    urban_metro: f(s.urban_metro),
+                },
+            )
+        })
+        .collect();
+    let mut history: Vec<Vec<YearPoint>> = vec![Vec::new(); n];
+    for h in &econ.history {
+        if let Some(v) = history.get_mut(usize::from(h.market)) {
+            v.push(YearPoint {
+                year: h.year,
+                population: h.population as f64,
+                gdp: h.gdp.to_f64_lossy(),
+                literacy: h.literacy.to_f64_lossy(),
+                urban: h.urban.to_f64_lossy(),
+                series: series.get(&(h.market, h.year)).copied(),
+            });
+        }
+    }
+    for v in &mut history {
+        v.sort_by_key(|p| p.year);
+    }
+    history
+}
+
+/// What each country would produce in a year at the pace of each of the months the reading of the
+/// crisis keeps (`bf_sim::slump`, in the save), the oldest first; none with that reading off.
+fn pace(world: &GameWorld) -> Vec<Vec<f64>> {
+    let a_year = |week: &laplace_schelling::Fixed| week.to_f64_lossy() * 52.0;
+    (world.slump.countries.iter())
+        .map(|s| s.output.iter().map(a_year).collect())
+        .collect()
+}
+
+/// The records of the closed years: they only grow.
+fn years_closed(world: &GameWorld) -> (usize, usize) {
+    (world.econ.history.len(), world.series.years.len())
+}
+
+/// Reads the figures; `None` when the world runs without an economy. The closed years of `last`
+/// stand while no other one closed.
+pub fn read(world: &GameWorld, date: Date, last: Option<&LiveFigures>) -> Option<LiveFigures> {
     let econ = &world.econ;
     if econ.regions.is_empty() {
         return None;
@@ -208,50 +276,19 @@ pub fn read(world: &GameWorld, date: Date) -> Option<LiveFigures> {
             }
         })
         .collect();
-    let series: std::collections::HashMap<(u16, i32), SeriesPoint> = world
-        .series
-        .years
-        .iter()
-        .map(|s| {
-            let f = |x: laplace_schelling::Fixed| x.to_f64_lossy();
-            (
-                (s.market, s.year),
-                SeriesPoint {
-                    life: f(s.life),
-                    life_metro: f(s.life_metro),
-                    debt: f(s.debt),
-                    treasury: f(s.treasury),
-                    inflation: f(s.inflation),
-                    rate: f(s.policy_rate),
-                    population_metro: s.population_metro as f64,
-                    gdp_metro: f(s.gdp_metro),
-                    literacy_metro: f(s.literacy_metro),
-                    urban_metro: f(s.urban_metro),
-                },
-            )
-        })
-        .collect();
-    let mut history: Vec<Vec<YearPoint>> = vec![Vec::new(); n];
-    for h in &econ.history {
-        if let Some(v) = history.get_mut(usize::from(h.market)) {
-            v.push(YearPoint {
-                year: h.year,
-                population: h.population as f64,
-                gdp: h.gdp.to_f64_lossy(),
-                literacy: h.literacy.to_f64_lossy(),
-                urban: h.urban.to_f64_lossy(),
-                series: series.get(&(h.market, h.year)).copied(),
-            });
-        }
-    }
-    for v in &mut history {
-        v.sort_by_key(|p| p.year);
-    }
+    let years = years_closed(world);
+    let history = match last {
+        Some(l) if l.years == years => Arc::clone(&l.history),
+        _ => Arc::new(closed_years(world)),
+    };
     Some(LiveFigures {
         month: (date.year, date.month),
         gdp_year,
         countries,
         history,
+        years,
+        pace: Arc::new(pace(world)),
+        paced: !world.slump.is_empty(),
         media: Vec::new(),
         traded: Arc::default(),
     })
@@ -299,6 +336,7 @@ mod tests {
             status: Status::Sovereign,
             government: "presidential_republic".into(),
             capital_lon_lat: (0.0, 0.0),
+            capital_state: None,
             population: 300,
             gdp_per_capita: 1_000,
             source: String::new(),
@@ -326,7 +364,7 @@ mod tests {
     #[test]
     fn the_calibration_year_splits_gdp_as_the_scenario() {
         // Scenario: 300 × 1,000 in the metropole, 700 × 1,000 in the colonies.
-        let f = read(&world(700, 1_000), Date::new(1925, 5, 1)).unwrap();
+        let f = read(&world(700, 1_000), Date::new(1925, 5, 1), None).unwrap();
         assert_eq!(f.month, (1925, 5));
         assert_eq!(f.gdp_year, None);
         let c = &f.countries[0];
@@ -353,7 +391,7 @@ mod tests {
             urban: Fixed::ZERO,
             basic_needs: Fixed::ZERO,
         });
-        let f = read(&w, Date::new(1926, 2, 1)).unwrap();
+        let f = read(&w, Date::new(1926, 2, 1), None).unwrap();
         assert_eq!(f.gdp_year, Some(1925));
         // Income 30 against 10.
         let c = &f.countries[0];
@@ -368,6 +406,6 @@ mod tests {
     #[test]
     fn no_economy_means_no_live_figures() {
         let world = GameWorld::from_scenario("1925", []);
-        assert!(read(&world, Date::new(1925, 1, 1)).is_none());
+        assert!(read(&world, Date::new(1925, 1, 1), None).is_none());
     }
 }

@@ -7,10 +7,11 @@
 use bf_i18n::I18n;
 use bf_sim::game::GameCommand;
 use bf_ui_kit::{Icon, dossier, tokens::space};
-use egui::{Rect, Ui, Vec2};
+use egui::{Ui, Vec2};
 
 use super::region;
 use crate::government::GovernmentView;
+use crate::hud::FolderRoom;
 use crate::keys::{self, id};
 use crate::sim::Snapshot;
 use crate::world::World;
@@ -28,7 +29,8 @@ pub enum Tab {
     Laws,
     /// Who governs, and what the consent to it is made of.
     Governing,
-    /// Debts between governments.
+    /// The debt: what is owed, what it costs, what may still be issued, and the debts between
+    /// governments.
     Ledger,
     Forces,
     /// The public works' queue (D8).
@@ -104,17 +106,11 @@ impl Tab {
         }
     }
 
-    /// The name the layout keeps the folder's place and size under.
-    pub fn place_key(self) -> &'static str {
+    /// The name the layout keeps the folder's size under.
+    pub fn size_key(self) -> &'static str {
         match self {
-            Tab::Budget => "government-budget",
-            Tab::Money => "government-money",
-            Tab::Laws => "government-laws",
-            Tab::Governing => "government-governing",
-            Tab::Ledger => "government-ledger",
-            Tab::Forces => "government-forces",
-            Tab::Works => "government-works",
-            Tab::Trade => "government-trade",
+            Tab::Laws => crate::hud::FOLDER_WIDE,
+            _ => crate::hud::FOLDER,
         }
     }
 }
@@ -198,6 +194,15 @@ pub struct Window {
     pub works: super::works::WorksUi,
     /// The trade tab's open category and partners picked by name.
     pub tariffs: super::tariffs::TariffUi,
+    /// The budget's page of the state's payroll.
+    pub payroll: super::payroll::PayrollUi,
+}
+
+impl Window {
+    /// Escape goes up from a page of a folder to the folder; false when there is none.
+    pub fn escape(&mut self) -> bool {
+        self.tab == Tab::Budget && std::mem::take(&mut self.payroll.open)
+    }
 }
 
 impl TabContext<'_> {
@@ -229,9 +234,10 @@ pub struct TabContext<'a> {
     pub orders: &'a mut super::forces::OrdersUi,
     pub works: &'a mut super::works::WorksUi,
     pub tariffs: &'a mut super::tariffs::TariffUi,
+    pub payroll: &'a mut super::payroll::PayrollUi,
     /// The principal each 1925 debt was signed with.
     pub signed: &'a crate::ledger_view::Signed,
-    /// The debts tab asked to renegotiate a debt: the other party and the proposal to put on
+    /// The debt folder asked to renegotiate a debt or to lend: the other party and the proposal to put on
     /// the negotiation table.
     pub renegotiate: &'a mut Option<(String, bf_sim::treaty::Proposal)>,
     /// A link to another tab was pressed.
@@ -242,6 +248,8 @@ pub struct TabContext<'a> {
     pub open_technology: &'a mut Option<String>,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
+    /// The link to the troops' screen, over the map, was pressed.
+    pub open_troops: &'a mut bool,
     /// The link to the war's support, at the top of the war window, was pressed.
     pub open_war: &'a mut bool,
     /// A link to the entry of the forces in the Agendas was pressed.
@@ -252,6 +260,8 @@ pub struct TabContext<'a> {
     pub open_agenda: &'a mut Option<&'static str>,
     /// The link to the agreement of this id, in the Agendas, was pressed.
     pub open_agreement: &'a mut Option<u32>,
+    /// The link to this good, in the economy's goods, was pressed (catalogue index).
+    pub open_good: &'a mut Option<u16>,
 }
 
 #[derive(Default)]
@@ -268,6 +278,8 @@ pub struct GovernmentResponse {
     pub open_technology: Option<String>,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
+    /// Open the troops' screen, over the map.
+    pub open_troops: bool,
     /// Open the war window at the top, on the support.
     pub open_war: bool,
     /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
@@ -279,6 +291,8 @@ pub struct GovernmentResponse {
     pub open_agenda: Option<&'static str>,
     /// Open the Agendas on the agreements, at the one of this id, in place of this window.
     pub open_agreement: Option<u32>,
+    /// Open the economy's goods at this one, in place of this window.
+    pub open_good: Option<u16>,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -286,14 +300,14 @@ pub(super) const SCROLL_GUTTER: f32 = 16.0;
 /// Size of every folder, whatever its page holds: wide enough for two columns of figures, as tall
 /// as the screen leaves up to this. Changing the page or the folder moves nothing under the
 /// pointer.
-const WINDOW: Vec2 = Vec2::new(1040.0, 900.0);
+const WINDOW: Vec2 = FolderRoom::SIZE;
 
-/// The laws alone are wider, over the same middle: a table of alternatives stands between the list
+/// The laws alone are wider, with the same middle: a table of alternatives stands between the list
 /// and the groups.
-const WIDE_WINDOW: Vec2 = Vec2::new(1440.0, WINDOW.y);
+const WIDE_WINDOW: Vec2 = FolderRoom::WIDE;
 
 /// The smallest the player may make the window.
-const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
+const MIN_WINDOW: Vec2 = FolderRoom::MIN;
 
 /// The height a folder takes to show all it holds, on a screen with room to spare: the paper does
 /// not go on empty under it. It follows what is opened and closed by its foot alone, so that what is
@@ -343,8 +357,7 @@ pub struct Sources<'a> {
 
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
-    rack: Option<Rect>,
+    room: FolderRoom,
     src: Sources<'_>,
     window: &mut Window,
     place: &mut crate::hud::WindowPlace,
@@ -358,30 +371,15 @@ pub fn show(
         signed,
     } = src;
     let mut out = GovernmentResponse::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    // Beside the rack of folders, when it stands at the left.
-    let left = rack
-        .filter(|r| r.center().x < screen.center().x)
-        .map_or(screen.left(), |r| r.right())
-        + space::LG;
-    let size = if window.tab == Tab::Laws {
+    let mut want = if window.tab == Tab::Laws {
         WIDE_WINDOW
     } else {
         WINDOW
-    }
-    .min(Vec2::new(
-        screen.right() - space::LG - left,
-        screen.bottom() - top - space::LG,
-    ));
-    let mut size = size;
+    };
     if window.tab == Tab::Governing && super::governing::fits_content(ui.ctx()) {
-        let fit = Fit::height(ui.ctx()).unwrap_or(size.y);
-        size.y = size.y.min(fit.max(MIN_WINDOW.y));
+        want.y = Fit::height(ui.ctx()).unwrap_or(want.y);
     }
-    let x = (screen.center().x - size.x / 2.0).max(left);
-    let default = Rect::from_min_size(egui::pos2(x, top), size);
-    let (rect, folder, moved) =
-        super::window_folder(ui, "government", default, screen, place, MIN_WINDOW);
+    let (rect, folder, moved) = super::window_folder(ui, i18n, "government", room, place, want);
     out.place_done |= moved;
     if window.drafts.shown_by(snap) {
         window.drafts = Drafts::default();
@@ -393,6 +391,7 @@ pub fn show(
         orders,
         works,
         tariffs,
+        payroll,
     } = window;
     let shown = *tab;
     dossier::icon_tab(ui, folder.tabs, shown.icon());
@@ -445,27 +444,27 @@ pub fn show(
             orders,
             works,
             tariffs,
+            payroll,
             signed,
             renegotiate: &mut out.renegotiate,
             goto: &mut goto,
             open_research: &mut out.open_research,
             open_technology: &mut out.open_technology,
             open_routes: &mut out.open_routes,
+            open_troops: &mut out.open_troops,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,
             open_agenda: &mut out.open_agenda,
             open_agreement: &mut out.open_agreement,
+            open_good: &mut out.open_good,
         };
         // What stays while the tab scrolls.
         match *tab {
+            Tab::Budget if super::payroll::is_open(&cx) => super::payroll::head(ui, &mut cx),
             Tab::Budget => super::budget::head(ui, &mut cx),
             Tab::Governing => super::governing::head(ui, &mut cx),
             Tab::Forces => super::forces::head(ui, &mut cx),
-            Tab::Ledger => {
-                super::ledger::show(ui, &mut cx);
-                return;
-            }
             _ => {}
         }
         // Each tab keeps its own place.
@@ -479,10 +478,13 @@ pub fn show(
                 (cx.orders.page as u8, cx.orders.step as u8 + part)
             }
             Tab::Forces => (cx.orders.page as u8, 0),
+            Tab::Budget if super::payroll::is_open(&cx) => (1, 0),
             _ => (0, 0),
         };
         // What stays at the bottom: the total of the forces' table.
+        let on_payroll = shown == Tab::Budget && super::payroll::is_open(&cx);
         foot = match *tab {
+            Tab::Budget if on_payroll => super::payroll::FOOT_H,
             Tab::Forces => super::forces::foot_height(&cx),
             Tab::Governing => super::governing::foot_height(ui, &cx),
             _ => 0.0,
@@ -500,11 +502,12 @@ pub fn show(
             ui.set_max_width(width);
             super::scroll_keys(ui);
             match *tab {
+                Tab::Budget if on_payroll => super::payroll::show(ui, &mut cx),
                 Tab::Budget => super::budget::show(ui, &mut cx),
                 Tab::Money => super::money::show(ui, &mut cx),
                 Tab::Laws => super::laws::show(ui, &mut cx),
                 Tab::Governing => super::governing::show(ui, &mut cx),
-                Tab::Ledger => {}
+                Tab::Ledger => super::debt::show(ui, &mut cx),
                 Tab::Forces => super::forces::show(ui, &mut cx),
                 Tab::Works => super::works::show(ui, &mut cx),
                 Tab::Trade => super::tariffs::show(ui, &mut cx),
@@ -513,6 +516,7 @@ pub fn show(
         if foot > 0.0 {
             under.max.x -= SCROLL_GUTTER;
             region(ui, under, |ui| match shown {
+                Tab::Budget => super::payroll::foot(ui, &mut cx),
                 Tab::Governing => super::governing::foot(ui, &mut cx),
                 _ => super::forces::foot(ui, &mut cx),
             });

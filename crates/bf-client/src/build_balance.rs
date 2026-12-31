@@ -20,7 +20,7 @@ use laplace_schelling::Fixed;
 use crate::good_situation::{Figures, Situation, Why, capacity, figures, limits};
 
 /// The local goods shown of every state, by key.
-const INFRASTRUCTURE: [&str; 2] = ["transportation", "electricity"];
+pub(crate) const INFRASTRUCTURE: [&str; 2] = ["transportation", "electricity"];
 
 /// Units a week that levels to come would make and take, by good.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -178,6 +178,11 @@ impl LocalLine {
     pub fn use_of(&self, when: When) -> (f64, f64) {
         let asked = Self::at(&self.asked, when);
         (asked, (asked + Self::at(&self.balance, when)).max(0.0))
+    }
+
+    /// Units a week missing then.
+    pub fn missing(&self, when: When) -> f64 {
+        (-Self::at(&self.balance, when)).max(0.0)
     }
 
     /// Whether it is short then, by more than nothing.
@@ -424,22 +429,39 @@ impl<'a> Country<'a> {
     }
 
     /// The transport or the electricity a state is short of, today or once the queue is built:
-    /// the first of them, the sooner first.
-    pub fn shortage(&self, region: u32) -> Option<(When, u16)> {
+    /// `first` where it is one of them, then the sooner.
+    pub fn shortage(&self, region: u32, first: Option<u16>) -> Option<(When, LocalLine)> {
         let none = Change::default();
-        let lines: Vec<LocalLine> = (self.infrastructure())
+        let mut lines: Vec<LocalLine> = (self.infrastructure())
             .map(|g| self.local_line(region, g, 0.0, &none))
             .collect();
-        [When::Today, When::Queue].into_iter().find_map(|when| {
-            let l = lines.iter().find(|l| l.short(when))?;
-            Some((when, l.good))
-        })
+        lines.sort_by_key(|l| Some(l.good) != first);
+        let when = |l: &LocalLine| {
+            let of = [When::Today, When::Queue];
+            of.into_iter().find(|w| l.short(*w))
+        };
+        let mine = lines.iter().position(|l| Some(l.good) == first);
+        let at = (mine.filter(|i| when(&lines[*i]).is_some())).or_else(|| {
+            let short = (0..lines.len()).filter(|i| when(&lines[*i]).is_some());
+            short.min_by_key(|i| when(&lines[*i]))
+        })?;
+        let line = lines.swap_remove(at);
+        Some((when(&line)?, line))
     }
 
-    /// The states of the country where the local good `g` is short today.
-    pub fn states_short(&self, g: u16) -> Option<usize> {
-        self.local(g)?;
-        self.figures(g).local.map(|l| l.short)
+    /// The states of the country where the local good `g` is short today; `None` of a good of the
+    /// whole country.
+    pub fn states_short(&self, g: u16) -> Option<Vec<u32>> {
+        let li = self.local(g)?;
+        let none = Change::default();
+        let regions = (self.world.econ.regions.iter().enumerate())
+            .filter(|(_, r)| usize::from(r.market) == self.index)
+            .map(|(i, _)| i as u32);
+        let short = regions.filter(|r| {
+            let line = self.local_line(*r, (g, li), 0.0, &none);
+            line.short(When::Today)
+        });
+        Some(short.collect())
     }
 
     /// Units a week one level of `kind` makes of its main good at the country's own productivity,
@@ -463,6 +485,7 @@ impl<'a> Country<'a> {
             fixed_methods: self.switches.fixed_methods,
             wage_floor: self.switches.small_market_wage_floor,
             tractor: self.switches.tractor_pace_by_gain,
+            state_levels: self.switches.state_levels_on(),
         });
         let is_stopped = |ri: usize| {
             let s = self.stopped.as_ref().and_then(|s| s.get(ri));

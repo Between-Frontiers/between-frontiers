@@ -3,6 +3,7 @@
 
 use laplace_schelling::Fixed;
 
+use super::arrival::PlanPrices;
 use crate::economy::{BuildingsFile, GoodsFile, NeedsFile, PROFESSIONS, PurchasesFile};
 use crate::resources::{FARMS, RESOURCES};
 
@@ -67,15 +68,28 @@ impl Method {
     }
 
     /// Outputs less inputs of a level, each good valued at `price`.
-    pub fn value_added(&self, price: impl Fn(usize) -> Fixed) -> Fixed {
+    pub fn value_added(&self, price: &PlanPrices<'_>) -> Fixed {
+        let made: Fixed = (self.outputs.iter())
+            .map(|(g, q)| *q * price.got(usize::from(*g)))
+            .sum();
+        let used: Fixed = (self.inputs.iter())
+            .map(|(g, q)| *q * price.paid(usize::from(*g)))
+            .sum();
+        made - used
+    }
+
+    /// [`Self::value_added`] at base prices.
+    pub fn value_added_at_base(&self, goods: &[Good]) -> Fixed {
         let value = |items: &[(GoodIx, Fixed)]| -> Fixed {
-            items.iter().map(|(g, q)| *q * price(*g as usize)).sum()
+            (items.iter())
+                .map(|(g, q)| *q * goods[usize::from(*g)].base_price)
+                .sum()
         };
         value(&self.outputs) - value(&self.inputs)
     }
 
     /// Weekly profit of a level at `price`: value added × productivity, less wages.
-    pub fn profit(&self, price: &[Fixed], tfp: Fixed, wage: Fixed) -> Fixed {
+    pub fn profit(&self, price: &PlanPrices<'_>, tfp: Fixed, wage: Fixed) -> Fixed {
         self.profit_with_family(price, tfp, wage, 0)
     }
 
@@ -83,12 +97,12 @@ impl Method {
     /// they work or not, so only the hands beyond them cost a wage.
     pub fn profit_with_family(
         &self,
-        price: &[Fixed],
+        price: &PlanPrices<'_>,
         tfp: Fixed,
         wage: Fixed,
         family: i64,
     ) -> Fixed {
-        self.value_added(|g| price[g]) * tfp - wage * (self.workers - family).max(0)
+        self.value_added(price) * tfp - wage * (self.workers - family).max(0)
     }
 
     /// The farm families a level feeds: its peasants, per level.
@@ -217,6 +231,9 @@ pub struct Catalogue {
     /// The plants' wear the fund makes good by month, ten-thousandths a year, in the place of the
     /// upkeep basket (`game::Switches::upkeep_replaces_wear`); `None` off.
     pub replaced_wear: Option<i64>,
+    /// The state's works cost the capital their method declares, as the private builder's do
+    /// (`game::Switches::nuclear_capital`); off, every method costs what the first one does.
+    pub works_by_method: bool,
     /// The share of its free money the investment fund still opens to new works when the
     /// investors' confidence is at its lowest (`game::Switches::fear_leaves_some_works`,
     /// `econ::confidence::ConfidenceRule::works_in_fear`); zero off.
@@ -533,6 +550,7 @@ impl Catalogue {
             upkeep_basket: basket(&purchases.upkeep)?,
             spare_ceiling: Fixed::from_int(i64::from(purchases.upkeep_rules.spare_ceiling)),
             replaced_wear: None,
+            works_by_method: false,
             works_in_fear: Fixed::ZERO,
             power_lines: None,
             good_group: {

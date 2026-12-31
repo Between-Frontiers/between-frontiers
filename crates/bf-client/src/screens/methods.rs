@@ -1,21 +1,20 @@
 //! The production methods of a building, by symbols: a strip in its line of the economy window and
-//! in the state panel, one symbol each, with how it stands. A click fixes the method for the whole
-//! country (`SetMethod`, owner's decisions M1 and M2), or hands a fixed one back; on a method whose
-//! technology is not known it opens the research. The card of a symbol says what would change
-//! against the method in use, who pays, when the plants switch and what stands in the way; it opens
-//! under the pointer, with the keyboard on the symbol, and in place with "see". There, behind "see
-//! numbers", the methods stand side by side.
+//! in the state panel, one symbol each, with how it stands. The card of a symbol, under the pointer
+//! or with the keyboard on it, says whether the switch would pay and what it would move
+//! (`method_sheet::brief`); a click opens the method's page, where it is fixed for the whole country
+//! (`SetMethod`, owner's decisions M1 and M2), handed back, or its technology or law looked at.
+//! Here too, the pieces of that page that read the methods as they stand.
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
 use bf_sim::order_dates::Dated;
-use bf_ui_kit::figures::{Cell, CompareRow, Head, compare};
 use bf_ui_kit::methods::{Gate, Sign, card, strip as symbols};
 use bf_ui_kit::tokens::{color, size, space};
-use bf_ui_kit::{Button, ButtonSize};
-use egui::{Id, RichText, Ui};
+use egui::{RichText, Ui};
 
+use super::method_sheet;
 use crate::keys;
+use crate::method_ahead_view::Ask;
 use crate::methods_view::{KindMethods, MethodRow, MethodsView, StateRun};
 use crate::text::money_short;
 use crate::waiting::{self, Order};
@@ -24,7 +23,7 @@ use crate::waiting::{self, Order};
 const NAMES: f32 = 150.0;
 const COL_MIN: f32 = 100.0;
 const COL_MAX: f32 = 190.0;
-/// Room of the word that opens the card in place, after the symbols.
+/// Room of the word that opens the page, after the symbols.
 const SEE_W: f32 = 44.0;
 
 /// Whose plants a strip speaks of. A method is fixed for the whole country either way.
@@ -35,7 +34,7 @@ pub enum Target<'a> {
 }
 
 impl Target<'_> {
-    fn region(self) -> Option<u32> {
+    pub(super) fn region(self) -> Option<u32> {
         match self {
             Target::Country => None,
             Target::State(r) => Some(r.region),
@@ -56,28 +55,15 @@ pub enum Act {
     Command(GameCommand),
     /// Open the research on a technology.
     Research(String),
+    /// Open the ownership laws: the one in force does not let the government fix a method.
+    Ownership,
+    /// Open the page of a method.
+    Sheet(Ask),
+    /// Order this building: it makes what the method would leave short.
+    Build(u16),
 }
 
-/// The card opened in place: one at a time.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Seen {
-    kind: u16,
-    region: Option<u32>,
-    method: u8,
-}
-
-fn seen_id() -> Id {
-    Id::unique("methods.seen")
-}
-
-/// The strip where the government tried to fix a method under a law that refuses it.
-type Refused = (u16, Option<u32>);
-
-fn refused_id() -> Id {
-    Id::unique("methods.refused")
-}
-
-/// Width of the strip of `k`, with the word that opens the card.
+/// Width of the strip of `k`, with the word that opens the page.
 pub fn width(k: &KindMethods) -> f32 {
     bf_ui_kit::methods::width(k.methods.len()) + SEE_W
 }
@@ -87,7 +73,7 @@ pub fn height(target: Target<'_>) -> f32 {
     bf_ui_kit::methods::height(matches!(target, Target::Country))
 }
 
-fn method_name(i18n: &I18n, m: &MethodRow) -> String {
+pub(super) fn method_name(i18n: &I18n, m: &MethodRow) -> String {
     i18n.tr(&format!("method-{}", m.key))
 }
 
@@ -116,8 +102,8 @@ fn reference<'a>(k: &'a KindMethods, target: Target<'_>) -> Option<&'a MethodRow
     }
 }
 
-/// What a click on `m` does; `None` where there is nothing to choose.
-fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow) -> Option<Act> {
+/// What the page offers for `m`; `None` where there is nothing to choose.
+pub(super) fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow) -> Option<Act> {
     let set = |method| {
         Some(Act::Command(GameCommand::SetMethod {
             tag: v.tag.clone(),
@@ -134,26 +120,10 @@ fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow) -> Option<Act> {
     if !v.rule_on || k.methods.len() < 2 {
         return None;
     }
-    set(Some(m.index))
-}
-
-/// Remembers a choice the ownership law refuses, to say so under the strip: the command goes to
-/// the simulation all the same, and the refusal is its own; unless the order would wait for its
-/// day, only to be refused then: `false`, it does not go.
-fn sent(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>, act: &Act) -> bool {
-    let mut goes = true;
-    if let Act::Command(GameCommand::SetMethod { method, .. }) = act {
-        let refused = method.is_some() && !v.may_fix;
-        goes = !refused || waiting::counts_from(ui.ctx(), Order::Method).is_none();
-        ui.data_mut(|d| {
-            if refused {
-                d.insert_temp(refused_id(), (k.kind, target.region()));
-            } else {
-                d.remove_temp::<Refused>(refused_id());
-            }
-        });
+    if !v.can_fix(k) {
+        return Some(Act::Ownership);
     }
-    goes
+    set(Some(m.index))
 }
 
 /// The orders on the method of `k` that wait for their day.
@@ -163,14 +133,8 @@ fn given(ui: &Ui, k: &KindMethods) -> Vec<Dated> {
     all
 }
 
-/// The symbols of `k` and the word that opens the card in place ([`opened`]).
-pub fn strip(
-    ui: &mut Ui,
-    i18n: &I18n,
-    v: &MethodsView,
-    k: &KindMethods,
-    target: Target<'_>,
-) -> Option<Act> {
+/// The symbols of `k` and the word that opens the page of the one in use.
+pub fn strip(ui: &mut Ui, i18n: &I18n, k: &KindMethods, target: Target<'_>) -> Option<Act> {
     let mut out = None;
     let texts: Vec<(String, String)> = k
         .methods
@@ -200,85 +164,40 @@ pub fn strip(
     ui.push_id(("methods", k.kind, target.region()), |ui| {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            let mut seen = ui.data(|d| d.get_temp::<Seen>(seen_id()));
-            let was = seen;
-            let here = |method| Seen {
+            let page = |method| Ask {
                 kind: k.kind,
-                region: target.region(),
                 method,
+                region: target.region(),
             };
             for (m, r) in k.methods.iter().zip(symbols(ui, &signs)) {
-                card(&r, |ui| {
-                    figures(ui, i18n, v, k, m, target);
-                    bf_ui_kit::small(ui, &invitation(i18n, act(v, k, m), k, m));
-                });
+                card(&r, |ui| preview(ui, i18n, k, m, target, page(m.index)));
                 if r.clicked() {
-                    match act(v, k, m) {
-                        Some(a) => {
-                            if sent(ui, v, k, target, &a) {
-                                out = Some(a);
-                            }
-                        }
-                        // Nothing to choose: the click opens the card.
-                        None => seen = Some(here(m.index)),
-                    }
+                    out = Some(Act::Sheet(page(m.index)));
                 }
             }
             ui.add_space(space::XS);
-            let open = seen.is_some_and(|s| s.kind == k.kind && s.region == target.region());
-            let word = i18n.tr(if open { "methods-hide" } else { "methods-see" });
             ui.vertical(|ui| {
                 ui.add_space(space::SM);
-                let see = bf_ui_kit::link(ui, &word)
+                let see = bf_ui_kit::link(ui, &i18n.tr("methods-see"))
                     .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("methods-see-tip")));
                 let id = format!("methods.see.{}.{}", k.key, target.id());
                 if see.clicked() || keys::item(ui, 'V', id, &k.key, see.rect) {
-                    seen = (!open).then(|| {
-                        let first = k.fixed.or_else(|| reference(k, target).map(|m| m.index));
-                        here(first.unwrap_or(0))
-                    });
+                    let first = k.fixed.or_else(|| reference(k, target).map(|m| m.index));
+                    out = Some(Act::Sheet(page(first.unwrap_or(0))));
                 }
             });
-            if seen != was {
-                ui.data_mut(|d| match seen {
-                    Some(s) => {
-                        d.insert_temp(seen_id(), s);
-                    }
-                    None => {
-                        d.remove_temp::<Seen>(seen_id());
-                    }
-                });
-            }
         });
     });
     out
 }
 
-fn refused(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>) -> bool {
-    let at = ui.data(|d| d.get_temp::<Refused>(refused_id()));
-    at == Some((k.kind, target.region())) && !v.may_fix
+/// Orders on the method of `k` wait, to be shown under the strip ([`given_rows`]).
+pub fn has_given(ui: &Ui, k: &KindMethods) -> bool {
+    !given(ui, k).is_empty()
 }
 
-/// [`opened`] has something to show under the strip.
-pub fn is_open(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>) -> bool {
-    let seen = ui.data(|d| d.get_temp::<Seen>(seen_id()));
-    seen.is_some_and(|s| s.kind == k.kind && s.region == target.region())
-        || refused(ui, v, k, target)
-        || !given(ui, k).is_empty()
-}
-
-/// Under a strip: the refusal of the law, and the card where "see" opened it, with the choice in
-/// words for the keyboard and the methods side by side.
-pub fn opened(
-    ui: &mut Ui,
-    i18n: &I18n,
-    v: &MethodsView,
-    k: &KindMethods,
-    target: Target<'_>,
-) -> Option<Act> {
-    if refused(ui, v, k, target) {
-        bf_ui_kit::warn(ui, &i18n.tr("methods-fixed-laissez"));
-    }
+/// The orders on the method of `k` that wait for their day, each with the way back.
+pub fn given_rows(ui: &mut Ui, i18n: &I18n, k: &KindMethods, target: Target<'_>) {
     for d in given(ui, k) {
         if let GameCommand::SetMethod { method, .. } = d.command {
             let m = method.and_then(|m| k.methods.get(usize::from(m)));
@@ -289,70 +208,10 @@ pub fn opened(
             waiting::row(ui, i18n, &format!("{}.{}", k.key, target.id()), &d, &what);
         }
     }
-    let mut seen = ui.data(|d| d.get_temp::<Seen>(seen_id()))?;
-    if seen.kind != k.kind || seen.region != target.region() {
-        return None;
-    }
-    let mut out = None;
-    ui.push_id(("methods-open", k.kind, target.region()), |ui| {
-        ui.spacing_mut().item_spacing.y = space::XS;
-        if k.methods.len() > 1 {
-            ui.horizontal_wrapped(|ui| {
-                for m in &k.methods {
-                    let name = method_name(i18n, m);
-                    let b = if seen.method == m.index {
-                        Button::primary(&name)
-                    } else {
-                        Button::ghost(&name)
-                    }
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                    let id = format!("methods.show.{}.{}", k.key, m.key);
-                    let digit = (m.index + 1).to_string();
-                    if b.clicked() || keys::item(ui, 'M', id, &digit, b.rect) {
-                        seen.method = m.index;
-                    }
-                }
-            });
-            ui.data_mut(|d| d.insert_temp(seen_id(), seen));
-        }
-        let Some(m) = k.methods.get(usize::from(seen.method)) else {
-            return;
-        };
-        ui.scope(|ui| {
-            ui.set_max_width(ui.available_width().min(560.0));
-            figures(ui, i18n, v, k, m, target);
-        });
-        if let Some(a) = act(v, k, m) {
-            let label = i18n.tr(match &a {
-                Act::Research(_) => "methods-do-research",
-                Act::Command(_) if k.fixed != Some(m.index) => "methods-do-fix",
-                Act::Command(_) if k.public => "methods-do-release-public",
-                Act::Command(_) => "methods-do-release",
-            });
-            let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
-            let asked = b.clicked() || keys::single(ui, "methods.do", 'D', b.rect);
-            if asked && sent(ui, v, k, target, &a) {
-                out = Some(a);
-            }
-        }
-        if k.methods.len() > 1 {
-            let mut fold = bf_ui_kit::collapse(ui, "methods.numbers", &i18n.tr("methods-numbers"));
-            if keys::single(ui, "methods.numbers", 'U', fold.rect) {
-                fold.toggle(ui.ctx());
-            }
-            if fold.open {
-                bf_ui_kit::small(ui, &i18n.tr("methods-basis"));
-                table(ui, i18n, k);
-            }
-        }
-        bf_ui_kit::gap(ui, space::SM);
-    });
-    out
 }
 
 /// How `m` stands, in one sentence.
-fn standing(i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) -> String {
+pub(super) fn standing(i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) -> String {
     let mut parts = Vec::new();
     if k.fixed == Some(m.index) {
         parts.push(i18n.tr("methods-fixed-badge"));
@@ -396,19 +255,19 @@ fn standing(i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) -> 
     parts.join(" · ")
 }
 
-/// What a click on the symbol does.
-fn invitation(i18n: &I18n, act: Option<Act>, k: &KindMethods, m: &MethodRow) -> String {
-    i18n.tr(match act {
-        None => "methods-click-see",
-        Some(Act::Research(_)) => "methods-click-research",
-        Some(_) if k.fixed != Some(m.index) => "methods-click-fix",
-        Some(_) if k.public => "methods-click-release-public",
-        Some(_) => "methods-click-release",
-    })
+/// The words of the button that does `act`.
+pub(super) fn act_key(act: &Act, k: &KindMethods, m: &MethodRow) -> &'static str {
+    match act {
+        Act::Research(_) => "methods-do-research",
+        Act::Ownership => "methods-do-law",
+        _ if k.fixed != Some(m.index) => "methods-do-fix",
+        _ if k.public => "methods-do-release-public",
+        _ => "methods-do-release",
+    }
 }
 
 /// "+1.200", "−3,5": the sign on both sides.
-fn signed(i18n: &I18n, x: f64, write: impl Fn(&I18n, f64) -> String) -> String {
+pub(super) fn signed(i18n: &I18n, x: f64, write: impl Fn(&I18n, f64) -> String) -> String {
     let text = write(i18n, x.abs());
     if x < 0.0 {
         format!("−{text}")
@@ -418,7 +277,7 @@ fn signed(i18n: &I18n, x: f64, write: impl Fn(&I18n, f64) -> String) -> String {
 }
 
 /// In full from a thousand on: "9.000" and "15,0 mil" on one line do not compare.
-fn quantity(i18n: &I18n, q: f64) -> String {
+pub(super) fn quantity(i18n: &I18n, q: f64) -> String {
     if q.abs() >= 1000.0 {
         i18n.int(q.round() as i64)
     } else {
@@ -426,94 +285,8 @@ fn quantity(i18n: &I18n, q: f64) -> String {
     }
 }
 
-/// A line of the card: its name, the change by level and in all, and whether more is better.
-struct Change {
-    label: String,
-    level: f64,
-    total: f64,
-    money: bool,
-    better: Option<bool>,
-}
-
-/// What `m` would change against the method in use: by level, and over every level that runs
-/// another one.
-fn changes(i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) -> Vec<Change> {
-    let Some(now) = reference(k, target) else {
-        return Vec::new();
-    };
-    let (tfp, runs): (f64, Vec<&StateRun>) = match target {
-        Target::Country => (k.tfp, k.runs.iter().collect()),
-        Target::State(r) => (r.tfp, vec![r]),
-    };
-    // `amount` of a method in a plant of that productivity, a level and a year.
-    let change = |amount: &dyn Fn(&MethodRow, f64) -> f64| -> (f64, f64) {
-        let all = runs.iter().filter_map(|r| {
-            let runs = k.methods.get(usize::from(r.method))?;
-            Some((amount(m, r.tfp) - amount(runs, r.tfp)) * r.levels as f64)
-        });
-        (amount(m, tfp) - amount(now, tfp), all.sum())
-    };
-    let mut out = Vec::new();
-    let mut add = |label: String, (level, total): (f64, f64), money, more: Option<bool>| {
-        // What does not change is left out.
-        if level.abs() > 1e-6 || total.abs() > 1e-6 {
-            let sign = if level == 0.0 { total } else { level };
-            out.push(Change {
-                label,
-                level,
-                total,
-                money,
-                better: more.map(|up| (sign > 0.0) == up),
-            });
-        }
-    };
-    if k.public {
-        let cost = change(&|m, tfp| m.cost_at(tfp));
-        add(i18n.tr("methods-cost"), cost, true, Some(false));
-    } else {
-        let profit = change(&|m, tfp| m.profit_at(tfp));
-        add(i18n.tr("methods-profit"), profit, true, Some(true));
-    }
-    type Goods = fn(&MethodRow) -> &[(String, f64)];
-    let sides: [(&str, Goods); 2] = [
-        ("methods-makes-good", |m| &m.outputs),
-        ("methods-uses-good", |m| &m.inputs),
-    ];
-    for (text, of) in sides {
-        let mut goods: Vec<&str> = Vec::new();
-        for (g, _) in k.methods.iter().flat_map(of) {
-            if !goods.contains(&&**g) {
-                goods.push(g);
-            }
-        }
-        for good in goods {
-            let amount = |m: &MethodRow, tfp: f64| {
-                let found = of(m).iter().find(|(g, _)| g == good);
-                found.map_or(0.0, |(_, q)| q * tfp)
-            };
-            let name = Arg::String(i18n.tr(&format!("good-{good}")));
-            add(
-                i18n.tr_args(text, &[("good", name)]),
-                change(&amount),
-                false,
-                None,
-            );
-        }
-    }
-    let hands = change(&|m, _| m.jobs.iter().map(|(_, n)| *n as f64).sum());
-    add(i18n.tr("methods-hands"), hands, false, None);
-    out
-}
-
-/// The card of `m`: how it stands, what it would change, who picks and pays, and when.
-fn figures(
-    ui: &mut Ui,
-    i18n: &I18n,
-    v: &MethodsView,
-    k: &KindMethods,
-    m: &MethodRow,
-    target: Target<'_>,
-) {
+/// The card of `m`: how it stands, what is in the way, and what the switch would come to.
+fn preview(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>, ask: Ask) {
     words(
         ui,
         method_name(i18n, m),
@@ -521,11 +294,8 @@ fn figures(
         color::TEXT,
     );
     bf_ui_kit::small(ui, &standing(i18n, k, m, target));
-    // What stands in the way.
     if m.available && !m.missing.is_empty() {
-        let short: Vec<String> = m
-            .missing
-            .iter()
+        let short: Vec<String> = (m.missing.iter())
             .map(|(g, got)| {
                 i18n.tr_args(
                     "methods-short-good",
@@ -539,26 +309,16 @@ fn figures(
         let goods = Arg::String(crate::text::and_list(i18n, short));
         bf_ui_kit::warn(ui, &i18n.tr_args("methods-short-why", &[("goods", goods)]));
     }
-    // What it is, or what it would change.
-    let now = reference(k, target);
-    if now.is_some_and(|n| n.index == m.index) {
+    if reference(k, target).is_some_and(|n| n.index == m.index) {
         level(ui, i18n, k, m, target);
-    } else if let Some(n) = now {
-        let name = Arg::String(method_name(i18n, n));
-        bf_ui_kit::small(ui, &i18n.tr_args("methods-against", &[("method", name)]));
-        against(ui, i18n, &changes(i18n, k, m, target));
+    } else {
+        method_sheet::brief(ui, i18n, k, ask);
     }
-    if k.methods.len() < 2 {
-        bf_ui_kit::small(ui, &i18n.tr("methods-single"));
-    }
-    who(ui, i18n, v, k, m);
-    if k.methods.len() > 1 {
-        when(ui, i18n, v, target);
-    }
+    bf_ui_kit::small(ui, &i18n.tr("methods-click-see"));
 }
 
 /// The method in use, a level and a year: what it earns or costs, makes, uses and employs.
-fn level(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) {
+pub(super) fn level(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) {
     let tfp = match target {
         Target::Country => k.tfp,
         Target::State(r) => r.tfp,
@@ -589,51 +349,8 @@ fn level(ui: &mut Ui, i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Targe
     }
 }
 
-/// The changes in columns: a level, and all of them.
-fn against(ui: &mut Ui, i18n: &I18n, changes: &[Change]) {
-    if changes.is_empty() {
-        bf_ui_kit::small(ui, &i18n.tr("methods-same"));
-        return;
-    }
-    let write = |c: &Change, x: f64| {
-        if x == 0.0 {
-            return "0".to_owned();
-        }
-        signed(i18n, x, if c.money { money_short } else { quantity })
-    };
-    let texts: Vec<[String; 2]> = changes
-        .iter()
-        .map(|c| [write(c, c.level), write(c, c.total)])
-        .collect();
-    let cells: Vec<[Cell<'_>; 2]> = changes
-        .iter()
-        .zip(&texts)
-        .map(|(c, t)| {
-            [0, 1].map(|n| Cell {
-                text: &t[n],
-                good: c.better,
-            })
-        })
-        .collect();
-    let rows: Vec<CompareRow<'_>> = changes
-        .iter()
-        .zip(&cells)
-        .map(|(c, cells)| CompareRow {
-            label: &c.label,
-            cells,
-            seal: None,
-            asked: None,
-            needs: None,
-            picked: false,
-            tip: "",
-        })
-        .collect();
-    let (one, all) = (i18n.tr("methods-by-level"), i18n.tr("methods-in-all"));
-    compare(ui, &[Head::from(&*one), Head::from(&*all)], &rows, false);
-}
-
 /// Who picks the method and who pays, and what the government may do about it.
-fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow) {
+pub(super) fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow) {
     bf_ui_kit::small(
         ui,
         &i18n.tr(if k.public {
@@ -652,9 +369,14 @@ fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow
     }
     if !v.rule_on {
         bf_ui_kit::small(ui, &i18n.tr("methods-fixed-off"));
+    } else if v.own_only(k) {
+        bf_ui_kit::small(ui, &own_note(i18n, k));
+        waiting::from_line(ui, i18n, Order::Method);
     } else if !v.may_fix {
         let key = if k.fixed.is_some() {
             "methods-fixed-resting"
+        } else if k.public {
+            "methods-fixed-laissez-public"
         } else {
             "methods-fixed-laissez"
         };
@@ -678,8 +400,46 @@ fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow
     }
 }
 
+/// Under laissez-faire, with levels of the state's: what the government picks, and how far its
+/// order is.
+fn own_note(i18n: &I18n, k: &KindMethods) -> String {
+    let n = |v: i64| Arg::String(i18n.int(v));
+    let who = i18n.tr_args(
+        "methods-own",
+        &[
+            ("own", n(k.own)),
+            ("all", n(k.levels)),
+            ("count", Arg::Num(k.own as f64)),
+            ("private", Arg::Num((k.levels - k.own) as f64)),
+            ("others", n(k.levels - k.own)),
+        ],
+    );
+    let mut out = vec![who, i18n.tr("methods-own-pays")];
+    let Some(o) = &k.order else {
+        return out.join(" ");
+    };
+    if o.to_switch == 0 && o.coming == 0 {
+        out.push(i18n.tr("methods-own-done"));
+    } else {
+        let args = [
+            ("on", n(o.on_it)),
+            ("own", n(o.own)),
+            ("coming", n(o.coming)),
+        ];
+        out.push(i18n.tr_args("methods-own-progress", &args));
+    }
+    let unpaid = o.to_switch - o.cannot - o.pays_now;
+    if unpaid > 0 {
+        out.push(i18n.tr_args("methods-own-cash", &[("n", n(unpaid))]));
+    }
+    if o.cannot > 0 {
+        out.push(i18n.tr_args("methods-own-cannot", &[("n", n(o.cannot))]));
+    }
+    out.join(" ")
+}
+
 /// When the plants switch.
-fn when(ui: &mut Ui, i18n: &I18n, v: &MethodsView, target: Target<'_>) {
+pub(super) fn when(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, target: Target<'_>) {
     let month = match target {
         Target::State(r) => r.month,
         Target::Country => None,
@@ -700,6 +460,9 @@ fn when(ui: &mut Ui, i18n: &I18n, v: &MethodsView, target: Target<'_>) {
         (None, None) => i18n.tr("methods-when-january"),
     };
     bf_ui_kit::small(ui, &text);
+    if v.weekly_orders && v.can_fix(k) {
+        bf_ui_kit::small(ui, &i18n.tr("methods-when-order"));
+    }
     if v.first_year {
         bf_ui_kit::small(ui, &i18n.tr("methods-when-first"));
     }
@@ -709,7 +472,7 @@ fn when(ui: &mut Ui, i18n: &I18n, v: &MethodsView, target: Target<'_>) {
 }
 
 /// The methods of `k` in columns; those that do not fit go in further tables below.
-fn table(ui: &mut Ui, i18n: &I18n, k: &KindMethods) {
+pub(super) fn table(ui: &mut Ui, i18n: &I18n, k: &KindMethods) {
     let width = ui.available_width() - space::MD;
     let fit = (((width - NAMES) / COL_MIN).floor() as usize).max(1);
     // Tables of about the same number of columns: never one method alone under five.

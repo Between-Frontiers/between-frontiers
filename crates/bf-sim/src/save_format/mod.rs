@@ -1,45 +1,54 @@
-//! The world snapshot's format: a small header with the format's version, then the world in
-//! postcard. Older versions read through the chain of frozen layouts in [`compat`].
+//! The world snapshot's format: the world and the keys of its catalogues, written by names
+//! ([`laplace_schelling::named`]).
 //!
 //! ```text
-//! | "BFWD" | version: u32 LE | n: u32 LE | postcard(Option<CatalogKeys>): n bytes | postcard(GameWorld) |
+//! | "BFWN" | named(Snapshot { catalog: Option<CatalogKeys>, world: GameWorld }) |
 //! ```
 //!
 //! The keys of the catalogues the world indexes by position ([`catalog::CatalogKeys`]) let a
 //! save outlive a technology added in the middle of the tree ([`catalog::fit`]).
 //!
-//! Snapshots written before the header (versions 0 to 6 of this list) start straight with the
-//! world's postcard, whose first byte is the length of the scenario's name: never `B`.
-//!
 //! # Changing what the world saves
 //!
-//! Any change to what [`GameWorld`] serialises (a field added, removed, reordered or retyped,
-//! in the world or in any part of it) is a new version:
+//! A field may come, go or change its name in [`GameWorld`], in any part of it or in a command:
+//! one line in [`CHANGES`] says so and why it does no harm. `tests/world_schema.rs` names the
+//! lines that are missing. There is no version to raise and no layout to freeze. The steps are in
+//! `docs/saves.pt-BR.md`.
 //!
-//! 1. raise [`WORLD_VERSION`];
-//! 2. freeze the layout it replaces in [`compat`] as `V<old>` (and freeze the old layout of the
-//!    part that changed beside the part, as `EconomyBeforeLedger` is);
-//! 3. write `v<old>_to_v<new>` and add the step to [`migrate`];
-//! 4. add the old layout to the test of every version (`every_version_loads_with_its_hash`);
-//!    a variant added at the end of an enum leaves the old bytes readable as they are: raise
-//!    the version and read the old one as the new (as 3 reads as 4), with no frozen struct;
-//! 5. bless the new schema: `BF_BLESS=1 cargo test -p bf-sim --test world_schema` writes
-//!    `tests/schema/world-v<new>.txt`. The test fails while `GameWorld` differs from the
-//!    schema of the current version, so a change without a new version does not pass.
+//! # The saves of before
+//!
+//! ```text
+//! | "BFWD" | version: u32 LE | n: u32 LE | postcard(Option<CatalogKeys>): n bytes | postcard(GameWorld) |
+//! ```
+//!
+//! Version 128 is the last of them: [`postcard_128`] reads it by its schema. The ones before it
+//! go through the chain of frozen layouts in [`compat`]. Snapshots from before that header
+//! (versions 0 to 6) start straight with the world's postcard, whose first byte is the length of
+//! the scenario's name: never `B`. All of this only reads, and goes away before the release.
 
 pub mod catalog;
+mod changes;
 pub mod compat;
+mod postcard_128;
+pub mod schema;
 
 pub use catalog::{CatalogError, CatalogKeys};
+pub use changes::CHANGES;
 
-use laplace_schelling::save::{SaveError, SaveFile, decode_snapshot, encode_snapshot};
+use laplace_schelling::named::{self, Differences};
+use laplace_schelling::save::{SaveError, SaveFile, decode_snapshot, encode_snapshot, read_header};
+use serde::{Deserialize, Serialize};
 
 use crate::game::{GAME_ID, GameCommand, GameWorld};
 
-/// Marks a snapshot with a header.
+/// Marks a snapshot written by names.
+pub const NAMED_MAGIC: [u8; 4] = *b"BFWN";
+
+/// Marks a snapshot in postcard, with a version.
 pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 
-/// Version of the world's format this build writes.
+/// The last version of the world written in postcard. The list is closed: the format by names has
+/// no versions.
 ///
 /// 0. before the communities in the population;
 /// 1. the communities;
@@ -172,11 +181,14 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 ///      `CountryWar::next_order`).
 /// 127. the laws taking hold little by little (`GameWorld::rollouts`).
 /// 128. the methods fixed state by state (`GameWorld::state_methods`).
-/// 129. the weekly spending forecast (`GameWorld::budget_classes`).
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
-pub const WORLD_VERSION: u32 = 129;
+pub const WORLD_VERSION: u32 = 128;
+
+/// The first format of the save's container written by names. The ones before hold a world in
+/// postcard.
+pub const NAMED_FORMAT: u32 = 4;
 
 /// Why a snapshot does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -201,14 +213,45 @@ impl std::fmt::Display for WorldError {
 
 impl std::error::Error for WorldError {}
 
-/// The world with its header, in the current version, with the keys of the catalogues it was
-/// played with.
+/// What a snapshot holds. The name is part of the format, in the writer and in the reader.
+#[derive(Serialize)]
+#[serde(rename = "Snapshot")]
+struct SnapshotRef<'a> {
+    catalog: Option<&'a CatalogKeys>,
+    world: &'a GameWorld,
+}
+
+#[derive(Deserialize)]
+struct Snapshot {
+    catalog: Option<CatalogKeys>,
+    world: GameWorld,
+}
+
+/// The world, with the keys of the catalogues it was played with.
 pub fn encode_world(
     world: &GameWorld,
     catalog: Option<&CatalogKeys>,
 ) -> Result<Vec<u8>, SaveError> {
+    let body = named::to_vec(&SnapshotRef { catalog, world })
+        .map_err(|e| SaveError::Encode(e.to_string()))?;
+    let mut out = Vec::with_capacity(NAMED_MAGIC.len() + body.len());
+    out.extend_from_slice(&NAMED_MAGIC);
+    out.extend_from_slice(&body);
+    Ok(out)
+}
+
+/// The world as version 128 wrote it, while its types are still those, and the technologies
+/// ordered, which the tests that read the saves of before cut off themselves: the fields that came
+/// after these, at the end of the world, are left out. It goes with those tests.
+#[doc(hidden)]
+pub fn encode_world_postcard(
+    world: &GameWorld,
+    catalog: Option<&CatalogKeys>,
+) -> Result<Vec<u8>, SaveError> {
     let keys = encode_snapshot(&catalog)?;
-    let body = encode_snapshot(world)?;
+    let mut body = encode_snapshot(world)?;
+    let orders = encode_snapshot(&world.tech_orders)?;
+    body.truncate(postcard_128::length(&body)? + orders.len());
     let mut out = Vec::with_capacity(12 + keys.len() + body.len());
     out.extend_from_slice(&WORLD_MAGIC);
     out.extend_from_slice(&WORLD_VERSION.to_le_bytes());
@@ -219,7 +262,7 @@ pub fn encode_world(
     Ok(out)
 }
 
-/// A snapshot's header and its world's bytes.
+/// The header of a snapshot in postcard and its world's bytes.
 pub struct Split<'a> {
     pub version: u32,
     /// The catalogues' keys; `None` when the header could not hold them (a newer version) or
@@ -228,7 +271,7 @@ pub struct Split<'a> {
     pub body: &'a [u8],
 }
 
-/// The header of a snapshot; `None` for a snapshot without one.
+/// The header of a snapshot in postcard; `None` for one without it, or written by names.
 pub fn split(bytes: &[u8]) -> Option<Split<'_>> {
     let rest = bytes.strip_prefix(&WORLD_MAGIC)?;
     let (v, rest) = rest.split_at_checked(4)?;
@@ -250,46 +293,80 @@ pub fn split(bytes: &[u8]) -> Option<Split<'_>> {
     })
 }
 
-/// Decodes a snapshot of any version this build knows, up to the current one, with the keys of
-/// the catalogues it was written with (`None` before the header).
-pub fn decode(bytes: &[u8]) -> Result<(GameWorld, Option<CatalogKeys>), WorldError> {
-    if bytes.starts_with(&WORLD_MAGIC) && split(bytes).is_none() {
-        return Err(WorldError::Malformed(SaveError::Truncated));
-    }
-    match split(bytes) {
-        Some(s) if s.version > WORLD_VERSION => Err(WorldError::Newer {
-            found: s.version,
-            supported: WORLD_VERSION,
-        }),
-        Some(s) => migrate(s.version, s.body)
-            .map(|w| (w, s.catalog))
-            .map_err(WorldError::Malformed),
-        None => decode_legacy(bytes)
-            .map(|w| (w, None))
-            .map_err(WorldError::Malformed),
-    }
-    .map(|(mut w, keys)| {
-        // The markets carry a copy of the levers, not saved.
-        w.levers.sync(&mut w.econ.markets);
-        w.confidence.sync(&mut w.econ.markets);
-        for (m, a) in w.econ.markets.iter_mut().zip(&w.budget_classes.countries) {
-            m.budget.class_pay = Some(a.pay);
+/// A snapshot read into today's types.
+pub struct Decoded {
+    pub world: GameWorld,
+    /// The keys of the catalogues it was written with, when it has them.
+    pub catalog: Option<CatalogKeys>,
+    /// The entries of [`CHANGES`] it went through. With none, the world is the one that was saved.
+    pub differences: Differences,
+}
+
+/// Decodes a snapshot written by names, or in postcard by any version up to [`WORLD_VERSION`].
+pub fn decode(bytes: &[u8]) -> Result<Decoded, WorldError> {
+    let malformed = |e: SaveError| WorldError::Malformed(e);
+    let mut out = if let Some(body) = bytes.strip_prefix(&NAMED_MAGIC) {
+        let (s, differences) = named::from_slice::<Snapshot>(body, &CHANGES)
+            .map_err(|e| malformed(SaveError::Malformed(format!("snapshot: {e}"))))?;
+        Decoded {
+            world: s.world,
+            catalog: s.catalog,
+            differences,
         }
-        // So do the regions of their farms' productivity.
-        w.farms.sync(&mut w.econ.regions);
-        w.farm_land.sync(&mut w.econ.regions);
-        w.sectors.sync(&mut w.econ.regions);
-        (w, keys)
-    })
+    } else if let Some(s) = split(bytes) {
+        if s.version > WORLD_VERSION {
+            return Err(WorldError::Newer {
+                found: s.version,
+                supported: WORLD_VERSION,
+            });
+        }
+        let (world, differences) = migrate(s.version, s.body).map_err(malformed)?;
+        Decoded {
+            world,
+            catalog: s.catalog,
+            differences,
+        }
+    } else if bytes.starts_with(&WORLD_MAGIC) {
+        return Err(malformed(SaveError::Truncated));
+    } else {
+        let (world, differences) = decode_legacy(bytes).map_err(malformed)?;
+        Decoded {
+            world,
+            catalog: None,
+            differences,
+        }
+    };
+    let w = &mut out.world;
+    // The markets carry a copy of the levers, not saved.
+    w.levers.sync(&mut w.econ.markets);
+    for (m, a) in w.econ.markets.iter_mut().zip(&w.budget_classes.countries) {
+        m.budget.class_pay = Some(a.pay);
+    }
+    w.confidence.sync(&mut w.econ.markets);
+    w.tech_orders.sync(&mut w.econ.markets);
+    w.exchange.arrival.sync(&mut w.econ.markets);
+    // So do the regions of their farms' productivity.
+    w.farms.sync(&mut w.econ.regions);
+    w.farm_land.sync(&mut w.econ.regions);
+    w.sectors.sync(&mut w.econ.regions);
+    Ok(out)
 }
 
-/// [`decode`] without the keys.
+/// The world of [`decode`].
 pub fn decode_world(bytes: &[u8]) -> Result<GameWorld, WorldError> {
-    decode(bytes).map(|(w, _)| w)
+    decode(bytes).map(|d| d.world)
 }
 
-/// Reads the world of version `v` and steps it up to the current version.
-pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
+/// Reads the world of version `v` and steps it up to today's types.
+pub fn migrate(v: u32, body: &[u8]) -> Result<(GameWorld, Differences), SaveError> {
+    if v == WORLD_VERSION {
+        return postcard_128::read(body);
+    }
+    migrate_older(v, body).map(|w| (w, Differences::default()))
+}
+
+/// The worlds of before version 128.
+fn migrate_older(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
     use compat::*;
     let v11: V11 = match v {
         0 => v10_to_v11(v9_to_v10(v8_to_v9(v7_to_v8(v6_to_v7(v5_to_v6(v2_to_v5(
@@ -431,15 +508,6 @@ pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
         125 => return Ok(v125_to_v126(decode_snapshot(body)?)),
         126 => return Ok(v126_to_v127(decode_snapshot(body)?)),
         127 => return Ok(v127_to_v128(decode_snapshot(body)?)),
-        // Postcard records fields in order. Supply only the missing final field.
-        128 => {
-            let mut bytes = body.to_vec();
-            bytes.extend(encode_snapshot(
-                &crate::econ::budget::BudgetState::default(),
-            )?);
-            return decode_snapshot(&bytes);
-        }
-        WORLD_VERSION => return decode_snapshot(body),
         _ => return Err(SaveError::Malformed(format!("unknown world version {v}"))),
     };
     Ok(v15_to_v16(v14_to_v15(v11_to_v14(v11))))
@@ -487,7 +555,7 @@ fn mark(mut w: GameWorld, levers: [(bool, crate::delegation::Lever); 2]) -> Game
 /// newest first. Postcard reads a prefix and ignores the rest, so a layout with fewer fields
 /// would read a newer snapshot wrongly; and a newer layout reads an older snapshot only with
 /// its missing tail of empty lists padded in (one zero byte each).
-fn decode_legacy(bytes: &[u8]) -> Result<GameWorld, SaveError> {
+fn decode_legacy(bytes: &[u8]) -> Result<(GameWorld, Differences), SaveError> {
     let first = migrate(WORLD_VERSION, bytes);
     if first.is_ok() {
         return first;
@@ -527,7 +595,8 @@ fn decode_legacy(bytes: &[u8]) -> Result<GameWorld, SaveError> {
 pub struct SaveInfo {
     /// Version of the game that wrote it.
     pub game_version: String,
-    /// Version of the world's format; `None` before the header.
+    /// Version of the world's postcard; `None` when it has none (written by names, or before the
+    /// versions).
     pub world_version: Option<u32>,
 }
 
@@ -538,12 +607,18 @@ impl SaveInfo {
     }
 }
 
-/// Reads a save's container and the version of its world, without decoding the world.
+/// Reads what a save says of itself, without its world.
 pub fn inspect(bytes: &[u8]) -> Result<SaveInfo, SaveError> {
-    let file: SaveFile<GameCommand> = SaveFile::decode(bytes, GAME_ID)?;
+    let (format, header) = read_header(bytes, GAME_ID)?;
+    let world_version = if format < NAMED_FORMAT {
+        let file: SaveFile<GameCommand> = SaveFile::decode(bytes, GAME_ID, &CHANGES)?;
+        split(&file.snapshot).map(|s| s.version)
+    } else {
+        None
+    };
     Ok(SaveInfo {
-        game_version: file.header.game_version,
-        world_version: split(&file.snapshot).map(|s| s.version),
+        game_version: header.game_version,
+        world_version,
     })
 }
 
@@ -558,23 +633,63 @@ mod tests {
     }
 
     #[test]
-    fn the_header_round_trips_and_a_newer_version_is_refused() {
+    fn a_world_reads_back_the_same() {
         let w = world();
         let bytes = encode_world(&w, None).unwrap();
-        assert_eq!(split(&bytes).map(|s| s.version), Some(WORLD_VERSION));
-        assert_eq!(hash_of(&decode_world(&bytes).unwrap()), hash_of(&w));
-        // A snapshot without the header reads as before.
-        let legacy = encode_snapshot(&w).unwrap();
-        assert_eq!(legacy[0], w.scenario.len() as u8);
-        assert_eq!(hash_of(&decode_world(&legacy).unwrap()), hash_of(&w));
-        let mut newer = bytes.clone();
-        newer[4..8].copy_from_slice(&(WORLD_VERSION + 1).to_le_bytes());
-        assert_eq!(
-            decode_world(&newer).err(),
-            Some(WorldError::Newer {
-                found: WORLD_VERSION + 1,
-                supported: WORLD_VERSION
-            })
-        );
+        let back = decode(&bytes).unwrap();
+        assert!(back.differences.is_exact());
+        assert_eq!(hash_of(&back.world), hash_of(&w));
+        assert!(encode_world(&back.world, None).unwrap() == bytes);
+    }
+
+    /// The memory a save's lists may take is far from what a world's do.
+    #[test]
+    fn a_world_reads_in_a_tenth_of_the_memory_allowed() {
+        let bytes = laplace_schelling::named::to_vec(&world()).unwrap();
+        let tenth = laplace_schelling::named::MAX_MEMORY / 10;
+        laplace_schelling::named::from_slice_within::<GameWorld>(&bytes, &CHANGES, tenth).unwrap();
+    }
+
+    /// The stage of a crisis and that of a technology are two types: version 128's schema had only
+    /// the second, and a crisis under way did not read.
+    #[test]
+    fn a_crisis_keeps_its_stage() {
+        use crate::war::{Crisis, Stage};
+        let mut w = world();
+        let stages = [Stage::Waiting, Stage::Refused, Stage::Accepted];
+        for (id, stage) in (1..).zip(stages) {
+            w.war.conflicts.crises.push(Crisis {
+                id,
+                by: 0,
+                target: 1,
+                demand: crate::treaty::Proposal {
+                    side_a: vec!["BRA".into()],
+                    side_b: vec!["ARG".into()],
+                    clauses: Vec::new(),
+                    term_years: None,
+                    notice_years: 0,
+                },
+                weeks_left: 3,
+                stage,
+                casus_belli: false,
+            });
+        }
+        let back = decode(&encode_world(&w, None).unwrap()).unwrap().world;
+        assert_eq!(back.war.conflicts.crises, w.war.conflicts.crises);
+        assert_eq!(hash_of(&back), hash_of(&w));
+    }
+
+    /// A file version 128 wrote, so that this goes on when the types change: its world is of
+    /// 2025, with lists cut short, and not one to simulate.
+    #[test]
+    fn a_world_written_by_version_128_reads() {
+        let bytes = include_bytes!("../../tests/schema/world-v128.postcard");
+        let (w, _) = migrate(WORLD_VERSION, bytes).unwrap();
+        assert!(w.player.is_some());
+        assert!(!w.countries.is_empty());
+        let named = named::to_vec(&w).unwrap();
+        let (back, differences) = named::from_slice::<GameWorld>(&named, &CHANGES).unwrap();
+        assert!(differences.is_exact());
+        assert!(named::to_vec(&back).unwrap() == named);
     }
 }

@@ -11,7 +11,7 @@ use bf_client::map::build_marks::{BuildMarks, Short, StateMark};
 use bf_client::map::lens::Lens;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, Session};
-use common::layout::{app, root};
+use common::layout::{app, root, until};
 use laplace_schelling::calendar::Date;
 use pick_case::*;
 
@@ -52,12 +52,27 @@ fn marks(ids: &[u16]) -> BuildMarks {
     }
 }
 
+/// Hands marks to the map. The next frame of the game puts those of its own lens in their place, so
+/// what they do is read before it.
 fn show(h: &mut H, marks: Option<BuildMarks>) {
     let s = &mut h.state_mut().shared;
     let (Some(view), Some(world), Some(map)) = (&mut s.map_view, &mut s.world, &s.map) else {
         panic!("no map");
     };
     view.show_build(world, map, marks, 1925);
+}
+
+/// Opens the lens of the game, or closes it with Escape.
+fn lens(h: &mut H, on: bool) {
+    let bf_client::screens::Screen::Game(g) = &mut h.state_mut().screen else {
+        panic!("no game");
+    };
+    if on {
+        g.start_build(None);
+    } else if g.build_lens().is_some() {
+        h.key_press(egui::Key::Escape);
+    }
+    h.run_steps(4);
 }
 
 fn ids_of(h: &H, tag: &str) -> Vec<u16> {
@@ -98,7 +113,6 @@ fn the_states_say_whether_the_building_fits() {
         .to_vec();
 
     show(&mut h, Some(marks(&mine)));
-    h.run_steps(3);
     assert_eq!(view(&h).0, Lens::Build);
     let seen: Vec<_> = mine[..6].iter().map(|s| colour(&h, *s)).collect();
     let (open, queued, blocked, dark) = (seen[0], seen[1], seen[2], colour(&h, other));
@@ -129,22 +143,25 @@ fn the_states_say_whether_the_building_fits() {
     assert_eq!(colour(&h, mine[0]), queued);
 
     // Closed, the lens and the colours of before come back.
+    let closed = |h: &H| {
+        let s = &h.state().shared;
+        assert_eq!(view(h).0, Lens::Political);
+        assert!(s.world.as_ref().unwrap().live_build.is_none());
+        assert_eq!(s.map_view.as_ref().unwrap().colours(), political);
+    };
     show(&mut h, None);
-    h.run_steps(2);
-    assert_eq!(view(&h).0, Lens::Political);
+    closed(&h);
+
+    // The same through the game: its lens stays from one frame to the next, and closes whole.
+    lens(&mut h, true);
+    assert_eq!(view(&h).0, Lens::Build);
+    let told = |h: &H| colour(h, mine[0]) != colour(h, other);
     assert!(
-        h.state()
-            .shared
-            .world
-            .as_ref()
-            .unwrap()
-            .live_build
-            .is_none()
+        until(&mut h, told),
+        "the lens tells our states from the others"
     );
-    assert_eq!(
-        h.state().shared.map_view.as_ref().unwrap().colours(),
-        political
-    );
+    lens(&mut h, false);
+    closed(&h);
     let _ = std::fs::remove_dir_all(&user);
 }
 
@@ -234,24 +251,23 @@ fn prints_and_cost() {
         let mine = ids_of(&h, tag);
         let (at, zoom) = whole(&h, &mine);
         for (what, k) in [("whole", 1.0), ("close", 2.5)] {
-            show(&mut h, Some(marks(&mine)));
+            lens(&mut h, true);
             look(&mut h, at, zoom * k);
             shots::shot(&mut h, THEME, &format!("{tag}-{what}"));
-            cost(&mut h, &mine, (at, zoom * k), &format!("{tag} {what}"));
+            cost(&mut h, (at, zoom * k), &format!("{tag} {what}"));
         }
         let _ = std::fs::remove_dir_all(&user);
     }
 }
 
-/// A frame of the map with the lens and without it, in turns: the tenth fastest of each.
-fn cost(h: &mut Game, mine: &[u16], (at, zoom): (egui::Pos2, f32), what: &str) {
+/// A frame with the lens and its panels and without them, in turns: the tenth fastest of each.
+fn cost(h: &mut Game, (at, zoom): (egui::Pos2, f32), what: &str) {
     let mut times = [Vec::new(), Vec::new()];
     for round in 0..22 {
         let off = round % 2;
-        show(h, (off == 0).then(|| marks(mine)));
+        lens(h, off == 0);
         for frame in 0..7 {
             look(h, at + egui::vec2(frame as f32 / zoom, 0.0), zoom);
-            show(h, (off == 0).then(|| marks(mine)));
             let t = std::time::Instant::now();
             h.run_steps(1);
             h.render().expect("render");

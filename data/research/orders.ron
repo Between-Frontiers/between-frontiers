@@ -1,0 +1,27 @@
+// Technologies the state orders and public programmes for the practices (switch `tech_orders`,
+// docs/research.pt-BR.md, "Encomenda tecnológica"; `crate::tech_orders`). Design values unless a
+// source is named there. Shares of GDP are in hundredths of a thousandth a year: 50 is 0.05 %.
+(
+    // Dollars (base prices) delivered per point of a technology's cost, and the least years to a
+    // prototype. The nuclear family pays the price of the nuclear programme (`peace.ron`).
+    product: (dollars_per_point: 2000000, years: 2),
+    nuclear: (dollars_per_point: 8000000, years: 4),
+    nuclear_family: [
+        "nuclear_fission", "uranium_enrichment", "gas_centrifuge", "production_reactor",
+        "nuclear_power", "atomic_bomb", "thermonuclear_weapon", "nuclear_submarine",
+    ],
+    // Only a nuclear programme makes them.
+    bombs: ["atomic_bomb", "thermonuclear_weapon"],
+    // The programme's own chain: no order while a programme is under way.
+    programme_chain: ["nuclear_fission", "uranium_enrichment", "production_reactor"],
+    // Points of an order's progress that one point of the country's research carries, and the most
+    // of the country's research an order holds, per mille: normal and with priority.
+    points_carried: 4,
+    held: 250,
+    held_priority: 500,
+    // The most an order and a nuclear programme take together: 2 % of GDP a year.
+    max_share: 2000,
+    // A public programme for a practice: what it costs a year and what it adds to the reach of the
+    // service that applies it (per mille), normal and with priority.
+    practice: (cost: 10, cost_priority: 30, reach: 250, reach_priority: 750),
+)

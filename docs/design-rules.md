@@ -43,6 +43,7 @@ Where the table names no module, the component is at the root of the kit; those 
 | B5 | the text says where to do something | it becomes a link or a button, never a sentence | `link`, `warn_link`, `Button` |
 | B6 | the text only repeats the label | it goes away | |
 | B7 | any text | exists in both languages with the same meaning | |
+| B8 | the text explains what a button will do | it is the button's tip; fixed text only for how things stand now or for a block, with the action that solves it | `on_hover_text`, `tooltip_text` |
 
 **Pending in B3:** the tip opens under the mouse. Opening it from the keyboard focus and by touch does not
 work on every screen yet.
@@ -157,7 +158,7 @@ These hold over A to I where they disagree.
 | J10 | I9 | the reason why something is off is the same text at every resolution |
 | J11 | I11 | the prints include the worst case combined: full, with an error and with a line open at once |
 | J12 | C3 | what "see numbers" opens does not repeat what is already in sight |
-| J13 | new | changing tab or folder, or opening a detail, does not change the size or the place of the window, nor the height of the fixed area: the control stays under the pointer. What expands in the fixed area opens over it. Every Government folder opens 1040 wide, centred, as tall as the screen leaves, up to 900; the laws alone are up to 1440 wide, over the same middle. On a large sheet the letters and the rows grow (`surface::roomy`) instead of leaving bare paper. One exception: on a tall screen (900 px or more) the Government folder is as tall as what it holds, up to 900: what opens and closes in it moves only its foot |
+| J13 | new | changing tab or folder, or opening a detail, does not change the size or the place of the window, nor the height of the fixed area: the control stays under the pointer. What expands in the fixed area opens over it. One folder is open at a time: another one, from the rack, its key or a link, takes the place of the open one; the open one's icon or key closes it, and so does Escape. What was being made in the one that left is there when it comes back. They all open with the same middle and the same top, whatever their width: that of the room beside the rack, which always shows and answers, or the one the player left the last folder dragged or resized with. A wide one that does not fit there is pushed into the screen, and the next narrow one is back in place. Resized by its corner, a window keeps its left and its top. A window moves by all that is not a control: its paper, its edge, its page tabs and the mark at its top, which two clicks put back; it may leave the screen in part, never out of reach nor over the rack; 1040 wide and as tall as the screen leaves, up to 900. The laws and the table of an agreement grow to both sides up to 1440, and the research takes all the width beside the rack. Opening a folder ends a choice on the map and the lens of works. Test: `one_folder`. On a large sheet the letters and the rows grow (`surface::roomy`) instead of leaving bare paper. One exception: on a tall screen (900 px or more) the Government folder is as tall as what it holds, up to 900: what opens and closes in it moves only its foot |
 | J14 | new | a selection and a scale of outcomes do not share a colour: a choice is in the common ink (F2b) |
 | J15 | new | text of at least 13 px at 1280 × 720. **Pending**: no test measures it |
 | J16 | new | the main button loses its emphasis when a refusal is expected |
@@ -187,6 +188,7 @@ These hold over A to J where they disagree.
 | K17 | A10 | a ladder of generations: the one an order gets under a thick band, the next with what changes and its sign, the rest only by name. A type of one generation has no ladder | `orders::ladder` |
 | K18 | F2, K6 | an order under way: type and origin, amount, how far or why it is stopped, month of delivery, each in its column. The head counts the stopped ones, also when closed | `orders::Queued`, `orders::queued_heads` |
 | K19 | I6, H8 | what limits or delays an order is beside its numbers and never pushes the button: danger ink for what cuts it, common ink for a delay | `orders::notice` |
+| K20 | new | a folder of the rack that is empty for most countries has no place of its own: it becomes a section of the folder on its subject, the last one, and when empty shows one line and what can be done. A section that starts out of sight needs a reason to be in that folder; a small one in constant use moves up within its folder | `screens::debt`, `measure_folders` |
 
 ## L. Long lists
 

@@ -44,8 +44,6 @@ fn open_budget(locale: &str, user: &std::path::Path) -> Harness<'static, bf_clie
     h.run_steps(4);
     h.key_press(egui::Key::G);
     h.run_steps(4);
-    h.key_press(egui::Key::B);
-    h.run_steps(4);
     h
 }
 

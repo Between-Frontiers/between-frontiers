@@ -74,7 +74,7 @@ pub struct GoodsUi {
 }
 
 /// Where a click in the tab leads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Goto {
     /// The buildings tab, on the kind (catalogue index).
     Buildings(u16),
@@ -82,6 +82,19 @@ pub enum Goto {
     Works { kind: u16, factories: bool },
     /// The infrastructure lens on the local good (`Catalogue::local` index).
     Lens(usize),
+    /// The tariff on the good (catalogue index), in the government's trade tab.
+    Tariff(u16),
+    /// The negotiation table with the country, on a supply contract.
+    Contract(Contract),
+}
+
+/// The contract a good leads to: which, with whom, and whether the player is who sells.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Contract {
+    pub good: String,
+    pub other: String,
+    pub quantity: laplace_schelling::Fixed,
+    pub sells: bool,
 }
 
 fn pct(i18n: &I18n, share: f64) -> String {
@@ -392,6 +405,10 @@ pub fn show(
     }
     bf_ui_kit::divider(ui);
 
+    let place = st
+        .open
+        .and_then(|open| rows.iter().position(|(_, g)| g.good == open));
+    let shown = list_tools::paged(ui, i18n, "goods", rows.len(), place);
     egui::ScrollArea::vertical()
         .id_salt("goods-table")
         .auto_shrink([false, false])
@@ -406,7 +423,7 @@ pub fn show(
                     ui.ctx().request_repaint();
                 }
             }
-            for (j, (name, g)) in rows.iter().enumerate() {
+            for (j, (name, g)) in rows[shown].iter().enumerate() {
                 let open = st.open == Some(g.good);
                 let word = situation_text(i18n, g);
                 let why = why_text(i18n, g);
@@ -548,17 +565,62 @@ fn detail(
                             goto = Some(Goto::Lens(l.index));
                         }
                     }
+                    if g.tradable {
+                        let label = i18n.tr("goods-see-tariff");
+                        let link = bf_ui_kit::link(ui, &label);
+                        if link.clicked() || keys::single(ui, "goods.tariff", 'T', link.rect) {
+                            goto = Some(Goto::Tariff(g.good));
+                        }
+                    }
+                    goto = goto.take().or(contracts(ui, i18n, g));
                     if ui.available_width() < CARD_COLUMNS {
-                        goto = goto.or(who(ui, i18n, g, offered));
+                        goto = goto.take().or(who(ui, i18n, g, offered));
                         price_years(ui, i18n, g);
                     } else {
                         bf_ui_kit::columns(ui, 2, |cols| {
-                            goto = goto.or(who(&mut cols[0], i18n, g, offered));
+                            goto = goto.take().or(who(&mut cols[0], i18n, g, offered));
                             price_years(&mut cols[1], i18n, g);
                         });
                     }
                 });
         });
+    goto
+}
+
+/// The countries a supply contract of the good would fit today, each a way to the table.
+fn contracts(ui: &mut Ui, i18n: &I18n, g: &GoodRow) -> Option<Goto> {
+    let mut goto = None;
+    let sides = [
+        (true, &g.buyers, "goods-sell-abroad", 'V'),
+        (false, &g.sellers, "goods-buy-abroad", 'P'),
+    ];
+    for (sells, partners, title, family) in sides {
+        if partners.is_empty() {
+            continue;
+        }
+        bf_ui_kit::caption(ui, &i18n.tr(title));
+        ui.horizontal_wrapped(|ui| {
+            for (k, p) in partners.iter().enumerate() {
+                let args = [
+                    ("country", arg(crate::text::country_name(i18n, &p.tag))),
+                    ("quantity", arg(i18n.compact(p.quantity.to_f64_lossy()))),
+                ];
+                let b = Button::secondary(&i18n.tr_args("goods-contract-with", &args))
+                    .size(ButtonSize::Small)
+                    .show(ui)
+                    .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("goods-contract-tip")));
+                let id = format!("goods.contract.{sells}.{}", p.tag);
+                if b.clicked() || keys::item(ui, family, id, &(k + 1).to_string(), b.rect) {
+                    goto = Some(Goto::Contract(Contract {
+                        good: g.key.clone(),
+                        other: p.tag.clone(),
+                        quantity: p.quantity,
+                        sells,
+                    }));
+                }
+            }
+        });
+    }
     goto
 }
 

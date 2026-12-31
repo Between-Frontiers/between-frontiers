@@ -448,6 +448,9 @@ o dono a ligou no perfil `rd1` com o defeito conhecido (`rules-together.pt-BR.md
 
 ### Lacuna: o preço de chegada
 
+A tarifa e o câmbio têm regra própria desde a seção 18 (chave `arrival_price`, desligada). O frete, o nível de preços
+entre países e a falta de moeda continuam de fora.
+
 Frete e tarifa escolhem o fornecedor, mas não encarecem o bem para quem compra: cada mercado tem um só preço
 por bem, que mistura o nacional e o importado, e a tarifa sai do fundo do mercado. Três coisas da vida real ficam de fora:
 
@@ -720,8 +723,247 @@ mundial +0,4 a +1,5 % (até +3,1σ em 2025; +1,6σ em 1935); população +0,1 a 
 faixa da população tem desvio de poucos milhões). Desligada: hash de 10 anos e série de 101 anos
 idênticos aos do `main`.
 
+## 17. O câmbio e o comércio (chaves `exchange_moves_trade` e `balance_moves_exchange`, desligadas)
+
+Sem estas chaves, a cotação não muda o que um país vende ou compra, e o saldo com o exterior não muda a cotação
+de quem flutua. São duas regras (`econ::exchange`, `data/economy/exchange.ron`), cada uma com a sua chave.
+
+**O câmbio mexe no comércio** (`exchange_moves_trade`, só com `trade_by_pair`). O câmbio real é 100 na paridade;
+acima, a moeda está barata. O comércio segue esse câmbio por uma média de um ano, que começa em 100, e ele entra
+em três lugares:
+
+| onde | conta |
+|---|---|
+| preferência entre vendedores (seção 4) | o índice de preço do vendedor, inclusive o do próprio país, é dividido pelo câmbio real |
+| o que o vendedor oferece da sobra | sobra × câmbio^0,9, nunca mais do que ele produz |
+| o que o comprador procura da falta | falta × câmbio^0: nada, de propósito |
+
+O terceiro lugar existe no dado (`imports`) e fica em zero: cortar a quantidade deixa procura sem atender, como o
+corte da tarifa medido na seção 13. Quem deve reduzir a compra é o preço pago.
+
+Só quantidades mudam. O par continua pagando a preço-base, e o que sai de um fundo entra no outro, então a regra
+não cria nem destrói dinheiro. A troca de variedades (seção 14) vale o mesmo nos dois sentidos e não muda o
+saldo. Fica de fora a perda de termos de troca, que é a lacuna do preço de chegada (seção 13).
+
+**O saldo mexe no câmbio** (`balance_moves_exchange`, só com `payments_settle` e `gold_standard`). Um déficit
+externo de 1 % do PIB de um ano enfraquece em 1,5 % a moeda que flutua, e um superávit a fortalece na mesma
+medida. A conta usa a média de 13 semanas do saldo e anda no máximo 1 % por semana. Com a chave, a cotação fecha
+1/104 da distância até a paridade por semana, e não 1/26: com 1/26, um déficit constante de 3 % do PIB pararia
+2,3 % acima da paridade; com 1/104, para em 9 %. Quem está no ouro ou no controle de câmbio mantém a cotação.
+
+**O que falta para ligar.** A medida até 1933; e a tarifa que os outros levantam contra quem desvaloriza, sem a
+qual desvalorizar sai barato demais. O saldo do comércio de alguns países ainda tem o sinal errado (seções 15 e
+16), e a segunda regra levaria a moeda deles para o lado errado.
+
+**Medir.** `BF_DIAG_EXCHANGE=TAG,TAG[:anos]` no `bf-bench --diag-1925` escreve, por ano e país, câmbio, comércio,
+procura atendida, produção e reservas, e no fim as trocas de regime. `BF_HOLD_EXCHANGE=TAG:110` faz um país
+comerciar como se o câmbio real dele estivesse parado em 110.
+
+**Save.** `GameWorld::exchange` (o câmbio que o comércio segue e o saldo médio, por mercado); vazio com as duas
+chaves desligadas.
+
+## 18. O preço de chegada (chave `arrival_price`, desligada)
+
+Sem a chave, o fundo de investimento do país importador paga a tarifa e nenhum preço muda: baixar a tarifa do
+carvão não barateia o carvão. Com ela (`econ::arrival`, só com `trade_by_pair`), cada bem tem três preços no país:
+
+| preço | quem usa |
+|---|---|
+| de mercado | sobe e desce com a oferta e a procura; é o do índice de preços, da paridade do câmbio e da comparação entre vendedores |
+| pago | famílias, governo, obras e fábricas que compram; é o que a tela mostra |
+| recebido | as fábricas que vendem, na receita e no plano |
+
+O preço pago é o de mercado mais a tarifa devida na semana, dividida por tudo o que o país comprou do bem. Com
+tarifa `t` e parte importada `s`, dá cerca de `s × t` a mais. O nacional e o importado continuam com um preço só.
+
+O câmbio só entra com `exchange_moves_trade`. Moeda barata: a parte importada custa mais a quem compra e a parte
+exportada rende mais a quem vende. Moeda cara: o contrário. Um lado cobre o outro, e o que faltar sai do fundo do
+país. Se o fundo não alcança, quem recebe ganha menos; a regra nunca cria dinheiro.
+
+**Por que o índice não lê o preço pago.** A paridade do câmbio vem do índice. Se ele subisse com a moeda barata, a
+moeda enfraqueceria por isso e subiria de novo, sem fim. O salário pedido e a greve leem o custo de vida com o preço pago.
+
+**Tarifa fixada num bem.** Ela muda só a escolha de quem vende aquele bem, por `((1 + tarifa da regra) ÷ (1 + tarifa
+sentida))^σ`; o resto do grupo fica na regra. A tarifa sentida anda um passo por mês, como as preferências.
+
+**O que fica de fora.** O frete; e os bens que fecham preço por estado ou por parte do país (`local`, `split`).
+
+**Save.** `GameWorld::exchange.arrival`: as margens da semana e as tarifas sentidas; vazio com a chave desligada.
+
+## 19. O primeiro ano (chave `first_year_trade`, desligada)
+
+O fluxo por par só vira "último ano" em 1º de janeiro (`TradeState::roll_year`). Em 1925 nenhum ano
+fechou, e a diplomacia errava de dois jeitos: quem lia só o último ano via comércio zero, e quem lia
+o ano corrente dividia algumas semanas de comércio pelo PIB de um ano inteiro. Em 9 de janeiro de
+1925, a Pasta do Comércio do Brasil sobretaxava o Reino Unido, um dos seus maiores fornecedores.
+
+Com a chave, enquanto nenhum ano fechou:
+
+- **Partes do comércio** (a dependência da EP1, `pressure`, e o agravo do neutro,
+  `war::grievance`): lidas nas semanas já corridas. A parte não precisa de escala.
+- **Comércio sobre o PIB** (o termo do comércio na hostilidade, `relations`, e o canal do comércio na
+  influência, `influence`): as semanas de comércio sobre a produção das mesmas semanas
+  (`gdp_running`), que cresce no mesmo passo.
+- **Valor por ano** (o preço de uma cláusula de tarifa, `preference`): o ano corrente no ritmo da
+  produção do vendedor (`Economy::exports_so_far`).
+- **Nada comprado ainda:** o país não sabe de quem depende e não mexe em tarifa nem em embargo.
+
+Desligada, tudo segue como antes. Nada novo no save. O valor da quebra de uma cláusula de tarifa, que
+só o comando do jogador provoca, usa a mesma conta com ou sem a chave.
+
+**Por que não encher o último ano na abertura:** o jogo passaria a tratar uma estimativa como o ano
+de 1924 fechado: a influência deixaria de ler o ano corrente, e as telas de comércio, tarifa e guerra
+mostrariam a estimativa como dado.
+
+**O que fica de fora:** o país nascido durante a partida também passa até um ano sem último ano
+fechado, e a chave não o cobre.
+
+## 20. Contratos de fornecimento (chave `supply_contracts`, desligada)
+
+O que um governo prometeu vender a outro sai do mercado dele toda semana, antes dos compradores de
+casa, e entra no mercado do outro. É a promessa dura da seção 5. A mercadoria anda em
+`econ::supply`; o que é devido, o dinheiro e as quebras ficam em `supply_deal`.
+
+**A cláusula** (`supply`, em `docs/treaties.pt-BR.md`, seção 4) tem um vendedor e um comprador,
+produto, quantidade por ano, preço e modo.
+
+- Preço: acertado, fixo até o fim do acordo, ou o mundial, até 50 % abaixo ou acima.
+- Modo: firme, que entrega e cobra; ou intenção, que é meta: nada garante a entrega, mas no comércio
+  livre o comprador prefere aquele vendedor 10 % mais.
+- Assina-se até metade do que o vendedor produz em um ano e até o que o mercado do comprador
+  procura, descontados os contratos que cada um já tem. Par em guerra ou com embargo não assina.
+- Bem militar não se promete a quem tem, por tratado em vigor, limite de armas daquele tipo: navio de
+  guerra (couraçado, porta-aviões ou submarino), blindado, avião militar e artilharia. Vale também para
+  a intenção.
+
+**O ano.** O contrato deve a quantidade do ano repartida pelas semanas que faltam, de modo que a
+semana fraca se recupera nas seguintes. O primeiro ano deve só a parte que resta dele. O que faltou
+num ano passa para o próximo, uma vez.
+
+**O dinheiro.** As empresas recebem em casa, na hora, o preço da casa. Na primeira semana de cada
+mês os dois Tesouros acertam a diferença: quantidade enviada × (preço acertado − preço mundial). Com
+preço acima do mundial paga o comprador; abaixo, ou com desconto, paga o vendedor.
+
+**A quebra e o fim.**
+
+| O que acontece | Quem quebra | O que segue |
+|---|---|---|
+| Dois anos seguidos com menos de 90 % do devido | o vendedor | o contrato continua, e a conta recomeça |
+| O Tesouro não tem caixa para o acerto | quem devia pagar, uma vez por ano | a dívida fica; se quem deve é o comprador, nada sai até ele pagar |
+| Embargo entre os dois | quem ordenou | a cláusula acaba |
+| Denúncia antes do prazo | quem denuncia, no valor de um ano a preço mundial | o acordo acaba |
+| Guerra entre os dois | ninguém | a cláusula acaba e nada fica devido |
+| Fim do prazo | ninguém | o acordo acaba, com o último acerto no mês seguinte |
+
+A semana em que o par está fechado por bloqueio ou por guerra de outro não conta como falta.
+
+**O que muda antes de assinar** (`supply_offer::View::preview`). O produto é fechado duas vezes, sem
+o contrato e com ele, com a produção e a procura da última semana e as mesmas funções da semana.
+Saem, para os dois países, o preço para onde o mercado vai, a parte da procura atendida, o que anda
+entre os dois e o acerto por ano. A conta supõe a produção de hoje: não prevê fábrica nova.
+
+**Quanto vale** (`supply_offer::lines`, na linha "comércio" da mesa), em valor presente pelo prazo:
+
+- Para quem compra: a falta que o contrato cobre × preço-base × 30 %, menos o acerto que paga.
+- Para quem vende: a venda a mais × preço-base × 30 %, mais o acerto, menos a falta que abre em casa.
+- Intenção: 10 % do mesmo contrato firme.
+- O ganho de cada lado cai com as promessas que o outro quebrou, na linha "confiança".
+
+Só conta o que muda em relação ao comércio livre. Os 30 % são os da preferência de tarifa
+(`preference.ron`); os 10 % são valor de desenho.
+
+**A IA propõe** (`supply_offer::offers`, com `negotiation`), em 7 de janeiro. Cada país olha o
+produto cuja falta lhe custa mais, se acha menos de 90 % do que procura. Pesa os três vendedores com
+mais sobra e escolhe o que mais ganha. Propõe contrato firme, 10 % acima do preço mundial, por cinco
+anos, se a conta dos dois for positiva. O ágio é valor de desenho: quem vende já coloca toda a sua
+sobra no comércio livre e, a preço mundial, nada ganharia por prometê-la. A pior falta é atendida primeiro. O jogador recebe no máximo duas
+cartas por ano, as de maior ganho para ele, e só de contrato que valha 1 % do que ele vendeu, ou
+comprou, no ano anterior. Se é ele quem tem a falta, a carta vem do vendedor.
+
+**Na mesa** (`screens::supply_terms`). O contrato é uma peça como as outras: entra pela bandeja e
+abre com um produto já escolhido, o que o vendedor mais tem de sobra e o comprador mais procura sem
+achar (`supply_offer::View::choices`), à quantidade que cobre os dois, firme, a preço mundial, por
+cinco anos. O jogador troca o produto numa lista que se pesquisa e se ordena, a quantidade, o preço e
+o modo. Embaixo ficam o valor por ano e no prazo, o acerto entre os Tesouros e, para os dois países,
+o preço e a parte da procura atendida antes → depois. Quantidade acima do que se pode prometer
+aparece com um botão que a baixa ao limite.
+
+**Pela lista de produtos.** A ficha de um produto mostra até três países para vender e três para
+comprar (`supply_offer::View::partners`): onde falta o que sobra em casa, e onde sobra o que falta.
+O botão abre a mesa com o contrato pronto para ajustar.
+
+**Em vigor.** A tela dos acordos do país diz, sob a cláusula, o produto, a quantidade por ano e o
+preço; quanto o ano em curso entregou do devido; o que veio atrasado do ano anterior; o que os
+Tesouros acertaram; e os anos já fechados. O acordo encerrado mostra o total entregue do devido.
+
+**Proposta recebida.** A primeira linha diz o motivo: quanto quem compra acha hoje do que procura
+daquele produto.
+
+**A mercadoria.**
+
+- A entrega sai da oferta do vendedor e entra na do comprador antes da conta de sobra e falta. O
+  comércio livre reparte só o resto.
+- Contratos do mesmo vendedor no mesmo produto dividem o que ele tem em proporção ao devido. Par
+  fechado (seção 11) não entrega.
+- O comprador não oferece lá fora mais do que ofereceria sem o contrato: o que passa da falta dele
+  fica em casa e baixa o preço.
+- O vendedor que fica com falta pode importar de terceiros, mas não de quem recebe a entrega.
+- A troca de variedades (seção 14) usa o que sobra ao vendedor depois da entrega e, no comprador, a
+  produção de casa.
+
+**A falta.** A entrega sai inteira, e a falta que ela abre fica com quem compra na casa do vendedor.
+O preço de lá vê a procura toda, como em qualquer exportação, e sobe. Repartir a falta por igual
+daria ao mercado interno uma parte do que já embarcou.
+
+**O saldo.** `Market::net_import` continua sendo o saldo da semana. `Market::contracted` guarda à
+parte o que saiu e o que chegou por contrato, porque quem entrega 10 e importa 8 mostra só −2 no
+saldo. `Market::crossing` separa as três partes: o que chegou, a exportação livre e a entrega.
+
+**O preço mundial** (`supply::free_price`) é a média dos preços internos de quem exportou o produto
+na semana, pesada pela quantidade. As entregas ficam fora, para a falta que o contrato abre no
+vendedor não mudar o acerto do próprio contrato. Em semana sem comércio livre vale a última média.
+
+**Medida (31/12).** Três pares de rodadas do `play` de 1925 a 1935, com e sem a chave (o mundo sem
+empurrão e os empurrões 4 e −4): 16 contratos no primeiro ano e de 66 a 92 por ano na década de 1930.
+Nenhuma quebra por falta de entrega; 7, 9 e 9 por falta de pagamento, todas de 1927 a 1930.
+
+| com a chave, contra o par sem ela | sem empurrão | 4 | −4 |
+|---|---|---|---|
+| comércio mundial em 1930 | +1,9 % | +2,0 % | +2,2 % |
+| comércio mundial em 1935 | −0,1 % | +0,2 % | +0,5 % |
+| PIB mundial em 1930 | +0,3 % | +0,5 % | +0,5 % |
+| PIB mundial em 1935 | −0,3 % | +0,4 % | +0,5 % |
+| calotes até 1935 | 15 → 16 | 17 → 16 | 17 → 16 |
+
+O comércio sobe cerca de 2 % em 1930 nos três e volta ao que era em 1935. Nos calotes e no PIB os três
+pares não concordam no sinal. A medida é de antes de o preço de chegada entrar no código; as chaves dele
+estão desligadas no `play`.
+
+**Em 101 anos a chave não passa, e por isso está fora do `play`.** PIB mundial com a chave, contra o par
+sem ela. A régua é o quanto três rodadas sem ela já diferem entre si, só pelo empurrão:
+
+| ano | sem empurrão | 4 | −4 | média | régua |
+|---|---|---|---|---|---|
+| 1975 | +0,7 % | −1,7 % | +0,7 % | −0,1 % | 4,2 % |
+| 2000 | −2,7 % | −4,3 % | +1,9 % | −1,7 % | 2,1 % |
+| 2010 | −3,8 % | −5,5 % | −4,4 % | −4,6 % | 1,0 % |
+| 2020 | −5,0 % | −7,1 % | −5,4 % | −5,9 % | 2,7 % |
+| 2025 | −13,3 % | −3,5 % | −7,9 % | −8,3 % | 7,0 % |
+
+A perda fica negativa nos três pares de 2005 em diante, com quase os mesmos prédios (de 0,5 a 2,6 %
+menos em 2025). A causa não foi achada. Nestas rodadas `state_sales` também estava ligada, mas só o
+jogador vende, e nelas não há jogador.
+
+Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs` (a
+mercadoria), `tests/supply_deal.rs` (o acordo) e `tests/supply_offer.rs` (a prévia, o valor e a IA).
+
 ## Fontes
 
+- Hooper, P., Johnson, K. e Marquez, J., "Trade Elasticities for G-7 Countries", Federal Reserve, International
+  Finance Discussion Paper 609, abril de 1998, tab. 1, p. 7 (longo prazo) e tab. 2, p. 8 (curto prazo). A força
+  0,9 é a média simples da exportação dos sete países; a da importação é 0,4. São dados do pós-guerra, não de 1925.
+- Adler, G., Lisack, N. e Mano, R., "Unveiling the Effects of Foreign Exchange Intervention: A Panel Approach",
+  FMI, Working Paper 15/130, 2015, resumo: de 1,4 a 1,7 % do câmbio real por 1 % do PIB.
 - Clemens, M. A.; Williamson, J. G. "Why did the tariff–growth correlation change after 1950?".
   *Journal of Economic Growth* 9 (1), 2004, pp. 5–46.
 - Gallaway, M. P.; McDaniel, C. A.; Rivera, S. A. "Short-run and long-run industry-level estimates

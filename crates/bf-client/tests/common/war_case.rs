@@ -1,5 +1,5 @@
 //! A war to show the war screens with: the Soviet Union, played, at war with Poland and its
-//! allies (`tests/fronts_tab.rs`, `tests/shots_fronts.rs`); and the game the player opens
+//! allies (`tests/fronts_view.rs`, `tests/shots_troops.rs`); and the game the player opens
 //! ([`played`]), Brazil at war with Uruguay.
 
 use bf_sim::game::{GameCommand, Session};
@@ -66,8 +66,8 @@ pub fn played(root: &std::path::Path) -> bf_sim::data::GameData {
     GameData::load_with(root, &names).expect("game data")
 }
 
-/// [`brazil_at_war`], with a new front drawn over the first one a week ago: the new one has the
-/// states, the first keeps the men.
+/// [`brazil_at_war`], with a new front drawn over the first one a day ago: the new one has the
+/// states, the first keeps the men until the week turns (Monday), when it closes.
 #[allow(dead_code)]
 pub fn brazil_drawn_over(d: &bf_sim::data::GameData) -> Session {
     let mut s = brazil_at_war(d);
@@ -84,9 +84,7 @@ pub fn brazil_drawn_over(d: &bf_sim::data::GameData) -> Session {
         enemy: "URY".into(),
         states,
     });
-    for _ in 0..7 {
-        s.sim.step();
-    }
+    s.sim.step();
     s
 }
 

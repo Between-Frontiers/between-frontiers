@@ -41,6 +41,9 @@ pub enum Lens {
     /// Choosing where to build (`map::build_marks`): the player's states by whether the building
     /// fits. Opened by `MapView::show_build`, never offered in the picker of map modes.
     Build,
+    /// The player's trade (`map::trade_marks`): each country by what it buys, sells, lacks or has
+    /// over. Opened by `MapView::show_trade`, never offered in the picker of map modes.
+    Trade,
     /// The gold standard: on gold in gold, behind exchange control hatched, floating faded.
     Gold,
     /// The theatres of `data/map/theatres.ron` (`map::theatres`); the one chosen is
@@ -109,6 +112,7 @@ pub fn state_color(world: &World, state: usize, lens: Lens, year: i32) -> Option
         | Lens::Fronts
         | Lens::Pick
         | Lens::Build
+        | Lens::Trade
         | Lens::Gold
         | Lens::Theatres
         | Lens::State(_) => None,
@@ -148,6 +152,7 @@ pub fn state_color(world: &World, state: usize, lens: Lens, year: i32) -> Option
 pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
     let mut out = super::political_palette(world);
     if lens == Lens::Political {
+        occupied_stripes(world, &mut out);
         return out;
     }
     if lens == Lens::Sea {
@@ -176,6 +181,9 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
     }
     if lens == Lens::Build {
         return build_palette(world, out);
+    }
+    if lens == Lens::Trade {
+        return super::trade_marks::trade_palette(world, out);
     }
     if lens == Lens::Systems {
         return systems_palette(world, out);
@@ -428,6 +436,44 @@ fn fronts_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
         }
     }
     out
+}
+
+/// The most occupiers the stripes tell apart: their number goes in the alpha, under what the
+/// shader takes for a hatch.
+const STRIPES: usize = 100;
+
+/// The occupied land on the political map: the owner's colour, with stripes of the occupier's. The
+/// alpha of its provinces is the number of a colour written past those of the provinces, from 1.
+fn occupied_stripes(world: &World, out: &mut Vec<[u8; 4]>) {
+    let Some(view) = world.live_control.as_deref() else {
+        return;
+    };
+    let mut by: Vec<&str> = view.occupied.iter().map(|(_, by)| by.as_str()).collect();
+    by.sort_unstable();
+    by.dedup();
+    by.truncate(STRIPES);
+    for p in &world.provinces {
+        let id = p.state.and_then(|s| world.states.get(s)).map(|s| s.def.id);
+        let holder = id.and_then(|id| view.occupier(id));
+        // Land its own owner holds has no stripes, whatever the reading of the wars still says.
+        let owner = p.owner.map(|c| world.countries[c].tag());
+        let Some(holder) = holder.filter(|h| Some(*h) != owner) else {
+            continue;
+        };
+        if let Ok(k) = by.binary_search(&holder) {
+            out[p.def.id as usize][3] = k as u8 + 1;
+        }
+    }
+    out.extend(by.iter().map(|tag| {
+        let c = world.countries.iter().find(|c| c.tag() == *tag);
+        bf_ui_kit::palette::opaque(country_ink(c.map(|c| c.def.color)))
+    }));
+}
+
+/// A country's colour as [`Rgb`].
+pub(super) fn country_ink(c: Option<(u8, u8, u8)>) -> Rgb {
+    let c = c.unwrap_or(colors::UNOWNED);
+    [c.0, c.1, c.2]
 }
 
 fn war_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {

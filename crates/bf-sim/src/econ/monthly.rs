@@ -6,6 +6,7 @@ use laplace_schelling::Fixed;
 use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
 use rayon::prelude::*;
 
+use super::arrival::PlanPrices;
 use super::catalogue::Catalogue;
 use super::prof::{self, P};
 use super::refusal::WorkRefusal;
@@ -345,10 +346,9 @@ fn labour_region(
         }
         // Above a fixed payroll, the excess leaves gradually (retirements, frozen posts,
         // lay-offs) and joins the town's labourers.
-        if gap < 0 && fixed.is_some() {
-            let n = (-gap / super::levers::PAYROLL_CUT_PER_MONTH)
-                .max(1)
-                .min(pops[pi].0);
+        let step = super::payroll::month_step(gap, fixed.is_some());
+        if step < 0 {
+            let n = (-step).min(pops[pi].0);
             purse.carry(pi, prof::LABORER, n, pops[pi].0);
             pops[pi].0 -= n;
             pops[prof::LABORER].0 += n;
@@ -362,12 +362,8 @@ fn labour_region(
             pops[prof::PEASANT].0 += n;
         }
         if gap > 0 {
-            let src = if pops[prof::PEASANT].0 > gap {
-                prof::PEASANT
-            } else {
-                prof::LABORER
-            };
-            let n = if whole { gap } else { (gap / 10).max(1) }.min(pops[src].0);
+            let src = super::payroll::hired_from(pops[prof::PEASANT].0, gap);
+            let n = if whole { gap } else { step }.min(pops[src].0);
             purse.carry(src, pi, n, pops[src].0);
             pops[src].0 -= n;
             pops[pi].0 += n;
@@ -807,6 +803,11 @@ pub struct Investment {
     /// GT5 (`Switches::hand_farms_last`): the farms the fund has no wear to make good for
     /// (`last_plant::mend`).
     pub hand_farms: bool,
+    /// `Switches::state_levels_obey`: a losing plant closes only what is not the state's.
+    pub state_levels: bool,
+    /// `Switches::treasury_builds_own`: the treasury makes good the wear of the state's levels, and
+    /// a country nobody plays closes them for their losses as the owners' are closed.
+    pub treasury_builds_own: bool,
 }
 
 /// GT5: the levels a farm puts up in a month when its open land is `short` of so many: a twelfth
@@ -824,12 +825,24 @@ pub fn family_at_hand(b: &super::catalogue::Building, idle_peasants: i64) -> i64
 }
 
 impl Investment {
+    /// The state's levels of `kind` in region `ri` of market `mi` that a loss does not close:
+    /// all of them, but none where nobody plays (`Switches::treasury_builds_own`), for no
+    /// government there would ever close one.
+    fn kept_by_state(&self, world: &GameWorld, mi: usize, ri: usize, kind: u16) -> i64 {
+        let played = world.player.is_some_and(|c| c.index() == mi);
+        if self.treasury_builds_own && !played {
+            return 0;
+        }
+        world.industry.state_level(ri, kind)
+    }
+
     /// The state's factories (`Switches::state_industry`), with what picks their method.
     fn state_rule(&self) -> Option<StateRule> {
         self.state_industry.then_some(StateRule {
             fixed_methods: self.fixed_methods,
             wage_floor: self.wage_floor,
             tractor: self.tractor,
+            state_levels: self.state_levels,
         })
     }
 }
@@ -845,6 +858,22 @@ pub struct StateRule {
     /// TR1 (`Investment::tractor`): the state's farm starts by hand unless the government fixed
     /// the tractor, and takes one up with the others.
     pub tractor: bool,
+    /// `Switches::state_levels_obey`: it starts on the method ordered for the state's levels there.
+    pub state_levels: bool,
+}
+
+/// The method ordered for the state's levels of `kind` in region `ri`, if a new one can run it.
+fn state_order_usable(
+    cat: &Catalogue,
+    world: &GameWorld,
+    unlocks: &Unlocks<'_>,
+    ri: usize,
+    kind: u16,
+) -> Option<u8> {
+    let to = super::industry::standing_order(world, ri, kind)?;
+    let mi = usize::from(world.econ.regions[ri].market);
+    let buy = &world.econ.markets[mi].buy_ratio;
+    method_usable(cat, usize::from(kind), usize::from(to), unlocks, mi, buy).then_some(to)
 }
 
 /// [`market_method`], by hand where the tractor has a quota (TR1) and no order fixed it.
@@ -856,6 +885,11 @@ pub fn state_method(
     b: &super::catalogue::Building,
     rule: &StateRule,
 ) -> Option<u8> {
+    if rule.state_levels
+        && let Some(to) = state_order_usable(cat, world, unlocks, q.region as usize, q.kind)
+    {
+        return Some(to);
+    }
     let method = market_method(cat, world, unlocks, q, b, rule)?;
     let quota = rule.tractor
         && super::tractor::Methods::new(cat, true).uses(q.kind, method)
@@ -896,7 +930,7 @@ fn market_method(
         kind,
         unlocks,
         q.region as usize,
-        &m.price,
+        &m.plan_prices(),
         &m.buy_ratio,
         tfp,
         wage,
@@ -917,7 +951,17 @@ fn market_method(
     if let Some(me) = most {
         return Some(me as u8);
     }
-    best_method(cat, kind, unlocks, mi, &m.price, &m.buy_ratio, tfp, wage).map(|(me, _)| me)
+    best_method(
+        cat,
+        kind,
+        unlocks,
+        mi,
+        &m.plan_prices(),
+        &m.buy_ratio,
+        tfp,
+        wage,
+    )
+    .map(|(me, _)| me)
 }
 
 #[derive(Clone)]
@@ -969,7 +1013,7 @@ pub struct InvestmentChanges {
 /// Value added per level per week at base prices of a method (used for capital cost).
 pub(crate) fn base_value_added(cat: &Catalogue, kind: usize, method: usize) -> Fixed {
     cat.buildings[kind].methods[method]
-        .value_added(|g| cat.goods[g].base_price)
+        .value_added_at_base(&cat.goods)
         .max(Fixed::ZERO)
 }
 
@@ -1205,7 +1249,7 @@ pub fn fixed_method(
     kind: usize,
     unlocks: &Unlocks<'_>,
     ri: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1232,7 +1276,7 @@ pub fn best_method(
     kind: usize,
     unlocks: &Unlocks<'_>,
     country: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1249,7 +1293,7 @@ pub fn best_method_with_family(
     kind: usize,
     unlocks: &Unlocks<'_>,
     country: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1276,7 +1320,7 @@ fn best_method_among(
     kind: usize,
     unlocks: &Unlocks<'_>,
     country: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1503,7 +1547,8 @@ impl System<GameWorld> for Investment {
                 // Nor are the state's levels of a common plant (`econ::industry`, E2): only
                 // the private ones close.
                 if p.levels > 0
-                    && r.levels_of(p.kind) > world.industry.state_level(ri, p.kind)
+                    && r.levels_of(p.kind)
+                        > self.kept_by_state(world, usize::from(r.market), ri, p.kind)
                     && p.losing_weeks >= LOSING_WEEKS_TO_CLOSE
                     && !cat.buildings[p.kind as usize].state_firm
                 {
@@ -1702,7 +1747,7 @@ impl System<GameWorld> for Investment {
                         }
                         _ => &unlocks,
                     };
-                    let price = view.plan_price(b);
+                    let price = view.plan_price();
                     let fixed = fixed_method(
                         cat,
                         world,
@@ -1914,7 +1959,16 @@ impl System<GameWorld> for Investment {
         let mended = (cat.replaced_wear)
             .map(|rate| {
                 let month = i64::from(ctx.date.month);
-                super::last_plant::mend(cat, world, rate, month, self.hand_farms)
+                // What each treasury has this month for its own levels' wear.
+                let own = self.treasury_builds_own.then(|| {
+                    (0..econ.markets.len())
+                        .map(|mi| {
+                            let weeks = Fixed::from_ratio(52, 12);
+                            super::public::machines_cash(cat, world, mi, self.loop_fix, weeks)
+                        })
+                        .collect::<Vec<_>>()
+                });
+                super::last_plant::mend(cat, world, rate, month, self.hand_farms, own.as_deref())
             })
             .unwrap_or_default();
         for (mi, mut list) in by_market.into_iter().enumerate() {
@@ -2122,6 +2176,13 @@ impl System<GameWorld> for Investment {
     fn apply(&self, ctx: &TickCtx, changes: InvestmentChanges, world: &mut GameWorld) {
         world.tractors.spend(&changes.crossed);
         let by_hand = super::tractor::Methods::new(&self.cat, self.tractor);
+        // Read before anything closes: which closing plants keep their state's levels.
+        let kept: Vec<i64> = (changes.closes.iter())
+            .map(|&(ri, kind, _)| {
+                let mi = usize::from(world.econ.regions[ri].market);
+                self.kept_by_state(world, mi, ri, kind)
+            })
+            .collect();
         let econ = &mut world.econ;
         changes.mended.apply(econ);
         let foreign = &mut world.foreign;
@@ -2134,12 +2195,28 @@ impl System<GameWorld> for Investment {
                 0
             }
         ];
-        for (ri, kind, method) in changes.closes {
+        for ((ri, kind, method), kept) in changes.closes.into_iter().zip(kept) {
             let market = usize::from(econ.regions[ri].market);
             // A tenth of a losing plant closes each month, at least one level.
             let r = &mut econ.regions[ri];
             let before = r.levels_of(kind);
-            let private = before - world.industry.state_level(ri, kind);
+            let private = before - kept;
+            let theirs = match super::industry::state_order_in(
+                &world.industry,
+                &world.state_methods,
+                r,
+                ri,
+                kind,
+            ) {
+                Some(to) if self.state_levels && kept > 0 => {
+                    let own = kept;
+                    let split =
+                        super::industry::state_split(&r.plants, kind, own, to, |p| p.levels);
+                    let here = split.iter().find(|&&(i, _)| r.plants[i].method == method);
+                    here.map_or(0, |e| e.1)
+                }
+                _ => 0,
+            };
             let Some(p) = r
                 .plants
                 .iter_mut()
@@ -2147,8 +2224,13 @@ impl System<GameWorld> for Investment {
             else {
                 continue;
             };
-            // Of the plant on this method, when the state runs two (`econ::switching`).
-            let private = private.min(p.levels);
+            // Of the plant on this method, when the state runs two (`econ::switching`): with an
+            // order for the state's levels, those of them that are here stay.
+            let private = private.min(p.levels - theirs);
+            if self.state_levels && private <= 0 {
+                p.losing_weeks = 0;
+                continue;
+            }
             let shut = (private / 10).max(1).min(private);
             p.levels -= shut;
             p.losing_weeks = 0;
@@ -2156,6 +2238,11 @@ impl System<GameWorld> for Investment {
                 *c += shut;
             }
             foreign.plant_shrank(ri as u32, kind, before, before - shut);
+            // The owners' levels go first; what is left of the plant bounds the state's.
+            let over = world.industry.state_level(ri, kind) - (before - shut);
+            if self.treasury_builds_own && over > 0 {
+                world.industry.add_state_level(ri, kind, -over);
+            }
             world
                 .confidence_series
                 .closed(econ.regions[ri].market, shut);
@@ -2323,6 +2410,48 @@ const ABROAD_KINDS: usize = 8;
 /// Levels a fund starts abroad in a month, at most.
 const MAX_ABROAD: i64 = MAX_BUILDS as i64;
 
+/// The yearly return a foreign owner asks each country for the risk that it takes the plant: past
+/// expropriations and, with `share_risk` (`Switches::host_share_risk`), the foreign share of
+/// its levels.
+pub(super) fn taking_premiums(world: &GameWorld, year: i32, share_risk: bool) -> Vec<Fixed> {
+    use crate::foreign_capital::{Expropriation, expropriation_premium};
+    let econ = &world.econ;
+    let nm = econ.markets.len();
+    let premium: Vec<Fixed> = (0..nm)
+        .map(|mi| {
+            let past: Vec<Expropriation> = world
+                .foreign
+                .expropriations
+                .iter()
+                .filter(|e| usize::from(e.host) == mi)
+                .map(|e| Expropriation {
+                    years_ago: i64::from(year - e.year),
+                    share: e.share,
+                })
+                .collect();
+            expropriation_premium(&past)
+        })
+        .collect();
+    // The host's risk for its foreign share: what foreign stakes hold of its levels.
+    if share_risk {
+        let mut total = vec![0i64; nm];
+        for r in &econ.regions {
+            total[usize::from(r.market)] += r.plants.iter().map(|p| p.levels).sum::<i64>();
+        }
+        let mut foreign = vec![0i64; nm];
+        for (k, l) in &world.foreign.stakes {
+            foreign[usize::from(econ.regions[k.region as usize].market)] += *l;
+        }
+        premium
+            .iter()
+            .enumerate()
+            .map(|(m, p)| *p + crate::foreign_capital::host_share_premium(foreign[m], total[m]))
+            .collect()
+    } else {
+        premium
+    }
+}
+
 /// The levels each fund builds abroad this month with what it has left after building at home
 /// (`docs/foreign-capital.pt-BR.md`, section 3). A site is a kind the fund's country runs full
 /// at home, in one of the open countries' states with the most idle hands; the contract
@@ -2344,9 +2473,7 @@ fn abroad(
     // the host's risk for its foreign share (`Switches::host_share_risk`).
     (brake, owner_share, share_risk): (bool, Fixed, bool),
 ) -> (Vec<Build>, Vec<Outflow>, Vec<HostRoom>) {
-    use crate::foreign_capital::{
-        Expropriation, Openness, Site, allocate_capped, expropriation_premium,
-    };
+    use crate::foreign_capital::{Openness, Site, allocate_capped};
     let (abroad_cap, max_inflow) = crate::foreign_capital::caps(brake);
     let econ = &world.econ;
     let nm = econ.markets.len();
@@ -2405,39 +2532,7 @@ fn abroad(
             }
         }
     }
-    let premium: Vec<Fixed> = (0..nm)
-        .map(|mi| {
-            let past: Vec<Expropriation> = world
-                .foreign
-                .expropriations
-                .iter()
-                .filter(|e| usize::from(e.host) == mi)
-                .map(|e| Expropriation {
-                    years_ago: i64::from(year - e.year),
-                    share: e.share,
-                })
-                .collect();
-            expropriation_premium(&past)
-        })
-        .collect();
-    // The host's risk for its foreign share: what foreign stakes hold of its levels.
-    let premium: Vec<Fixed> = if share_risk {
-        let mut total = vec![0i64; nm];
-        for r in &econ.regions {
-            total[usize::from(r.market)] += r.plants.iter().map(|p| p.levels).sum::<i64>();
-        }
-        let mut foreign = vec![0i64; nm];
-        for (k, l) in &world.foreign.stakes {
-            foreign[usize::from(econ.regions[k.region as usize].market)] += *l;
-        }
-        premium
-            .iter()
-            .enumerate()
-            .map(|(m, p)| *p + crate::foreign_capital::host_share_premium(foreign[m], total[m]))
-            .collect()
-    } else {
-        premium
-    };
+    let premium = taking_premiums(world, year, share_risk);
     let existing = |ri: usize, kind: usize| -> i64 {
         econ.regions[ri].levels_of(kind as u16)
             + queued[ri]
@@ -2986,6 +3081,7 @@ pub fn accept_one(
                 .and_then(|_| ordered_for_work(cat, world, unlocks, q.region as usize, q.kind))
         })
         .unwrap_or(method);
+    let points = work_points(cat, econ, q, method).unwrap_or(points);
     Ok((
         super::state::Project {
             region: q.region,
@@ -2997,6 +3093,24 @@ pub fn accept_one(
         },
         own.is_some(),
     ))
+}
+
+/// The points of the work `q` asks for with the `method` it goes up with, which may not be the newest
+/// one known there; `None` where every method costs the same (`Catalogue::works_by_method`).
+pub fn work_points(
+    cat: &Catalogue,
+    econ: &super::Economy,
+    q: &super::levers::WorkRequest,
+    method: u8,
+) -> Option<Fixed> {
+    let kind = usize::from(q.kind);
+    let b = cat.buildings.get(kind).filter(|_| cat.works_by_method)?;
+    b.methods.get(usize::from(method))?.capital?;
+    let r = econ.regions.get(q.region as usize)?;
+    let tfp = super::plant_tfp(r, econ.markets.get(usize::from(q.market))?, b);
+    let points =
+        super::public::level_points(cat, kind, usize::from(method), cat.construction?, tfp);
+    Some(points)
 }
 
 /// The works the governments asked for enter the queue the day after they are asked

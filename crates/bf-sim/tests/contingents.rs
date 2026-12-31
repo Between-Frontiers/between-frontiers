@@ -153,14 +153,19 @@ fn the_army_in_peace() {
 
 /// The Soviet Union, played, demands the union of Poland and declares the war: the first of April.
 fn attack_poland(s: &mut Session) {
-    let tag = || "SOV".to_string();
+    declare(s, "SOV", "POL");
+}
+
+/// `me`, played, demands the union of `target` and declares the war: the first of April.
+fn declare(s: &mut Session, me: &str, target: &str) {
+    let tag = || me.to_string();
     s.sim.run_until(Date::new(1925, 3, 2));
     s.submit(GameCommand::Demand {
         tag: tag(),
-        target: "POL".into(),
+        target: target.into(),
         demand: Proposal {
             side_a: vec![tag()],
-            side_b: vec!["POL".into()],
+            side_b: vec![target.into()],
             clauses: vec![Clause {
                 kind: ClauseKind::Union,
                 giver: Side::Junior,
@@ -250,6 +255,47 @@ fn the_army_at_war() {
     s.sim.run_until(Date::new(1925, 7, 14));
     assert!(s.world().contingents.of(me).is_none());
     whole(&d, s.world(), "FRA");
+}
+
+/// Every week of an attack, the men on a front have a line there: no front stands without a state
+/// on it, and nobody is left on one that is gone. Czechoslovakia against Hungary, a front that
+/// moves (`war_support::hungary_overrun_asks_for_peace`); that against Poland stands still.
+#[test]
+fn no_front_holds_men_without_a_line() {
+    let d = data(true);
+    let mut s = start(&d, Some("CZE"));
+    declare(&mut s, "CZE", "HUN");
+    s.submit(GameCommand::SetPosture {
+        tag: "CZE".into(),
+        enemy: "HUN".into(),
+        attack: true,
+    });
+    let me = index(s.world(), "CZE");
+    let mut taken = 0;
+    for week in 0..40 {
+        week_on(&mut s);
+        let w = s.world();
+        let Some(cf) = w.war.fronts.of(me) else { break };
+        let held = bf_sim::war::fronts::held(w, &w.war.fighting, me);
+        taken = taken.max(w.war.fighting.control.iter().filter(|c| c.1 == me).count());
+        for f in &cf.fronts {
+            assert!(!f.states.is_empty(), "week {week}: {f:?}");
+        }
+        for c in &mine(w, "CZE").list {
+            if let Stand::Front(id) = c.stand {
+                assert!(cf.front(id).is_some(), "week {week}: {c:?}");
+            }
+        }
+        // The line of the week's start: a state on it is covered while the country holds it.
+        assert!(
+            cf.uncovered.iter().all(|(s, _)| !held.contains(s)),
+            "week {week}: {:?} of {:?}",
+            cf.uncovered,
+            cf.fronts
+        );
+    }
+    println!("states taken: {taken}");
+    assert!(taken > 0, "the front moved");
 }
 
 /// The war over, every contingent is of the theatre it stands in again, and none is lost.
@@ -498,6 +544,24 @@ fn the_journeys_at_war() {
         cc.get(asia[0]).map(|c| (c.transit, c.march)),
         Some((0, None))
     );
+}
+
+/// An order taken back before the week turns undoes itself: the contingent never leaves the line.
+#[test]
+fn an_order_taken_back_leaves_it_in_line() {
+    let d = data(true);
+    let cw = one_stock(&d, Fixed::from_int(100));
+    let stock = Stock::of(&cw.formations[0]);
+    let mut cc = CountryContingents::new(0);
+    cc.list = vec![on_front(0, 1, stock, Fixed::from_int(10))];
+    let before = cc.list.clone();
+    cc.order(&[0], Place::Reserve, &[]);
+    assert_eq!(cc.list[0].stand, Stand::Reserve);
+    assert_ne!(cc.list[0].transit, 0);
+    // By way of another front, and back.
+    cc.order(&[0], Place::Front(2), &[]);
+    cc.order(&[0], Place::Front(1), &[]);
+    assert_eq!(cc.list, before);
 }
 
 /// A goal in Indochina: the men come from the capital's theatre and nobody leaves again for a

@@ -31,6 +31,10 @@ pub struct GrievanceRules {
     /// off.
     #[serde(default)]
     pub sunk: Option<SunkRules>,
+    /// `Switches::first_year_trade`: while no year has closed, the shares of the trade are read
+    /// in the year so far. Set from the switch, not from the data.
+    #[serde(default)]
+    pub first_year: bool,
 }
 
 /// MF5b: the neutrals' merchant ships the raiders sink. DESIGN VALUES.
@@ -40,6 +44,9 @@ pub struct SunkRules {
     pub per_sub: u32,
     /// Grievance (0 to 1000) for each thousand tonnes of a neutral's ships sunk.
     pub per_kilotonne: u32,
+    /// As [`GrievanceRules::first_year`].
+    #[serde(default)]
+    pub first_year: bool,
 }
 
 /// One neutral's grievance against one blockader, 0 to 1000.
@@ -80,16 +87,14 @@ impl HashState for GrievanceState {
     }
 }
 
-/// The share of `p`'s trade (last year's flows, both ways) that goes to each partner, per mille
-/// of its whole trade.
-fn trade_share(world: &GameWorld, p: usize, q: usize) -> u32 {
-    let t = &world.econ.trade;
-    let k = usize::from(t.n);
+/// The share of `p`'s trade in `flows` (`TradeState::flows`), both ways, that goes to `q`, per
+/// mille of its whole trade.
+pub(crate) fn trade_share(flows: &[laplace_schelling::Fixed], k: usize, p: usize, q: usize) -> u32 {
     if p >= k || q >= k {
         return 0;
     }
     let at = |x: usize, y: usize| {
-        t.last_year
+        flows
             .get(x * k + y)
             .map_or(0, |v| i128::from(v.raw().max(0)))
     };
@@ -133,18 +138,14 @@ pub fn raiders(mil: &Military, world: &GameWorld) -> std::collections::BTreeMap<
         {
             continue;
         }
-        let Some(c) = world.war.countries.get(usize::from(t.country)) else {
-            continue;
-        };
-        let subs: u64 = c
-            .formations
-            .iter()
-            .filter(|f| mil.types[f.unit as usize].submerged)
-            .filter_map(|f| {
-                let key = &mil.types[f.unit as usize].key;
-                let per = t.share.iter().find(|(k, _)| k == key)?.1;
-                Some(f.elements.to_int_trunc().max(0) as u64 * u64::from(per) / 1000)
-            })
+        let submerged = |k: &str| mil.types.iter().any(|u| u.key == k && u.submerged);
+        let forces = super::sea::ships_of_forces(mil, world, t.country);
+        let ships = forces.into_iter().find(|(id, _)| *id == t.id);
+        let subs: u64 = ships
+            .into_iter()
+            .flat_map(|(_, by_type)| by_type)
+            .filter(|(k, _)| submerged(k))
+            .map(|(_, n)| n)
             .sum();
         if subs > 0 {
             *out.entry((t.country, enemy)).or_default() += subs;
@@ -159,6 +160,8 @@ pub fn sunk(
     mil: &Military,
     world: &GameWorld,
 ) -> std::collections::BTreeMap<(u16, u16), u64> {
+    let trade = &world.econ.trade;
+    let flows = trade.flows(r.first_year);
     let mut out = std::collections::BTreeMap::new();
     for ((raider, enemy), subs) in raiders(mil, world) {
         let tonnes = subs * u64::from(r.per_sub);
@@ -172,7 +175,12 @@ pub fn sunk(
                 continue;
             }
             // The neutral's share of the enemy's trade.
-            let share = trade_share(world, usize::from(enemy), usize::from(neutral));
+            let share = trade_share(
+                flows,
+                usize::from(trade.n),
+                usize::from(enemy),
+                usize::from(neutral),
+            );
             let t = tonnes * u64::from(share) / 1000;
             if t > 0 {
                 *out.entry((neutral, raider)).or_default() += t;
@@ -194,6 +202,8 @@ pub fn month_with(
     world: &GameWorld,
 ) -> GrievanceState {
     use std::collections::BTreeMap;
+    let trade = &world.econ.trade;
+    let flows = trade.flows(rules.first_year);
     // The share of each neutral's trade each blockader cuts this month.
     let mut cut: BTreeMap<(u16, u16), u32> = BTreeMap::new();
     for &(x, y) in &world.war.sea.cut {
@@ -208,7 +218,12 @@ pub fn month_with(
                 .iter()
                 .filter(|(by, b)| *b == blockaded && *by != partner)
             {
-                let s = trade_share(world, usize::from(partner), usize::from(blockaded));
+                let s = trade_share(
+                    flows,
+                    usize::from(trade.n),
+                    usize::from(partner),
+                    usize::from(blockaded),
+                );
                 let e = cut.entry((partner, by)).or_default();
                 *e = (*e + s).min(1000);
             }

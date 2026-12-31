@@ -184,24 +184,21 @@ fn flat(f: &ForcesView) -> bool {
     uniform(&f.rows, |r| r.training)
 }
 
-/// The filter and the way to the orders, over the table. Where the army is in contingents, the
-/// choice between the forces by type and by theatre comes first, on a line of its own.
+/// The filter and the way to the orders, over the table. The way to the troops on the map comes
+/// first, on a line with the orders.
 pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
-    let by_theatre = cx.snap.army.is_some();
-    if by_theatre {
+    let troops = cx.snap.army.is_some() || cx.snap.fronts.is_some();
+    if troops {
         ui.horizontal(|ui| {
-            let options = [
-                (Step::Table, i18n.tr("contingents-by-type")),
-                (Step::Theatres, i18n.tr("contingents-by-theatre")),
-            ];
-            let tips = ["1", "2"].map(|n| keys::Tip::Item('V', format!("forces.view.{n}"), n));
-            keys::segmented(ui, &mut cx.orders.step, &options, &tips);
+            let b = Button::secondary(&i18n.tr("troops-link"))
+                .size(ButtonSize::Small)
+                .show(ui);
+            let tip = i18n.tr("troops-link-tip");
+            let b = b.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+            *cx.open_troops |= b.clicked() || keys::single(ui, "forces.troops", 'T', b.rect);
             buttons(ui, cx);
         });
-        if cx.orders.step == Step::Theatres {
-            return;
-        }
     }
     let options = FILTERS.map(|d| {
         let key = match d {
@@ -214,7 +211,7 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let tips = numbers.map(|n| keys::Tip::Item('F', format!("forces.filter.{n}"), n));
     ui.horizontal(|ui| {
         keys::segmented(ui, &mut cx.orders.table.filter, &options, &tips);
-        if !by_theatre {
+        if !troops {
             buttons(ui, cx);
         }
     });
@@ -786,16 +783,7 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
 }
 
 pub(super) fn arrow(ui: &Ui, center: Pos2, open: bool) {
-    let r = 3.5;
-    let points = if open {
-        [(-r, -r / 2.0), (r, -r / 2.0), (0.0, r)]
-    } else {
-        [(-r / 2.0, -r), (r, 0.0), (-r / 2.0, r)]
-    };
-    let points = points.map(|(x, y)| center + Vec2::new(x, y)).to_vec();
-    let tint = ink(ui).text_muted;
-    ui.painter()
-        .add(egui::Shape::convex_polygon(points, tint, Stroke::NONE));
+    bf_ui_kit::fold_mark(ui.painter(), center, open, ink(ui).text_muted);
 }
 
 /// Side of the box that marks a line.
@@ -1113,7 +1101,7 @@ fn aside(
 
 /// The way back from a step to the table.
 pub fn back(ui: &mut Ui, cx: &mut TabContext<'_>) {
-    let label = format!("‹ {}", Page::Strength.name(cx.i18n, cx.snap));
+    let label = format!("‹ {}", cx.i18n.tr(Page::Strength.label_key()));
     let b = bf_ui_kit::link(ui, &label);
     if b.clicked() || keys::single(ui, "forces.back", 'B', b.rect) {
         cx.orders.sought = None;

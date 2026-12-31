@@ -22,6 +22,8 @@ use bf_sim::war::{Domain, Military};
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
+use crate::troops_view::Spot;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrontRow {
     pub id: u32,
@@ -54,6 +56,25 @@ pub struct FrontRow {
 impl FrontRow {
     pub fn men_per_km(&self) -> Option<f64> {
         (self.km > 0.0).then_some(self.men as f64 / self.km)
+    }
+
+    #[cfg(test)]
+    pub fn sample(id: u32, enemy: &str, km: f64) -> Self {
+        Self {
+            id,
+            enemy: enemy.to_owned(),
+            states: vec![id as u16],
+            km,
+            men: 0,
+            attack: false,
+            exception: false,
+            objective: None,
+            targets: Vec::new(),
+            others: Vec::new(),
+            divisions: 0,
+            incoming: Vec::new(),
+            colour: 0,
+        }
     }
 }
 
@@ -112,6 +133,28 @@ impl DivisionRow {
     pub fn moving(&self) -> bool {
         self.arrival != Arrival::There
     }
+
+    /// Where it stands, or stood before an order still to be seen.
+    pub fn came_from(&self) -> Spot {
+        Spot::of(self.origin.1, self.origin.0)
+    }
+
+    #[cfg(test)]
+    pub fn sample(id: u32, men: u64, place: Stand) -> Self {
+        Self {
+            id,
+            name: None,
+            unit: "infantry".into(),
+            generation: 0,
+            mixed: false,
+            men,
+            place,
+            theatre: None,
+            arrival: Arrival::There,
+            under_way: false,
+            origin: (0, place),
+        }
+    }
 }
 
 /// A state of the player's on the line of contact.
@@ -144,11 +187,34 @@ pub struct FrontsView {
     pub uncovered: Vec<(u16, u32)>,
     /// The front the reserve reinforced last week.
     pub reinforced: Option<u32>,
+    /// The theatres' keys (`theatre-<key>`), by number; empty where the army is in divisions.
+    pub theatres: Vec<String>,
+    /// Of the reserve, the part that goes each week where ground is lost, per mille.
+    pub reserve_step: u32,
     /// The journey from each place to each front and to the reserve ([`Self::journey`]).
     journeys: BTreeMap<(Origin, Stand), Arrival>,
 }
 
 impl FrontsView {
+    #[cfg(test)]
+    pub fn sample(divisions: Vec<DivisionRow>) -> Self {
+        Self {
+            tag: "BRA".into(),
+            source: CountryFronts::default(),
+            contingents: None,
+            week: 0,
+            enemies: vec!["URY".into()],
+            fronts: Vec::new(),
+            divisions,
+            line: Vec::new(),
+            uncovered: Vec::new(),
+            reinforced: None,
+            theatres: Vec::new(),
+            reserve_step: 500,
+            journeys: BTreeMap::new(),
+        }
+    }
+
     pub fn uncovered_km(&self) -> u32 {
         self.uncovered.iter().map(|u| u.1).sum()
     }
@@ -426,6 +492,10 @@ fn read_over(
         line: line_states,
         uncovered: cf.uncovered.clone(),
         reinforced: cf.reinforced,
+        theatres: (setup.theatres.iter().filter(|_| contingents.is_some()))
+            .flat_map(|t| t.list.iter().map(|t| t.0.clone()))
+            .collect(),
+        reserve_step: rules.reserve_step,
         journeys,
     })
 }
@@ -600,11 +670,8 @@ impl Army<'_> {
             for to in self.goals() {
                 let stand = Stand::from(to);
                 let there = if from.1 == stand {
-                    // Its order taken back: the step still counts a week.
-                    Arrival::In {
-                        weeks: 1,
-                        by_sea: false,
-                    }
+                    // Its order taken back: it never left.
+                    Arrival::There
                 } else if let Some(net) = &net {
                     let mut sent = open.clone();
                     sent.list.retain(|x| x.id != c.id);
@@ -637,7 +704,7 @@ fn under_way(c: &Contingent) -> bool {
 }
 
 /// What the order that sent `id` to `to` comes to, read a week after it in `next`.
-fn after_a_week(next: &CountryContingents, id: u32, to: Stand) -> Arrival {
+pub(crate) fn after_a_week(next: &CountryContingents, id: u32, to: Stand) -> Arrival {
     match next.get(id) {
         Some(c) if c.transit == HORIZON => Arrival::Undated,
         Some(c) if c.transit > 0 => Arrival::In {

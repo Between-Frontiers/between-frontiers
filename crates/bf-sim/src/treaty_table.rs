@@ -142,6 +142,34 @@ impl Table {
         Some(id)
     }
 
+    /// `Switches::peace_request_stays`: the peace `from` asks of the player `to`, put on the table;
+    /// `None` when the player refused the same one in the cooldown. One that left the table by
+    /// itself may come back at once.
+    pub fn request_peace(&mut self, from: &str, to: &str, p: Proposal, date: Date) -> Option<u32> {
+        let refused = self.closed.iter().any(|c| {
+            c.from == from
+                && c.to == to
+                && c.proposal == p
+                && matches!(c.outcome, Outcome::Refused(_))
+                && date < c.may_return()
+        });
+        if refused {
+            return None;
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        self.open.push(Pending {
+            id,
+            from: from.to_owned(),
+            to: to.to_owned(),
+            proposal: p,
+            sent: date,
+            deadline: weeks_after(date, DEADLINE_WEEKS),
+            round: 1,
+        });
+        Some(id)
+    }
+
     /// The last time `p` was refused, or lapsed, among what the table still remembers.
     fn refusal(&self, from: &str, to: &str, p: &Proposal) -> Option<&Closed> {
         self.closed.iter().rev().find(|c| {
@@ -151,6 +179,122 @@ impl Table {
                 && matches!(c.outcome, Outcome::Refused(_) | Outcome::Lapsed)
         })
     }
+}
+
+fn weeks_after(date: Date, weeks: u16) -> Date {
+    Date::from_days(date.to_days() + i64::from(weeks) * 7)
+}
+
+/// `Switches::peace_request_stays`: the weeks a request has left once its maker no longer wants
+/// out. The table's own deadline is one week later than the week it is taken back.
+pub const DOUBT_WEEKS: u16 = 1;
+
+/// The request of peace the leader `from` has with the player `to`: a proposal of its own, not
+/// the answer to one, made in a war between them.
+pub fn request<'a>(world: &'a GameWorld, from: &str, to: &str) -> Option<&'a Pending> {
+    if !is_player(world, to) {
+        return None;
+    }
+    let (f, t) = (index_of(world, from)?, index_of(world, to)?);
+    let led = |w: &&crate::war::crisis::War| {
+        let leaders = (w.side_a.first().copied(), w.side_b.first().copied());
+        leaders == (Some(f), Some(t)) || leaders == (Some(t), Some(f))
+    };
+    let (y, m, d) = world.war.conflicts.wars.iter().find(led)?.since;
+    let began = Date::new(y, m, d);
+    let of = |p: &&Pending| {
+        p.from == from
+            && p.to == to
+            && p.round == 1
+            && p.sent >= began
+            && ends_war(world, &p.proposal)
+    };
+    world.treaties.table.open.iter().find(of)
+}
+
+/// Whether the maker of request `p` no longer wants out, on `today`: its deadline, renewed every
+/// week while it does, is no longer the whole of [`DEADLINE_WEEKS`].
+pub fn doubts(p: &Pending, today: Date) -> bool {
+    p.deadline < weeks_after(today, DEADLINE_WEEKS - 1)
+}
+
+/// `Switches::peace_request_stays`: the day the request of peace `p` to the player is taken back,
+/// if its maker no longer wants out: before the table's own deadline.
+pub fn taken_back(world: &GameWorld, p: &Pending, today: Date) -> Option<Date> {
+    let asked = request(world, &p.from, &p.to).is_some_and(|r| r.id == p.id);
+    let last = 7 * i64::from(DOUBT_WEEKS);
+    (asked && doubts(p, today)).then(|| Date::from_days(p.deadline.to_days() - last))
+}
+
+/// `Switches::peace_request_stays`: one week of the requests of peace to the player. One the
+/// player answered waits for the table ([`week_full`]) whatever its maker thinks of it now.
+pub fn week_of_requests(
+    world: &mut GameWorld,
+    requests: Vec<(u32, crate::war::support::Request)>,
+    date: Date,
+) {
+    use crate::war::support::Request;
+    let table = &mut world.treaties.table;
+    for (id, what) in requests {
+        if table.answers.iter().any(|(a, _, _)| *a == id) {
+            continue;
+        }
+        let Some(i) = table.open.iter().position(|p| p.id == id) else {
+            continue;
+        };
+        match what {
+            Request::Stays => table.open[i].deadline = weeks_after(date, DEADLINE_WEEKS),
+            Request::Changes(now) => {
+                let (from, to) = (table.open[i].from.clone(), table.open[i].to.clone());
+                if table.request_peace(&from, &to, now, date).is_some() {
+                    withdraw(table, i, date);
+                } else {
+                    table.open[i].deadline = weeks_after(date, DEADLINE_WEEKS);
+                }
+            }
+            // The first week warns; the next one takes it back.
+            Request::Doubts if table.open[i].deadline > weeks_after(date, DOUBT_WEEKS) => {
+                let left = weeks_after(date, DOUBT_WEEKS + 1);
+                if table.open[i].deadline > left {
+                    table.open[i].deadline = left;
+                }
+            }
+            Request::Doubts => withdraw(table, i, date),
+        }
+    }
+}
+
+/// Wars `ended` are over, and with them the requests to the player to end them, whatever the
+/// switches. Called while the wars are still in `world`.
+pub fn drop_requests(world: &mut GameWorld, ended: &[u32], date: Date) {
+    let wars = world.war.conflicts.wars.iter();
+    let ids: Vec<u32> = wars
+        .filter(|w| ended.contains(&w.id))
+        .filter_map(|w| {
+            let tag = |side: &[u16]| {
+                let c = world.countries.iter().nth(usize::from(*side.first()?))?;
+                Some(c.1.tag.as_str())
+            };
+            let (a, b) = (tag(&w.side_a)?, tag(&w.side_b)?);
+            Some(request(world, b, a).or_else(|| request(world, a, b))?.id)
+        })
+        .collect();
+    let table = &mut world.treaties.table;
+    while let Some(i) = table.open.iter().position(|p| ids.contains(&p.id)) {
+        withdraw(table, i, date);
+    }
+}
+
+fn withdraw(table: &mut Table, i: usize, date: Date) {
+    let p = table.open.remove(i);
+    table.closed.push(Closed {
+        id: p.id,
+        from: p.from,
+        to: p.to,
+        proposal: p.proposal,
+        date,
+        outcome: Outcome::Lapsed,
+    });
 }
 
 impl Closed {
@@ -272,8 +416,21 @@ pub fn worth_of_one(cat: &ClauseCatalogue, d: &crate::treaty::InterstateDebt) ->
 pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &str) -> Valuation {
     let i = Inputs::with(world, cat);
     let mut v = evaluate(cat, &i.eval(world), p, party);
+    // A loan is worth what its rate pays for the risk, to each side by its own market.
+    crate::loan::reprice(world, cat, &i, p, party, &mut v.lines);
+    v.total = v.lines.iter().map(|l| l.value).sum();
     // RV3, step 2: the land that has a price counts for both.
     for (clause, value) in land_lines(world, cat, p, party) {
+        v.lines.push(ValueLine {
+            clause,
+            term: ValueTerm::Territory,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
+    // The land asked of who wants out of a war (`Switches::land_price_in_war`).
+    for (clause, value) in crate::war::ceded::lines(world, cat, p, party) {
         v.lines.push(ValueLine {
             clause,
             term: ValueTerm::Territory,
@@ -287,6 +444,16 @@ pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &s
         v.lines.push(ValueLine {
             clause,
             term: ValueTerm::Trade,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
+    // What a supply contract changes in both markets (`Switches::supply_contracts`).
+    for (clause, term, value) in crate::supply_offer::lines(world, cat, p, party, discount()) {
+        v.lines.push(ValueLine {
+            clause,
+            term,
             value,
             dormant: None,
         });
@@ -1068,6 +1235,12 @@ fn respond_from(
     bonus: Fixed,
     own: Option<&Proposal>,
 ) -> (ProposalAnswer, Option<ValueTerm>) {
+    let neutral = (cat.security.as_ref())
+        .and_then(|s| s.reach.as_deref())
+        .is_some_and(|r| r.refuses(world, p, party));
+    if neutral {
+        return (ProposalAnswer::Refuse, Some(ValueTerm::Sovereignty));
+    }
     if !own.is_some_and(|own| no_more_land(own, p, party)) {
         if locked(world, cat, p, party).is_some() {
             return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
@@ -1079,9 +1252,14 @@ fn respond_from(
             return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
         }
     }
+    // Nobody lends to who is out of the market, whatever the rate.
+    if crate::loan::barred(world, cat, p, party).is_some() {
+        return (ProposalAnswer::Refuse, Some(ValueTerm::Money));
+    }
     // PG1: more at sight than the treasury can pay is not signed. It offers what it can pay, if
     // the rest of the treaty still suits it.
     if let Some(q) = within_cash(world, cat, p, party) {
+        let q = crate::loan::scaled(world, cat, p, q, party);
         let refuse = (ProposalAnswer::Refuse, Some(ValueTerm::Money));
         if !may_counter || q.clauses.is_empty() {
             return refuse;
@@ -1113,6 +1291,19 @@ fn respond_from(
     if !may_counter {
         return refuse;
     }
+    // `Switches::land_price_in_war`: it signs without the states the peace does not pay for.
+    let short = |q: &Proposal| {
+        let total = account(world, cat, q, party).total;
+        let even = total == Fixed::ZERO && at_zero(world, cat, q, party) && ends_war(world, q);
+        if total > Fixed::ZERO || even {
+            Fixed::ZERO
+        } else {
+            Fixed::EPSILON - total
+        }
+    };
+    if let Some(q) = crate::war::ceded::trimmed(world, cat, p, party, own, short) {
+        return (ProposalAnswer::Counter(q), None);
+    }
     // RV3, step 2: who sells land asks for its price; it does not drop the land from the treaty.
     if land_lines(world, cat, p, party)
         .iter()
@@ -1122,6 +1313,17 @@ fn respond_from(
         return match asks_price(world, cat, p, party, bonus) {
             Some(q) => (ProposalAnswer::Counter(q), None),
             None => refuse,
+        };
+    }
+    // A loan is answered with the rate that pays for it, not with the loan taken out.
+    if !crate::loan::loans(world, cat, p).is_empty() {
+        return match (crate::loan::rate_wanted(world, cat, p, party, v.total), own) {
+            (Some((ci, rate)), _) if crate::loan::within_limit(cat, rate) => (
+                ProposalAnswer::Counter(crate::loan::at_rate(p, ci, rate)),
+                None,
+            ),
+            (_, Some(own)) => (ProposalAnswer::Counter(own.clone()), None),
+            _ => refuse,
         };
     }
     let was_its_own = |c: &crate::treaty::Clause| own.is_some_and(|o| o.clauses.contains(c));
@@ -1196,7 +1398,7 @@ pub fn dormant(world: &GameWorld, cat: &ClauseCatalogue, kind: &ClauseKind) -> O
 }
 
 /// Whether `tag` is governed by a player (`GameWorld::player`).
-fn is_player(world: &GameWorld, tag: &str) -> bool {
+pub(crate) fn is_player(world: &GameWorld, tag: &str) -> bool {
     world
         .player
         .and_then(|id| world.countries.get(id))
@@ -1232,7 +1434,8 @@ pub fn own_victory(world: &GameWorld, p: &Pending) -> bool {
 }
 
 /// Puts the AI's proposal on the table ([`Table::propose_by`]). With
-/// `Switches::gone_countries_leave`, none from, to or about a country without land.
+/// `Switches::gone_countries_leave`, none from, to or about a country without land. It goes without
+/// the clauses that would change nothing ([`crate::empty_clause`]), or not at all.
 pub fn put(
     world: &mut GameWorld,
     cat: &ClauseCatalogue,
@@ -1244,6 +1447,7 @@ pub fn put(
     if cat.gone_leave && proposal_gone(world, from, to, &p).is_some() {
         return None;
     }
+    let p = crate::empty_clause::strip(world, cat, p).ok()?;
     let table = &mut world.treaties.table;
     table.propose_by(from, to, p, date, cat.even_peace)
 }
@@ -1406,8 +1610,24 @@ pub fn week_full(
     let open = std::mem::take(&mut world.treaties.table.open);
     let mut keep = Vec::new();
     let gdp = Inputs::of(world).gdp;
-    for p in open {
-        let out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+    for mut p in open {
+        // What changes nothing leaves a proposal of the AI's, and refuses one of a player's.
+        let left = if is_player(world, &p.from) {
+            let empty = crate::empty_clause::empty(world, cat, &p.proposal);
+            let first = empty.first().map(|(ci, e)| e.why(*ci));
+            first.map_or_else(|| Ok(p.proposal.clone()), Err)
+        } else {
+            crate::empty_clause::strip(world, cat, p.proposal.clone())
+        };
+        match left {
+            Ok(q) => p.proposal = q,
+            Err(why) => {
+                close(world, &p, Outcome::Failed(why), date);
+                continue;
+            }
+        }
+        let mut out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+        out.extend(crate::supply_deal::violations(world, cat, &p.proposal));
         if let Some((ci, param)) = out.first() {
             close(
                 world,
@@ -1599,7 +1819,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
         .kept
         .iter()
         .enumerate()
-        .filter(|(_, c)| a.side(&c.giver).contains(&tag))
+        .filter(|(_, c)| a.owes(c, tag))
         // AD4: a debt already eased is a memory, not a promise to break.
         .filter(|(_, c)| !matches!(c.kind, crate::treaty::ClauseKind::ReviseDebt { .. }))
         .map(|(i, c)| {
@@ -1609,7 +1829,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
             ) {
                 value
             } else {
-                Fixed::ZERO
+                world.supply.at_stake(agreement, i)
             };
             (i, v)
         })

@@ -6,8 +6,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use bf_sim::data::GameData;
-use bf_sim::game::{GameCommand, Session};
+use bf_sim::game::{GAME_ID, GameCommand, Session};
 use bf_sim::research::Stage;
+use laplace_schelling::save::SaveFile;
 use laplace_schelling::{Date, Fixed, StateHash};
 use serde::Serialize;
 
@@ -195,6 +196,8 @@ pub struct GameReport {
     pub yearly_hashes: Vec<StateHash>,
     pub decades: Vec<Decade>,
     pub save_bytes: usize,
+    /// Of each save, the hash of its content before compression: the same on every system.
+    pub save_contents: Vec<StateHash>,
     pub save_load_mid_run_ok: bool,
     pub determinism_ok: Option<bool>,
     /// Cost of each system in the main run.
@@ -394,27 +397,7 @@ pub(crate) fn new_session(data: &GameData, seed: u64, threads: usize) -> Session
             m.pool += laplace_schelling::Fixed::from_int(k);
         }
     }
-    // `BF_PERTURB_PERMILLE=N`: every pool N per mille larger (or smaller), a nudge the size of
-    // a real change of rule or data: the reshuffling band.
-    if let Some(n) = std::env::var("BF_PERTURB_PERMILLE")
-        .ok()
-        .and_then(|v| v.parse::<i64>().ok())
-    {
-        for m in &mut world.econ.markets {
-            m.pool = m.pool.mul_ratio(1000 + n, 1000);
-        }
-    }
-    // `BF_PERTURB_SIGNED=S`: every pool 3 per mille larger or smaller, the sign drawn for each
-    // country from the seed S: a nudge that does not move every country the same way.
-    if let Some(seed) = std::env::var("BF_PERTURB_SIGNED")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
-    {
-        for (mi, m) in world.econ.markets.iter_mut().enumerate() {
-            let n = if draw(seed, mi as u64) { 3 } else { -3 };
-            m.pool = m.pool.mul_ratio(1000 + n, 1000);
-        }
-    }
+    nudge_pools(&mut world);
     let rules = perturbed_rules(data);
     let mut s = Session::new_with_diag(
         world,
@@ -452,6 +435,31 @@ pub(crate) fn new_session(data: &GameData, seed: u64, threads: usize) -> Session
         }
     }
     s
+}
+
+/// The nudges of the pools that repeat a run (`docs/history.pt-BR.md`, "Faixa de ruído").
+pub fn nudge_pools(world: &mut bf_sim::game::GameWorld) {
+    // `BF_PERTURB_PERMILLE=N`: every pool N per mille larger (or smaller), a nudge the size of
+    // a real change of rule or data: the reshuffling band.
+    if let Some(n) = std::env::var("BF_PERTURB_PERMILLE")
+        .ok()
+        .and_then(|v| v.parse::<i64>().ok())
+    {
+        for m in &mut world.econ.markets {
+            m.pool = m.pool.mul_ratio(1000 + n, 1000);
+        }
+    }
+    // `BF_PERTURB_SIGNED=S`: every pool 3 per mille larger or smaller, the sign drawn for each
+    // country from the seed S: a nudge that does not move every country the same way.
+    if let Some(seed) = std::env::var("BF_PERTURB_SIGNED")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        for (mi, m) in world.econ.markets.iter_mut().enumerate() {
+            let n = if draw(seed, mi as u64) { 3 } else { -3 };
+            m.pool = m.pool.mul_ratio(1000 + n, 1000);
+        }
+    }
 }
 
 fn snapshot(data: &GameData, s: &Session, ms: f64, log: &mut InflationLog) -> Decade {
@@ -943,7 +951,7 @@ fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
                     kind,
                     &unlocks,
                     mi,
-                    &view.plan_price(b),
+                    &view.plan_price(),
                     &view.buy,
                     tfp,
                     w.farm_pay.wage_for(b, mi, wage),
@@ -2084,6 +2092,7 @@ pub fn main(
 
     // Save at each point, reload and finish: the end must not change.
     let mut reloads = Vec::new();
+    let mut contents = Vec::new();
     for (at, saved) in saves {
         // A point the main run did not pass (before the start or after the end): simulate to it.
         let bytes = match saved {
@@ -2110,6 +2119,7 @@ pub fn main(
         .map_err(|e| e.to_string())?;
         let resumed = run(&data, reloaded, end, false, None, None, &mut []);
         let ok = resumed.session.state_hash() == main.session.state_hash();
+        contents.push(content_hash(&bytes)?);
         reloads.push((at, bytes.len(), ok));
     }
     let save_load_ok = reloads.iter().all(|r| r.2);
@@ -2142,6 +2152,7 @@ pub fn main(
         yearly_hashes: main.yearly.clone(),
         decades: main.decades.clone(),
         save_bytes: bytes_len,
+        save_contents: contents,
         save_load_mid_run_ok: save_load_ok,
         determinism_ok: determinism,
         systems: crate::system_reports(main.session.sim.schedule().stats()),
@@ -2503,4 +2514,14 @@ fn print_community_support(data: &GameData, session: &bf_sim::game::Session) {
             );
         }
     }
+}
+
+/// The hash of what a save holds, read and written again, before its compression.
+fn content_hash(bytes: &[u8]) -> Result<StateHash, String> {
+    let changes = &bf_sim::save_format::CHANGES;
+    let file = SaveFile::<GameCommand>::decode(bytes, GAME_ID, changes);
+    let content = file.and_then(|f| f.content()).map_err(|e| e.to_string())?;
+    let mut h = laplace_schelling::hash::StateHasher::new();
+    h.write_bytes(&content);
+    Ok(h.finish())
 }

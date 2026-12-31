@@ -72,12 +72,16 @@ impl PartnerWeek {
 const PREF_FLOOR: u16 = 66;
 
 /// What [`equilibrium`] charges a pair: the home bias, the duties' rule, the governments'
-/// tables, and the pairs closed (embargoes, war).
+/// tables, the pairs closed (embargoes, war), and what each market's exchange rate does to its
+/// prices abroad (`Switches::exchange_moves_trade`), and whether a good with a tariff of its own
+/// leaves its group on the rule's (`arrival::Leanings` then moves that good alone).
 pub type Charges<'a> = (
     Option<Fixed>,
     Option<&'a super::customs::Duties>,
     Option<&'a super::customs::TariffState>,
     Option<&'a [bool]>,
+    Option<&'a [super::exchange::Terms]>,
+    bool,
 );
 
 /// NLD2 (`Switches::secession_trade`): months the trade preference between a country born of a
@@ -133,6 +137,7 @@ pub fn secession_preferences(
     markets: &[super::Market],
     pairs: &[(usize, usize, Fixed)],
     home: Fixed,
+    terms: Option<&[super::exchange::Terms]>,
     eq: &mut [Vec<Fixed>],
 ) {
     if pairs.is_empty() {
@@ -147,25 +152,27 @@ pub fn secession_preferences(
             members[usize::from(k)].push(g);
         }
     }
-    let index = |m: &super::Market, k: usize| {
+    let index = |mi: usize, k: usize| {
+        let m = &markets[mi];
         let gs = &members[k];
         if gs.is_empty() {
             return Fixed::ONE;
         }
         let sum: Fixed = gs
             .iter()
-            .map(|&g| m.price[g] / cat.goods[g].base_price)
+            .map(|&g| m.clearing_price(g) / cat.goods[g].base_price)
             .sum();
-        sum / gs.len() as i64
+        let own = sum / gs.len() as i64;
+        terms.map_or(own, |t| t[mi].seen(own))
     };
     for &(a, b, weight) in pairs {
         if weight <= Fixed::ZERO {
             continue;
         }
         for (buyer, seller) in [(a, b), (b, a)] {
-            let (Some(mb), Some(ms)) = (markets.get(buyer), markets.get(seller)) else {
+            if buyer.max(seller) >= markets.len() {
                 continue;
-            };
+            }
             for k in 0..groups {
                 let Some(row) = eq.get_mut(buyer * groups + k) else {
                     continue;
@@ -176,8 +183,8 @@ pub fn secession_preferences(
                 // The row is scaled to its favourite; the buyer's own entry is
                 // `home × power(own index)`: the partner on the same footing is that entry times
                 // its power over the buyer's.
-                let own = power(cat, index(mb, k));
-                let partner = power(cat, index(ms, k));
+                let own = power(cat, index(buyer, k));
+                let partner = power(cat, index(seller, k));
                 let target = if own > Fixed::ZERO && row[buyer] > Fixed::ZERO {
                     row[buyer] * partner / own
                 } else {
@@ -211,7 +218,7 @@ pub fn equilibrium(
     factors: &FreightFactors,
     date: &str,
     links: Option<&[crate::treaty::TariffLink]>,
-    (home, duties, tables, closed): Charges<'_>,
+    (home, duties, tables, closed, terms, by_good): Charges<'_>,
 ) -> Vec<Vec<Fixed>> {
     let groups = crate::economy::BUILDING_GROUPS.len();
     let n = markets.len();
@@ -226,10 +233,11 @@ pub fn equilibrium(
             freight[k] = freight[k].max(cat.good_freight[g]);
         }
     }
-    // Price index of each seller in each group.
+    // Price index of each seller in each group, seen through its exchange rate.
     let index: Vec<Vec<Fixed>> = markets
         .iter()
-        .map(|m| {
+        .enumerate()
+        .map(|(mi, m)| {
             members
                 .iter()
                 .map(|gs| {
@@ -238,9 +246,10 @@ pub fn equilibrium(
                     }
                     let sum: Fixed = gs
                         .iter()
-                        .map(|&g| m.price[g] / cat.goods[g].base_price)
+                        .map(|&g| m.clearing_price(g) / cat.goods[g].base_price)
                         .sum();
-                    sum / gs.len() as i64
+                    let own = sum / gs.len() as i64;
+                    terms.map_or(own, |t| t[mi].seen(own))
                 })
                 .collect()
         })
@@ -284,7 +293,7 @@ pub fn equilibrium(
                 members
                     .iter()
                     .map(|gs| {
-                        if gs.is_empty() {
+                        if gs.is_empty() || by_good {
                             return own;
                         }
                         let sum: Fixed = gs.iter().map(|&g| t.good(g).unwrap_or(own)).sum();
@@ -466,6 +475,21 @@ impl TradeState {
     /// The year closes: what was traded becomes the last full year.
     pub fn roll_year(&mut self) {
         self.last_year = std::mem::replace(&mut self.year, vec![Fixed::ZERO; self.last_year.len()]);
+    }
+
+    /// No year has closed yet (the first year of a game): only the year so far is known.
+    pub fn first_year(&self) -> bool {
+        self.last_year.iter().all(|v| *v == Fixed::ZERO)
+    }
+
+    /// The flows to read a share from: the last full year's and, with `so_far`
+    /// (`Switches::first_year_trade`), the year's so far while none has closed.
+    pub fn flows(&self, so_far: bool) -> &[Fixed] {
+        if so_far && self.first_year() {
+            &self.year
+        } else {
+            &self.last_year
+        }
     }
 
     /// Exports of `from` to `to` in the last full year, at base prices.

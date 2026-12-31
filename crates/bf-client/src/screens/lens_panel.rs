@@ -14,9 +14,9 @@ use crate::map::power_lines;
 use crate::power_view::{FULL, MapLine, PowerView, SHORT, Standing, Use};
 use crate::world::World;
 
-// Wide enough for the seven families in English and Portuguese, as the kit draws them
+// Wide enough for the nine families in English and Portuguese, as the kit draws them
 // (`the_lens_families_fit_across_the_panel` measures them).
-const WIDTH: f32 = 672.0;
+const WIDTH: f32 = 764.0;
 /// Sets the map's lens and recolours it, open picker or not (a command calls this; the
 /// `map.mode_*` commands can pass the family's first lens).
 pub fn choose(view: &mut MapView, world: &World, lens: Lens, year: i32) {
@@ -39,6 +39,8 @@ enum Family {
     Ties,
     /// A metric of each state: people, density, income, schooling, towns, jobs, works.
     States,
+    /// The lens of trade, which has panels of its own: the picker only opens it.
+    Trade,
 }
 
 /// The ties family's list: influence both ways, then the blocs in the order of
@@ -106,6 +108,7 @@ fn family(lens: Lens) -> Family {
         | Lens::Gold
         | Lens::Theatres => Family::Ties,
         Lens::State(_) => Family::States,
+        Lens::Trade => Family::Trade,
     }
 }
 
@@ -160,7 +163,7 @@ fn families_h(ctx: &egui::Context) -> f32 {
 /// Height of the legend as drawn last; a guess before the first frame.
 fn legend_h(ctx: &egui::Context, lens: Lens) -> f32 {
     let guess = match family(lens) {
-        Family::Political => 0.0,
+        Family::Political | Family::Trade => 0.0,
         Family::Climate => 7.0 * 20.0,
         Family::Sea => 96.0,
         Family::Ties => 80.0,
@@ -264,6 +267,7 @@ pub fn family_labels(i18n: &I18n) -> Vec<String> {
         "lens-sea",
         "lens-ties",
         "lens-states",
+        "lens-trade",
     ]
     .iter()
     .map(|k| i18n.tr(k))
@@ -305,6 +309,7 @@ pub fn name(i18n: &I18n, lens: Lens) -> String {
         Family::Sea => "lens-sea",
         Family::Ties => "lens-ties",
         Family::States => "lens-states",
+        Family::Trade => "lens-trade",
     };
     let fam = i18n.tr(fam);
     let item = match lens {
@@ -336,6 +341,8 @@ pub struct LensResponse {
     /// Finished a choice: an item of a list, or a family without one. Picking a family with a
     /// list leaves the list to choose from.
     pub chosen: bool,
+    /// Asked for the lens of trade, which the screen opens.
+    pub trade: bool,
     /// Clicked a figure of the power systems.
     pub power: Option<PowerLink>,
 }
@@ -434,6 +441,7 @@ pub fn show(
 ) -> LensResponse {
     let mut toggle_pin = false;
     let mut chosen = false;
+    let mut trade = false;
     let mut power = None;
     let current = view.lens;
     let fam = family(current);
@@ -488,7 +496,7 @@ pub fn show(
         // The key tips stand on the tabs' upper edge, a little above the region.
         ui.set_clip_rect(lay.frame.intersect(ui.ctx().content_rect()));
         let mut f = fam;
-        let options = vec![
+        let mut options = vec![
             (Family::Political, i18n.tr("lens-political")),
             (Family::Resources, i18n.tr("lens-resources")),
             (Family::Climate, i18n.tr("lens-climate")),
@@ -497,6 +505,7 @@ pub fn show(
             (Family::Sea, i18n.tr("lens-sea")),
             (Family::Ties, i18n.tr("lens-ties")),
             (Family::States, i18n.tr("lens-states")),
+            (Family::Trade, i18n.tr("lens-trade")),
         ];
         let tips = [
             Tip::Command(id::MODE_POLITICAL),
@@ -507,13 +516,19 @@ pub fn show(
             Tip::Command(id::MODE_SEA),
             Tip::Command(id::MODE_INFLUENCE),
             Tip::Command(id::MODE_STATES),
+            Tip::Command(id::MODE_TRADE),
         ];
+        // The lens of trade reads a campaign: the choice of the country has none yet.
+        if pinned.is_none() {
+            options.retain(|(f, _)| *f != Family::Trade);
+        }
         // The keys of these commands are read by the game screen, folded or not.
-        let changed = keys::segmented(&mut ui, &mut f, &options, &tips);
+        let changed = keys::segmented(&mut ui, &mut f, &options, &tips[..options.len()]);
         let used = ui.min_rect().height();
         ui.ctx().data_mut(|d| d.insert_temp(families_id(), used));
         if changed {
             chosen = items(f).is_empty();
+            trade = f == Family::Trade;
             next = match f {
                 Family::Political => Lens::Political,
                 Family::Resources => {
@@ -525,6 +540,7 @@ pub fn show(
                 Family::Sea => Lens::Sea,
                 Family::Ties => ties_lens(0),
                 Family::States => Lens::State(0),
+                Family::Trade => current,
             };
         }
     }
@@ -628,8 +644,8 @@ pub fn show(
         ui.spacing_mut().item_spacing.y = space::XS;
         let top = ui.cursor().top();
         let zones = view.ground && !world.live_traded.is_empty();
-        let bare =
-            matches!(current, Lens::Pick | Lens::Build) || (current == Lens::Political && !zones);
+        let bare = matches!(current, Lens::Pick | Lens::Build | Lens::Trade)
+            || (current == Lens::Political && !zones);
         if !bare {
             // The systems are read on the map itself, so their legend grows with its letters.
             let grown = current == Lens::Systems && super::large(ui.ctx());
@@ -650,6 +666,7 @@ pub fn show(
     LensResponse {
         toggle_pin,
         chosen,
+        trade,
         power,
     }
 }
@@ -701,6 +718,9 @@ fn legend(
         // The one mark of the political map that no name on it explains.
         let glow = bf_ui_kit::palette::map::trade_glow(255).to_array();
         swatch(ui, glow, false, &i18n.tr("legend-trade-zone"));
+        if world.live_occupation.is_some() {
+            occupation_legend(ui, i18n);
+        }
         return None;
     }
     if current == Lens::Sea {
@@ -798,6 +818,7 @@ fn legend(
         Lens::Political
         | Lens::Pick
         | Lens::Build
+        | Lens::Trade
         | Lens::Local(_)
         | Lens::Systems
         | Lens::Sea
@@ -1316,7 +1337,7 @@ pub fn tooltip_line(
     year: i32,
 ) -> Option<String> {
     match lens {
-        Lens::Political | Lens::Sea | Lens::Build => None,
+        Lens::Political | Lens::Sea | Lens::Build | Lens::Trade => None,
         Lens::Pick => {
             let id = world.states.get(state)?.def.id;
             let valid = world.live_pick.as_ref()?.valid.contains(&id);
@@ -1722,6 +1743,21 @@ fn influence_tip(
 
 /// The bloc under the pointer, and the others of the kind it is in.
 /// The war lens: what the colours say.
+/// The occupied land on the political map, and the colours of its garrisons.
+fn occupation_legend(ui: &mut Ui, i18n: &I18n) {
+    use crate::occupation_view::Garrisoned;
+    let c = map_colors::ANY_COUNTRY;
+    swatch(ui, [c.0, c.1, c.2, 255], true, &i18n.tr("legend-occupied"));
+    for (of, key) in [
+        (Garrisoned::Whole, "legend-garrison-whole"),
+        (Garrisoned::Short, "legend-garrison-short"),
+        (Garrisoned::VeryShort, "legend-garrison-very-short"),
+    ] {
+        let colour = crate::map::garrison_marks::colour(of).to_array();
+        swatch(ui, colour, false, &i18n.tr(key));
+    }
+}
+
 fn war_legend(ui: &mut Ui, i18n: &I18n, world: &World) {
     let Some(v) = world.live_control.as_deref() else {
         bf_ui_kit::small(ui, &i18n.tr("legend-war-none"));

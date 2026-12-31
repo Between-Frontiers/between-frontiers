@@ -43,6 +43,7 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 | B5 | o texto diz onde fazer uma ação | vira link ou botão, nunca frase | `link`, `warn_link`, `Button` |
 | B6 | o texto só repete o rótulo | sai | |
 | B7 | qualquer texto | existe nas duas línguas com o mesmo sentido | |
+| B8 | o texto explica o que um botão vai fazer | é a dica do botão; texto fixo só para o estado de agora ou para um bloqueio, com a ação que resolve | `on_hover_text`, `tooltip_text` |
 
 **Pendente em B3:** a dica abre com o mouse. Abrir pelo foco do teclado e pelo toque ainda não funciona em
 toda tela.
@@ -90,7 +91,7 @@ C7 vale para gráfico de muitas marcas.
 | F3 | Ícone próprio, em gravura, primeiro. Foto só de domínio público ou CC0, com arquivo de fontes. |
 | F4 | Inspiração de mecânica de outro jogo pode; o desenho dele não se copia. |
 | F5 | Grupo de leis tem emblema (`areas::paint`): uma figura cheia, de uma tinta só, que se lê a 24 px, na linha dele na lista e em nenhum outro lugar. Não copia emblema que exista nem é símbolo político. O que se escolheu à esquerda não se repete no meio. Quadro vazio à espera de foto não entra. |
-| F6 | Os métodos de produção de um prédio são uma faixa de símbolos (`methods::strip`), uma gravura cada, a mesma onde quer que o prédio apareça. A situação de cada um tem sinal além da cor: quadro cheio em uso, círculo vermelho fixado pelo governo, contorno disponível, cadeado sem a tecnologia, alarme com falta de insumo. O que a escolha muda está na ficha, sob o cursor, com o teclado no símbolo e no lugar com "ver". |
+| F6 | Os métodos de produção de um prédio são uma faixa de símbolos (`methods::strip`), uma gravura cada, a mesma onde quer que o prédio apareça. A situação de cada um tem sinal além da cor: quadro cheio em uso, círculo vermelho fixado pelo governo, contorno disponível, cadeado sem a tecnologia, alarme com falta de insumo. Sob o cursor, ou com o teclado no símbolo, a dica diz se a troca compensa e que bens ela mexe; o clique abre a página do método, com faltas, preços, quem perde e o lucro um ano à frente. A escolha se faz na página, nunca no símbolo. |
 
 As cinco cores de `SERIES` foram conferidas sobre o papel, nessa ordem: cada uma se separa da vizinha também
 para quem não distingue vermelho de verde, e todas têm contraste de 3:1 com a folha.
@@ -157,7 +158,7 @@ Valem sobre A a I onde contradizem.
 | J10 | I9 | o motivo do desligado é o mesmo texto em toda resolução |
 | J11 | I11 | os prints incluem o pior caso combinado: cheio, com erro e com linha aberta ao mesmo tempo |
 | J12 | C3 | o que "ver números" abre não repete o que já está à vista |
-| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. As pastas do Governo abrem todas com 1040 de largura, centradas, e a altura que a tela deixa, até 900; só a de Leis tem até 1440 de largura, no mesmo centro. Na folha grande a letra e a linha crescem (`surface::roomy`) em vez de sobrar papel. Uma exceção: em tela alta (900 px ou mais) a pasta Governo tem a altura do que contém, até 900: o que se abre e se fecha nela move só o pé |
+| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. Uma pasta aberta por vez: outra pasta, pela estante, pelo atalho ou por um link, toma o lugar da aberta; o ícone ou a tecla da aberta a fecha, e Esc também. O que se fazia na que saiu continua lá quando ela volta. Todas abrem com o mesmo meio e o mesmo topo, qualquer que seja a largura: o do espaço ao lado da estante, que fica sempre à vista e clicável, ou o da última pasta que o jogador arrastou ou redimensionou. A larga que não cabe ali é empurrada para dentro da tela, e a estreita seguinte volta ao lugar. Ao mudar de tamanho pela alça, a janela mantém a esquerda e o topo. A janela se move por tudo o que não é controle: o papel, a borda, as abas de página e a marca no alto, que com dois cliques a devolve ao lugar; pode sair em parte da tela, nunca do alcance nem por cima da estante; com 1040 de largura e a altura que a tela deixa, até 900. Leis e a mesa do acordo crescem para os dois lados até 1440, e a Pesquisa ocupa toda a largura ao lado da estante. Abrir uma pasta encerra a escolha no mapa e a lente de construção. Teste: `one_folder`. Na folha grande a letra e a linha crescem (`surface::roomy`) em vez de sobrar papel. Uma exceção: em tela alta (900 px ou mais) a pasta Governo tem a altura do que contém, até 900: o que se abre e se fecha nela move só o pé |
 | J14 | nova | seleção e escala de desfecho não dividem cor: a escolha é tinta comum (F2b) |
 | J15 | nova | texto de no mínimo 13 px em 1280 × 720. **Pendente**: nenhum teste mede |
 | J16 | nova | o botão principal perde o destaque quando a previsão é recusa |
@@ -187,3 +188,4 @@ Valem sobre A a J onde contradizem.
 | K17 | A10 | uma escada de gerações: a que o pedido recebe sob uma faixa grossa, a seguinte com o que muda e o sinal, as outras só pelo nome. A antiga que ainda está em serviço leva um link com verbo ao quadro da troca. Tipo de uma geração só não tem escada | `orders::ladder` |
 | K18 | F2, K6 | um pedido em preparo: tipo e origem, quantidade, andamento ou motivo da parada, mês da entrega, cada um na sua coluna. O título conta os parados, também com a fila fechada | `orders::Queued`, `orders::queued_heads` |
 | K19 | I6, H8 | o que limita ou atrasa um pedido fica ao lado dos números e nunca empurra o botão: tinta de perigo para o que corta, tinta comum para o atraso | `orders::notice` |
+| K20 | nova | pasta da estante que fica vazia para a maioria dos países não tem lugar próprio: vira seção da pasta que trata do assunto, por último, e vazia mostra uma linha e o que se pode fazer. Seção que nasce fora da vista precisa de motivo para estar naquela pasta; a pequena que se usa toda hora sobe na própria pasta | `screens::debt`, `measure_folders` |

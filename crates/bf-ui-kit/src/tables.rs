@@ -3,17 +3,69 @@
 
 use std::sync::Arc;
 
-use egui::{Color32, Galley, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Color32, Galley, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
-use crate::components::tooltip_text;
+use crate::components::{paint_rule, tooltip_text};
+use crate::dossier::hatched_bar;
 use crate::figures::{NONE, head_text, line, told};
-use crate::surface::{ink, on_paper, row_height, sized};
+use crate::surface::{figure, ink, on_paper, row_height, sized};
 use crate::theme::{sans, sans_medium, sans_semibold};
 use crate::tokens::{dossier, radius, size, space};
 
 const ROW_H: f32 = 22.0;
+/// The height of an [`account_line`].
+const ACCOUNT_H: f32 = 24.0;
 /// What the brace of joined signs takes at their left.
 const BRACE: f32 = 8.0;
+
+/// The gap between the columns of a table of words and numbers, and the most each column takes, in
+/// `room`. `columns`: what each asks for on one line, and the width of its longest word. With no
+/// room for all, the gap shrinks first; then the widest columns wrap, none under its longest word.
+pub fn fit_columns(columns: &[(f32, f32)], room: f32) -> (f32, Vec<f32>) {
+    let mut widths: Vec<f32> = columns.iter().map(|c| c.0.ceil()).collect();
+    let gaps = columns.len().saturating_sub(1) as f32;
+    let over = |widths: &[f32], gap: f32| widths.iter().sum::<f32>() + gap * gaps - room;
+    if over(&widths, space::MD) <= 0.0 {
+        return (space::MD, widths);
+    }
+    for _ in 0..64 {
+        let over = over(&widths, space::SM);
+        if over <= 0.0 {
+            break;
+        }
+        let gives = |i: usize| widths[i] > columns[i].1.ceil();
+        let Some(most) = (0..widths.len())
+            .filter(|&i| gives(i))
+            .map(|i| widths[i])
+            .max_by(f32::total_cmp)
+        else {
+            break;
+        };
+        // Down to the next one at a time, those of one width together, so that no column gives all
+        // of it alone.
+        let widest: Vec<usize> = (0..widths.len())
+            .filter(|&i| gives(i) && widths[i] > most - 0.5)
+            .collect();
+        let next = (widths.iter().copied())
+            .filter(|w| *w < most - 0.5)
+            .fold(0.0, f32::max);
+        let to = (most - over / widest.len() as f32).max(next);
+        for i in widest {
+            widths[i] = widths[i].min(to).max(columns[i].1.ceil());
+        }
+    }
+    (space::SM, widths)
+}
+
+/// What `text` asks of [`fit_columns`] in `font`: its line, and its longest word.
+pub fn word_widths(ui: &Ui, text: &str, font: &egui::FontId) -> (f32, f32) {
+    let wide = |t: &str| {
+        let galley = (ui.painter()).layout_no_wrap(t.to_owned(), font.clone(), Color32::WHITE);
+        galley.size().x
+    };
+    let words = text.split(' ').map(wide).fold(0.0, f32::max);
+    (wide(text), words)
+}
 
 /// A row of [`signs`].
 #[derive(Clone, Copy, Default)]
@@ -339,16 +391,7 @@ impl Choices<'_> {
 }
 
 fn arrow(ui: &Ui, c: egui::Pos2, open: bool) {
-    let tip = if open {
-        [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
-    } else {
-        [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
-    };
-    ui.painter().add(egui::Shape::convex_polygon(
-        tip.iter().map(|&(x, y)| c + vec2(x, y)).collect(),
-        ink(ui).text_muted,
-        Stroke::NONE,
-    ));
+    crate::icons::fold_mark(ui.painter(), c, open, ink(ui).text_muted);
 }
 
 fn draw_link(ui: &Ui, to: &Response, area: Rect, words: Arc<Galley>, r: &Choice<'_>) {
@@ -368,6 +411,89 @@ fn draw_link(ui: &Ui, to: &Response, area: Rect, words: Arc<Galley>, r: &Choice<
     to.clone()
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tooltip_text(r.link));
+}
+
+/// A bar filled up to `share` (0 to 1) of `track`: hatched on paper, plain elsewhere. On paper the
+/// rest of the track shows only when it says something (`whole`), as in work half done.
+pub fn track_bar(ui: &Ui, track: Rect, share: f32, fill: Color32, whole: bool) {
+    let painter = ui.painter();
+    let mut done = track;
+    done.set_width(track.width() * share.clamp(0.0, 1.0));
+    if on_paper(ui) {
+        if whole {
+            painter.rect_filled(track, 0, ink(ui).sunken);
+        }
+        hatched_bar(ui, done, fill);
+    } else {
+        painter.rect_filled(track, radius::SM, ink(ui).sunken);
+        painter.rect_filled(done, radius::SM, fill);
+    }
+}
+
+/// What a line of [`account_line`] is in its table: the names of the columns over a rule, a row,
+/// or the sum under a rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Line {
+    Head,
+    Row,
+    Total,
+}
+
+/// A line of a table of who gets what: the group, its people, its money after a bar as wide as
+/// its part of the whole and filled as far as it is paid (`bar`), and one more figure.
+pub fn account_line(
+    ui: &mut Ui,
+    cells: &[String; 4],
+    bar: Option<(f64, f64)>,
+    line: Line,
+    tip: &str,
+) {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, ACCOUNT_H), Sense::hover());
+    let i = ink(ui);
+    let painter = ui.painter();
+    if response.hovered() && line != Line::Head {
+        painter.rect_filled(rect.expand2(vec2(4.0, 0.0)), 0, i.hover);
+    }
+    let (font, number, color) = match line {
+        Line::Head => (sans(size::SMALL), sans(size::SMALL), i.text_muted),
+        Line::Row => (sans(size::BODY), figure(ui, sans(size::BODY)), i.text),
+        Line::Total => (
+            sans_medium(size::BODY),
+            figure(ui, sans_medium(size::BODY)),
+            i.text,
+        ),
+    };
+    let x = |part: f32| rect.left() + width * part;
+    let put = |at: f32, align, text: &str, font| {
+        painter.text(pos2(at, rect.center().y), align, text, font, color)
+    };
+    put(rect.left(), Align2::LEFT_CENTER, &cells[0], font);
+    put(x(0.34), Align2::RIGHT_CENTER, &cells[1], number.clone());
+    let money = put(x(0.86), Align2::RIGHT_CENTER, &cells[2], number.clone());
+    put(rect.right(), Align2::RIGHT_CENTER, &cells[3], number);
+    if let Some((part, paid)) = bar {
+        let from = x(0.36);
+        let room = x(0.60).min(money.left() - space::SM) - from;
+        let long = room * part.clamp(0.0, 1.0) as f32;
+        if long >= 1.0 {
+            let track = Rect::from_min_size(pos2(from, rect.center().y - 4.0), vec2(long, 8.0));
+            track_bar(ui, track, paid as f32, i.accent, true);
+        }
+    }
+    let edge = match line {
+        Line::Head => Some(rect.bottom()),
+        Line::Total => Some(rect.top()),
+        Line::Row => None,
+    };
+    if let Some(y) = edge {
+        paint_rule(ui, rect, y);
+    }
+    let said = cells.join(" · ");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+    if !tip.is_empty() {
+        response.on_hover_text(tooltip_text(tip));
+    }
 }
 
 #[cfg(test)]
@@ -433,6 +559,21 @@ mod tests {
         .show(ui, |ui, n| {
             crate::small(ui, &format!("mais {n}"));
         })
+    }
+
+    #[test]
+    fn columns_wrap_only_without_room() {
+        let columns = [(180.0, 70.0), (40.0, 40.0), (120.0, 60.0)];
+        assert_eq!(
+            fit_columns(&columns, 400.0),
+            (space::MD, vec![180.0, 40.0, 120.0])
+        );
+        let (gap, tight) = fit_columns(&columns, 360.0);
+        assert_eq!((gap, tight), (space::SM, vec![180.0, 40.0, 120.0]));
+        let (gap, wrapped) = fit_columns(&columns, 256.0);
+        assert_eq!((gap, wrapped), (space::SM, vec![100.0, 40.0, 100.0]));
+        // No word is cut: what is left over, the table scrolls.
+        assert_eq!(fit_columns(&columns, 90.0).1, [70.0, 40.0, 60.0]);
     }
 
     #[test]
