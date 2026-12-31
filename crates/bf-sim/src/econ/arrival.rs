@@ -268,6 +268,8 @@ fn thousandths(money: i128, whole: Fixed) -> i32 {
 /// A cheap currency makes the buyers of the imported share pay more and the sellers of the
 /// exported share get more, a dear one the other way. The side that gives covers the side that
 /// gets; what lacks comes from the fund, and past the fund's balance the side that gets shrinks.
+/// Wedges are whole thousandths, rounded to the nearest so that no side gains week after week: the
+/// fund may give or keep up to half a thousandth of what the good's buyers and sellers traded.
 pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], real: Fixed) {
     struct Line {
         good: usize,
@@ -532,7 +534,8 @@ mod tests {
         // What the exporters give pays the importers' discount first.
         let mut both = market(600, 1000, 0);
         part(&cat(), &mut both, 0, &crossed(500, 100, 0), dear);
-        assert_eq!(surplus(&both, 0), Fixed::ZERO);
+        // 100,000 bought and 60,000 sold: half a thousandth of them is 80.
+        assert!(surplus(&both, 0).abs() <= Fixed::from_int(80));
         assert!(both.price[0] < Fixed::from_int(100));
     }
 
