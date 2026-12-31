@@ -730,13 +730,11 @@ pub fn settle(
     // money goes to, so the pool is unchanged.
     let g = usize::from(rules.gold);
     for (mi, m) in markets.iter().enumerate() {
-        let made = (m.supply.get(g).copied().unwrap_or(Fixed::ZERO)
-            - m.net_import
-                .get(g)
-                .copied()
-                .unwrap_or(Fixed::ZERO)
-                .max(Fixed::ZERO))
-        .max(Fixed::ZERO);
+        let made = if g < m.supply.len() && g < m.net_import.len() {
+            (m.supply[g] - m.crossing(g).came).max(Fixed::ZERO)
+        } else {
+            m.supply.get(g).copied().unwrap_or(Fixed::ZERO)
+        };
         let gold = made * rules.monetary_share * rules.gold_price;
         reserves.markets[mi].gold += gold;
         week[mi].gold = gold;

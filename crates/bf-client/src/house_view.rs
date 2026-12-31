@@ -5,7 +5,7 @@
 use bf_sim::bills::BillsSetup;
 use bf_sim::game::GameWorld;
 use bf_sim::governing::GoverningSetup;
-use bf_sim::house::{Grudge, HouseSetup, No, Offer, Promise, Side};
+use bf_sim::house::{Concession, Grudge, HouseSetup, No, Promise, Side};
 use bf_sim::politics::Politics;
 use laplace_schelling::calendar::Date;
 
@@ -13,7 +13,7 @@ use laplace_schelling::calendar::Date;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Join {
     /// It enters, at this price; `None` for nothing.
-    At(Option<Offer>),
+    At(Option<Concession>),
     Not(No),
 }
 
@@ -22,7 +22,7 @@ pub enum Join {
 pub struct Deals {
     pub law: u16,
     /// By interest group.
-    pub of: Vec<Result<Vec<Offer>, No>>,
+    pub of: Vec<Result<Vec<Concession>, No>>,
 }
 
 /// The house of the player's country on one day.

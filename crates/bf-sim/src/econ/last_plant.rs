@@ -148,6 +148,9 @@ pub struct Mended {
     orders: Vec<Vec<Fixed>>,
     /// The orders at today's prices, by market.
     costs: Vec<Fixed>,
+    /// Of the orders, what each treasury pays for its own levels (`Switches::treasury_builds_own`),
+    /// by market; empty with the rule off. Not in `costs`: the fund only does the buying.
+    by_treasury: Vec<Fixed>,
 }
 
 impl Mended {
@@ -166,6 +169,11 @@ impl Mended {
                 *left += *q;
             }
         }
+        for (m, &paid) in econ.markets.iter_mut().zip(&self.by_treasury) {
+            m.treasury -= paid;
+            m.pool += paid;
+            m.budget.works += paid;
+        }
     }
 }
 
@@ -173,16 +181,28 @@ impl Mended {
 /// paid by each country's fund before its new works, best return first within its cash. A plant
 /// that loses money, the state's and the crafts are not mended, nor is what nobody sells. With
 /// `hand_farms` a farm worked by hand does not wear out (`yearly::kept_by_family`).
-pub fn mend(cat: &Catalogue, world: &GameWorld, rate: i64, month: i64, hand_farms: bool) -> Mended {
+/// With `treasury` (`Switches::treasury_builds_own`), what each market's treasury may spend on it,
+/// the wear splits by who owns the levels: the fund mends the owners', and the treasury the
+/// state's, at a profit or not, for a government that wants no more of them closes them.
+pub fn mend(
+    cat: &Catalogue,
+    world: &GameWorld,
+    rate: i64,
+    month: i64,
+    hand_farms: bool,
+    treasury: Option<&[Fixed]>,
+) -> Mended {
     let econ = &world.econ;
     let n = econ.markets.len();
     let mut out = Mended {
         wear: Vec::new(),
         orders: vec![vec![Fixed::ZERO; cat.goods.len()]; n],
         costs: Vec::with_capacity(n),
+        by_treasury: Vec::new(),
     };
     // By market: return, place in `out.wear`, value of the month's wear, kind.
-    let mut lists: Vec<Vec<(Fixed, usize, Fixed, u16)>> = vec![Vec::new(); n];
+    let mut lists: Vec<Vec<Worn>> = vec![Vec::new(); n];
+    let mut of_state: Vec<Vec<Worn>> = vec![Vec::new(); n];
     for (ri, r) in econ.regions.iter().enumerate() {
         let mi = usize::from(r.market);
         let m = &econ.markets[mi];
@@ -199,48 +219,82 @@ pub fn mend(cat: &Catalogue, world: &GameWorld, rate: i64, month: i64, hand_farm
                 * b.methods[usize::from(p.method)]
                     .capital
                     .unwrap_or(Fixed::ONE);
+            let common = level > Fixed::ZERO && !b.state_firm && !b.traditional;
+            let all = r.levels_of(p.kind);
+            let own = world.industry.state_level(ri, p.kind).min(all);
+            let gain = || p.profit / (level * p.levels);
+            // The state's part of the wear, its own entry when the treasury mends it.
+            let theirs = if treasury.is_some() && common && own > 0 {
+                due.mul_ratio(own, all)
+            } else {
+                Fixed::ZERO
+            };
+            let private = due - theirs;
             let paid_for = p.profit > Fixed::ZERO
-                && level > Fixed::ZERO
-                && !b.state_firm
-                && !b.traditional
-                && world.industry.state_level(ri, p.kind) == 0;
+                && common
+                && (own == 0 || (treasury.is_some() && private > Fixed::ZERO));
             if paid_for {
-                let gain = p.profit / (level * p.levels);
-                lists[mi].push((gain, out.wear.len(), level * due, p.kind));
+                lists[mi].push((gain(), out.wear.len(), level * private, p.kind));
             }
-            out.wear.push((ri, pi, due));
+            out.wear.push((ri, pi, private));
+            if theirs > Fixed::ZERO {
+                of_state[mi].push((gain(), out.wear.len(), level * theirs, p.kind));
+                out.wear.push((ri, pi, theirs));
+            }
         }
     }
-    for (mi, (mut list, m)) in lists.into_iter().zip(&econ.markets).enumerate() {
-        let fund = m.pool.max(Fixed::ZERO);
-        let mut cash = fund;
-        list.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        for (_, at, value, kind) in list {
-            let mut kept = Fixed::ZERO;
-            for &(g, part, work) in &cat.buildings[usize::from(kind)].construction {
-                let bought = usize::from(cat.construction.filter(|_| work).unwrap_or(g));
-                let price = m.price[bought];
-                if m.buy_ratio[usize::from(g)] <= Fixed::ZERO || price <= Fixed::ZERO {
-                    continue;
-                }
-                // Building work is measured in points, at their base price.
-                let unit = if work {
-                    cat.goods[bought].base_price
-                } else {
-                    price
-                };
-                let q = value.mul_ratio(part, 1000) / unit;
-                let paid = fill(cash, q * price);
-                out.orders[mi][bought] += q * paid;
-                cash -= q * price * paid;
-                kept += paid.mul_ratio(part, 1000);
-            }
-            let left = &mut out.wear[at].2;
-            *left *= Fixed::ONE - kept;
+    for (mi, (list, m)) in lists.into_iter().zip(&econ.markets).enumerate() {
+        let paid = pay(cat, m, list, m.pool.max(Fixed::ZERO), &mut out, mi);
+        out.costs.push(paid);
+    }
+    if let Some(cash) = treasury {
+        for (mi, (list, m)) in of_state.into_iter().zip(&econ.markets).enumerate() {
+            let paid = pay(cat, m, list, cash[mi], &mut out, mi);
+            out.by_treasury.push(paid);
         }
-        out.costs.push(fund - cash);
     }
     out
+}
+
+/// A plant's month of wear to pay: its return, place in [`Mended::wear`], value and kind.
+type Worn = (Fixed, usize, Fixed, u16);
+
+/// Orders for market `mi` the goods that make good `list`, best return first, within `purse`;
+/// returns what they cost and leaves in `out.wear` what was not paid.
+fn pay(
+    cat: &Catalogue,
+    m: &super::Market,
+    mut list: Vec<Worn>,
+    purse: Fixed,
+    out: &mut Mended,
+    mi: usize,
+) -> Fixed {
+    let mut cash = purse;
+    list.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    for (_, at, value, kind) in list {
+        let mut kept = Fixed::ZERO;
+        for &(g, part, work) in &cat.buildings[usize::from(kind)].construction {
+            let bought = usize::from(cat.construction.filter(|_| work).unwrap_or(g));
+            let price = m.price[bought];
+            if m.buy_ratio[usize::from(g)] <= Fixed::ZERO || price <= Fixed::ZERO {
+                continue;
+            }
+            // Building work is measured in points, at their base price.
+            let unit = if work {
+                cat.goods[bought].base_price
+            } else {
+                price
+            };
+            let q = value.mul_ratio(part, 1000) / unit;
+            let paid = fill(cash, q * price);
+            out.orders[mi][bought] += q * paid;
+            cash -= q * price * paid;
+            kept += paid.mul_ratio(part, 1000);
+        }
+        let left = &mut out.wear[at].2;
+        *left *= Fixed::ONE - kept;
+    }
+    purse - cash
 }
 
 /// The orders join the goods the fund buys week by week, at the week's price.

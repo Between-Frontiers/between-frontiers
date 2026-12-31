@@ -6,7 +6,7 @@ use bf_i18n::{Arg, I18n};
 use bf_sim::bills::Reading;
 use bf_sim::econ::state::TAX_CLASSES;
 use bf_sim::game::GameCommand;
-use bf_sim::house::{No, Offer, Promise, Vote};
+use bf_sim::house::{Concession, No, Promise, Vote};
 use bf_ui_kit::figures::{Part, collapse, sides};
 use bf_ui_kit::tokens::space;
 use bf_ui_kit::{Button, ButtonSize};
@@ -162,7 +162,7 @@ fn groups(
     asked
 }
 
-fn negotiate(view: &LawsView, group: usize, offer: Option<Offer>) -> GameCommand {
+fn negotiate(view: &LawsView, group: usize, offer: Option<Concession>) -> GameCommand {
     GameCommand::NegotiateLaw {
         tag: view.tag.clone(),
         group: group as u16,
@@ -180,31 +180,31 @@ const WORKS: [&str; 5] = [
 ];
 
 /// What is promised, in a few words.
-pub fn offer_name(i18n: &I18n, view: &LawsView, offer: Offer) -> String {
+pub fn offer_name(i18n: &I18n, view: &LawsView, offer: Concession) -> String {
     match offer {
-        Offer::Works(w) => {
+        Concession::Works(w) => {
             let what = [("what", Arg::String(i18n.tr(WORKS[w as usize])))];
             i18n.tr_args("house-offer-works", &what)
         }
-        Offer::Tax(k) => {
+        Concession::Tax(k) => {
             debug_assert!(usize::from(k) < TAX_CLASSES);
             i18n.tr(&format!("house-offer-tax-{k}"))
         }
-        Offer::Law(l) => {
+        Concession::Law(l) => {
             let name = i18n.tr(&format!("law-{}", view.law_key(l.into())));
             i18n.tr_args("house-offer-law", &[("law", Arg::String(name))])
         }
-        Offer::Seat => i18n.tr("house-offer-seat"),
+        Concession::Seat => i18n.tr("house-offer-seat"),
     }
 }
 
 /// What the promise binds the government to.
-fn offer_tip(i18n: &I18n, offer: Offer) -> String {
+fn offer_tip(i18n: &I18n, offer: Concession) -> String {
     let key = match offer {
-        Offer::Works(_) => "house-offer-works-tip",
-        Offer::Tax(_) => "house-offer-tax-tip",
-        Offer::Law(_) => "house-offer-law-tip",
-        Offer::Seat => "house-offer-seat-tip",
+        Concession::Works(_) => "house-offer-works-tip",
+        Concession::Tax(_) => "house-offer-tax-tip",
+        Concession::Law(_) => "house-offer-law-tip",
+        Concession::Seat => "house-offer-seat-tip",
     };
     format!("{}\n{}", i18n.tr(key), i18n.tr("house-broken-tip"))
 }

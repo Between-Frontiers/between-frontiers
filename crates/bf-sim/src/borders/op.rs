@@ -885,6 +885,7 @@ fn new_market(parent: &Market) -> Market {
         &mut b.beyond_rule,
         &mut b.revenue_indirect,
         &mut b.revenue_firms,
+        &mut b.state_sales,
     ] {
         *v = Fixed::ZERO;
     }

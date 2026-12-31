@@ -208,9 +208,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bf-save-writer-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("world.lss");
-        let mut before = session.save_file("old", "x").unwrap();
-        before.snapshot =
-            bf_sim::save_format::encode_world_postcard(session.world(), None).unwrap();
+        // The file of before; the world in it is today's, whose types may have fields it lacked.
+        let before = session.save_file("old", "x").unwrap();
         let before = before.encode_postcard().unwrap();
         std::fs::write(&path, &before).unwrap();
 

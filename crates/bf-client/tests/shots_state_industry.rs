@@ -1,7 +1,7 @@
 //! Prints of the state's factories (`state_industry` and `fixed_methods` on, owner's decisions
 //! E0 to E4): Government → Works → "Mandar construir" → "Fábricas do Estado", and the panel of
 //! a Swiss state with a level of commerce the state ordered in 1925, "do Estado: 1
-//! nível", and the second step of closing it.
+//! nível", the sale of it drafted and the second step of closing it.
 //! `cargo test -p bf-client --release --test shots_state_industry -- --ignored`; images in
 //! `target/screenshots/state-industry/`.
 
@@ -11,7 +11,7 @@ mod shots;
 use laplace_schelling::calendar::Date;
 use shots::*;
 
-const RULES: &str = "state_industry,fixed_methods";
+const RULES: &str = "state_industry,fixed_methods,state_sales";
 const THEME: &str = "state-industry";
 
 fn settle(h: &mut egui_kittest::Harness<'_, bf_client::App>) {
@@ -79,12 +79,13 @@ fn state_factories() {
         s.sim.step();
     }
     assert_eq!(s.world().industry.state_level(region as usize, kind), 1);
-    for (locale, size, name, factories, close) in [
+    for (locale, size, name, factories, sell, close) in [
         (
             "pt-BR",
             egui::vec2(1600.0, 900.0),
             "pt",
             "Fábricas do Estado",
+            "Vender os níveis do Estado…",
             "Fechar os níveis do Estado…",
         ),
         (
@@ -92,6 +93,7 @@ fn state_factories() {
             egui::vec2(1280.0, 720.0),
             "en-1280",
             "State factories",
+            "Sell the state's levels…",
             "Close the state's levels…",
         ),
     ] {
@@ -121,6 +123,9 @@ fn state_factories() {
             }
         }
         settle(&mut h);
+        assert!(click_containing(&mut h, sell), "no {sell}");
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("396-state-sale-{name}"));
         assert!(click_containing(&mut h, close), "no {close}");
         settle(&mut h);
         shot(&mut h, THEME, &format!("395-state-owned-{name}"));

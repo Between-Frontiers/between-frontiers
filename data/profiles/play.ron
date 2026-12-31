@@ -74,7 +74,8 @@
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
         "generation_choice", "first_year_trade", "march_to_the_line",
-        "laws_take_hold",
+        "laws_take_hold", "state_sales", "orders_on_monday", "state_levels_obey",
+        "supply_contracts",
     ],
     left_out: {
         "battles":
@@ -95,6 +96,8 @@
             "off until measured over 101 years (docs/politics.pt-BR.md, \"Legitimidade em casa\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
+        "treasury_builds_own":
+            "failed its pair of 1925 to 1935: 11 countries lose more than 1 % of their revenue and one more defaults (docs/economy.pt-BR.md, \"O que o Tesouro paga é do Estado\")",
         "practice_path":
             "breaks the match with history: with it, deaths of 1950 to 2020 miss the record by 8 % more (docs/research.pt-BR.md, \"Caminho da prática\"); on once that is mended",
         "exchange_moves_trade":

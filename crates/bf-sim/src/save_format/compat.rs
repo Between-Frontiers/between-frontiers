@@ -581,6 +581,8 @@ pub fn v15_to_v16(w: V15) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -698,6 +700,8 @@ pub fn v16_to_v17(w: V16) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -816,6 +820,8 @@ pub fn v17_to_v18(w: V17) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -935,6 +941,8 @@ pub fn v18_to_v20(w: V18) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1068,6 +1076,8 @@ pub fn v20_to_v21(w: V20) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1194,6 +1204,8 @@ pub fn v21_to_v22(w: V21) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1313,6 +1325,8 @@ pub fn v22_to_v23(w: V22) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1439,6 +1453,8 @@ pub fn v23_to_v24(w: V23) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1565,6 +1581,8 @@ pub fn v24_to_v25(w: V24) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1682,6 +1700,8 @@ pub fn v25_to_v26(w: V25) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1799,6 +1819,8 @@ pub fn v26_to_v27(w: V26) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -1916,6 +1938,8 @@ pub fn v27_to_v28(w: V27) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2033,6 +2057,8 @@ pub fn v28_to_v29(w: V28) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2150,6 +2176,8 @@ pub fn v29_to_v30(w: V29) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2268,6 +2296,8 @@ pub fn v30_to_v31(w: V30) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2386,6 +2416,8 @@ pub fn v31_to_v32(w: V31) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2505,6 +2537,8 @@ pub fn v32_to_v33(w: V32) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2624,6 +2658,8 @@ pub fn v35_to_v36(w: V35) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2743,6 +2779,8 @@ pub fn v33_to_v34(w: V33) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2863,6 +2901,8 @@ pub fn v40_to_v41(w: V40) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -2982,6 +3022,8 @@ pub fn v34_to_v35(w: V34) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3106,6 +3148,8 @@ pub fn v41_to_v42(w: V41) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3229,6 +3273,8 @@ pub fn v42_to_v43(w: V42) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3354,6 +3400,8 @@ pub fn v43_to_v44(w: V43) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3506,6 +3554,8 @@ pub fn v45_to_v46(w: V45) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3629,6 +3679,8 @@ pub fn v46_to_v47(w: V46) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3725,6 +3777,8 @@ pub fn v44_to_v45(w: V44) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3845,6 +3899,8 @@ pub fn v36_to_v37(w: V36) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -3965,6 +4021,8 @@ pub fn v37_to_v38(w: V37) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4085,6 +4143,8 @@ pub fn v38_to_v39(w: V38) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4205,6 +4265,8 @@ pub fn v39_to_v40(w: V39) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4330,6 +4392,8 @@ pub fn v47_to_v48(w: V47) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4455,6 +4519,8 @@ pub fn v48_to_v49(w: V48) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4583,6 +4649,8 @@ pub fn v49_to_v50(w: V49) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4709,6 +4777,8 @@ pub fn v50_to_v51(w: V50) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4835,6 +4905,8 @@ pub fn v51_to_v52(w: V51) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -4961,6 +5033,8 @@ pub fn v52_to_v53(w: V52) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5087,6 +5161,8 @@ pub fn v53_to_v54(w: V53) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5214,6 +5290,8 @@ pub fn v54_to_v55(w: V54) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5343,6 +5421,8 @@ pub fn v55_to_v56(w: V55) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5471,6 +5551,8 @@ pub fn v56_to_v57(w: V56) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5599,6 +5681,8 @@ pub fn v57_to_v58(w: V57) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5728,6 +5812,8 @@ pub fn v58_to_v59(w: V58) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5858,6 +5944,8 @@ pub fn v59_to_v60(w: V59) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -5989,6 +6077,8 @@ pub fn v60_to_v61(w: V60) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -6121,6 +6211,8 @@ pub fn v61_to_v62(w: V61) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -6254,6 +6346,8 @@ pub fn v62_to_v63(w: V62) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -6388,6 +6482,8 @@ pub fn v63_to_v64(w: V63) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -6523,6 +6619,8 @@ pub fn v64_to_v65(w: V64) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -6659,6 +6757,8 @@ pub fn v65_to_v66(w: V65) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -6796,6 +6896,8 @@ pub fn v66_to_v67(w: V66) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -6934,6 +7036,8 @@ pub fn v67_to_v68(w: V67) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -7090,6 +7194,8 @@ pub fn v68_to_v69(w: V68) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -7231,6 +7337,8 @@ pub fn v69_to_v70(w: V69) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -7371,6 +7479,8 @@ pub fn v70_to_v71(w: V70) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -7512,6 +7622,8 @@ pub fn v71_to_v72(w: V71) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -7654,6 +7766,8 @@ pub fn v72_to_v73(w: V72) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -7797,6 +7911,8 @@ pub fn v73_to_v74(w: V73) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -7941,6 +8057,8 @@ pub fn v74_to_v75(w: V74) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -8086,6 +8204,8 @@ pub fn v75_to_v76(w: V75) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -8232,6 +8352,8 @@ pub fn v76_to_v77(w: V76) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -8379,6 +8501,8 @@ pub fn v77_to_v78(w: V77) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -8527,6 +8651,8 @@ pub fn v78_to_v79(w: V78) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -8676,6 +8802,8 @@ pub fn v80_to_v81(w: V80) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -8826,6 +8954,8 @@ pub fn v81_to_v82(w: V81) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -8977,6 +9107,8 @@ pub fn v82_to_v83(w: V82) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -9129,6 +9261,8 @@ pub fn v83_to_v84(w: V83) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -9283,6 +9417,8 @@ pub fn v84_to_v86(w: V84) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -9437,6 +9573,8 @@ pub fn v86_to_v87(w: V86) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -9592,6 +9730,8 @@ pub fn v87_to_v88(w: V87) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -9748,6 +9888,8 @@ pub fn v88_to_v89(w: V88) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -9905,6 +10047,8 @@ pub fn v89_to_v90(w: V89) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -10063,6 +10207,8 @@ pub fn v90_to_v91(w: V90) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -10222,6 +10368,8 @@ pub fn v91_to_v92(w: V91) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -10382,6 +10530,8 @@ pub fn v92_to_v93(w: V92) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -10543,6 +10693,8 @@ pub fn v93_to_v94(w: V93) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -10705,6 +10857,8 @@ pub fn v94_to_v95(w: V94) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -10868,6 +11022,8 @@ pub fn v95_to_v96(w: V95) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -11032,6 +11188,8 @@ pub fn v96_to_v97(w: V96) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -11197,6 +11355,8 @@ pub fn v97_to_v98(w: V97) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -11363,6 +11523,8 @@ pub fn v98_to_v99(w: V98) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -11530,6 +11692,8 @@ pub fn v99_to_v100(w: V99) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -11698,6 +11862,8 @@ pub fn v100_to_v101(w: V100) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -11867,6 +12033,8 @@ pub fn v102_to_v103(w: V102) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -12037,6 +12205,8 @@ pub fn v106_to_v107(w: V106) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -12208,6 +12378,8 @@ pub fn v108_to_v109(w: V108) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -12380,6 +12552,8 @@ pub fn v109_to_v110(w: V109) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -12553,6 +12727,8 @@ pub fn v110_to_v111(w: V110) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -12729,6 +12905,8 @@ pub fn v111_to_v112(w: V111) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -12904,6 +13082,8 @@ pub fn v112_to_v113(w: V112) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -13080,6 +13260,8 @@ pub fn v114_to_v115(w: V114) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -13401,6 +13583,8 @@ pub fn v115_to_v116(w: V115) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -13579,6 +13763,8 @@ pub fn v116_to_v117(w: V116) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -13758,6 +13944,8 @@ pub fn v117_to_v118(w: V117) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -13937,6 +14125,8 @@ pub fn v118_to_v119(w: V118) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -14117,6 +14307,8 @@ pub fn v119_to_v120(w: V119) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -14298,6 +14490,8 @@ pub fn v120_to_v121(w: V120) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -14479,6 +14673,8 @@ pub fn v121_to_v122(w: V121) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -14660,6 +14856,8 @@ pub fn v122_to_v123(w: V122) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -14842,6 +15040,8 @@ pub fn v123_to_v124(w: V123) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -15025,6 +15225,8 @@ pub fn v124_to_v125(w: V124) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -15210,6 +15412,8 @@ pub fn v125_to_v126(w: V125) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -15393,6 +15597,8 @@ pub fn v126_to_v127(w: V126) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }
@@ -15577,6 +15783,8 @@ pub fn v127_to_v128(w: V127) -> GameWorld {
         decisions: Default::default(),
         civil: Default::default(),
         tension: Default::default(),
+        state_sales: Default::default(),
+        supply: Default::default(),
         house: Default::default(),
     }
 }

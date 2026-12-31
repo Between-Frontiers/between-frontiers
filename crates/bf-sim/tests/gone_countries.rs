@@ -168,7 +168,8 @@ fn it_leaves_what_only_a_country_does() {
             None
         );
     }
-    assert!(put(&mut w, &cat, "PER", "ARG", alliance(&d, "PER", "ARG"), DAY).is_some());
+    // Not Argentina: the agreement that stays already makes the two defend each other.
+    assert!(put(&mut w, &cat, "PER", "COL", alliance(&d, "PER", "COL"), DAY).is_some());
 }
 
 /// The relations measure no country without land; with the switch off they still do, and that is

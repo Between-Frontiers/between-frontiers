@@ -913,6 +913,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Decreto: numa emergência ligada ao assunto, ou com a lei de poderes de exceção, quem joga pode pôr uma lei em vigor no dia seguinte, sem votação. Custa legitimidade conforme a força dos grupos contrários, enquanto o decreto durar. Onde há eleição, a oposição pode derrubar o decreto dois meses depois; aos doze meses há votação. Derrubado, volta a lei anterior, o assunto descansa dois anos e a perda é cobrada de novo. Um decreto por vez, só no país de quem joga. Precisa da lei que leva tempo. Desligada, a ordem não faz nada.",
     ),
     (
+        "laws_need_votes",
+        "Votos, coalizão e negociação: no país de quem joga, onde há voto, uma lei só passa com metade dos votos dados e 10 % da casa; mudança profunda pede 67 % e 33 %. Sentam com o governo 90 % do peso de cada grupo que governa e 20 % do de cada grupo de fora. O jogador vê os votos que faltam, promete obras, imposto, lei ou lugar no governo a até dois grupos por lei, e escolhe parceiros ou governa em minoria. Promessa quebrada tira 5 pontos de legitimidade e fecha a conversa com o grupo por cinco anos. Precisa de quem governa por grupos e do prazo das leis. Desligada, ou onde ninguém vota, a lei segue só o prazo.",
+    ),
+    (
         "generation_choice",
         "Geração como método de produção: quem joga escolhe, tipo por tipo, para qual geração as tropas mudam e em que ritmo, e a mudança tem data para acabar. Em terra os homens trocam por turmas semanais: a força inteira em 8 anos no ritmo normal ou em 2 no acelerado, com parte do treino perdida durante a troca. No mar e no ar o que sai por idade é encomendado de novo na geração escolhida, e o ritmo acelerado adianta a troca. Os países sem jogador mudam como antes. Desligada, uma parte do que resta passa à geração seguinte a cada semana, e a mudança nunca termina.",
     ),
@@ -921,12 +925,32 @@ const SWITCHES: &[(&str, &str)] = &[
         "Lei que entra aos poucos: as leis da terra, da propriedade da indústria e do serviço público valem para uma parte maior do país a cada mês, e a economia lê a média das leis pela parte que vive sob cada uma. Faltar servidor, o Tesouro atrasar salários ou os grupos apoiarem a volta à lei anterior atrasa tudo. Lei revogada no meio só desfaz o que já mudou. Vale para todos os países. Desligada, a lei vale no país inteiro no dia em que entra.",
     ),
     (
+        "orders_on_monday",
+        "Método fixado na segunda-feira: as fábricas que não usam o método que o governo fixou começam a trocar na segunda-feira seguinte à ordem, em todos os estados, desde 1925. O preço e o fundo que paga são os mesmos, e o que o fundo não paga numa semana é pedido de novo na outra. A troca que os donos decidem continua no mês do estado. Precisa da troca de método espalhada pelo ano e do método fixado pelo governo. Desligada, a ordem espera o mês do estado, até um ano.",
+    ),
+    (
+        "state_levels_obey",
+        "O governo manda no método dos níveis que são do Estado, sob qualquer lei de propriedade: a ordem vale para tantos níveis quantos o Estado tem no lugar, também no laissez-faire, o Tesouro paga as máquinas deles pela regra de caixa das obras públicas, e os níveis privados seguem com os donos. O que o caixa não paga numa semana é pedido de novo na seguinte. Sem nível do Estado, a ordem é recusada com o motivo. Precisa do método fixado pelo governo, da troca nível a nível e da troca espalhada pelo ano. Desligada, nenhuma ordem vale no laissez-faire e o fundo de investimento paga todas as trocas.",
+    ),
+    (
+        "treasury_builds_own",
+        "O que o Tesouro paga é do Estado: ferrovia, transporte rodoviário, usina elétrica e moradia urbana que o governo ergue por falta delas viram níveis do Estado quando ficam prontas, como as obras que ele encomenda. O lucro e o prejuízo vão inteiros para o Tesouro, que paga também o desgaste de cada mês. No país de quem joga, nível do Estado não fecha sozinho por dar prejuízo; nos outros fecha pela regra de sempre, depois dos privados. Precisa da fábrica do Estado e dos níveis do Estado que obedecem ao governo. Desligada, essas obras ficam com os donos privados.",
+    ),
+    (
+        "state_sales",
+        "O Estado vende níveis que são dele: o governo escolhe o prédio, o estado e quantos níveis, e a cada mês um doze avos do pedido vai para o fundo de investimento do país, que gasta nisso no máximo metade do que lhe sobra. O preço de um nível é o que ele deve render por ano dividido pelo retorno mínimo do país, sem passar do custo de erguer outro. Abaixo do mínimo que o governo aceita, o lote do mês espera. Com o capital estrangeiro ligado, o que o fundo do país não compra vai para fundos de outros países, se a lei deixa. O dinheiro entra no Tesouro numa linha própria, fora da receita. Precisa da fábrica do Estado. Desligada, o nível do Estado só pode ser fechado.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
     (
         "practice_path",
         "Caminho da prática: o que se espalha ensinando gente (escola obrigatória, soro de reidratação, supermercado e outras 12) não tem protótipo. Vai da Ciência à Inovação e à Difundida no ritmo do serviço que aplica: hospital, escola secundária ou a chegada do que a prática exige. O estágio da escola obrigatória é lido da matrícula, e ninguém importa escola. O ganho cresce aos poucos durante a Inovação. Precisa da escola por coorte. Desligada, toda tecnologia passa pelos quatro estágios de um produto.",
+    ),
+    (
+        "supply_contracts",
+        "Contratos de fornecimento: o que um governo prometeu vender a outro sai do mercado dele toda semana, antes dos compradores de casa, e entra no do outro. O comércio livre reparte só o resto, e a falta que a entrega abre fica com quem compra no país que vende, onde o preço sobe. Precisa do comércio por par. Desligada, nada sai por contrato.",
     ),
     (
         "tech_orders",

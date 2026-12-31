@@ -439,6 +439,16 @@ pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &s
         });
         v.total += value;
     }
+    // What a supply contract changes in both markets (`Switches::supply_contracts`).
+    for (clause, term, value) in crate::supply_offer::lines(world, cat, p, party, discount()) {
+        v.lines.push(ValueLine {
+            clause,
+            term,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
     // What a pact with the player against a common enemy is worth ([`crate::alliance::security`]).
     if let Some((clause, value)) = crate::alliance::security(world, cat, p, &v) {
         v.lines.push(ValueLine {
@@ -1593,7 +1603,8 @@ pub fn week_full(
                 continue;
             }
         }
-        let out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+        let mut out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+        out.extend(crate::supply_deal::violations(world, cat, &p.proposal));
         if let Some((ci, param)) = out.first() {
             close(
                 world,
@@ -1785,7 +1796,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
         .kept
         .iter()
         .enumerate()
-        .filter(|(_, c)| a.side(&c.giver).contains(&tag))
+        .filter(|(_, c)| a.owes(c, tag))
         // AD4: a debt already eased is a memory, not a promise to break.
         .filter(|(_, c)| !matches!(c.kind, crate::treaty::ClauseKind::ReviseDebt { .. }))
         .map(|(i, c)| {
@@ -1795,7 +1806,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
             ) {
                 value
             } else {
-                Fixed::ZERO
+                world.supply.at_stake(agreement, i)
             };
             (i, v)
         })

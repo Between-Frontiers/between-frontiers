@@ -9,7 +9,7 @@ use bf_sim::data::GameData;
 use bf_sim::econ::public::MAX_PRIORITY;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::governing::GoverningSetup;
-use bf_sim::house::{HouseSetup, Mark, Offer, SeatsDef, SeatsFile, Side, Vote, seated};
+use bf_sim::house::{Concession, HouseSetup, Mark, SeatsDef, SeatsFile, Side, Vote, seated};
 use bf_sim::politics::Politics;
 use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::Date;
@@ -81,7 +81,7 @@ fn set(tag: &str, law: usize) -> GameCommand {
     }
 }
 
-fn negotiate(group: usize, offer: Option<Offer>) -> GameCommand {
+fn negotiate(group: usize, offer: Option<Concession>) -> GameCommand {
     GameCommand::NegotiateLaw {
         tag: "USA".into(),
         group: group as u16,
@@ -134,20 +134,20 @@ fn kinship(w: &GameWorld, c: usize) -> Vec<i32> {
     house().kinship(setups().0, politics(), w, &w.house, c)
 }
 
-fn offers(w: &GameWorld, c: usize, group: usize, bill: Option<usize>) -> Vec<Offer> {
+fn offers(w: &GameWorld, c: usize, group: usize, bill: Option<usize>) -> Vec<Concession> {
     let kin = kinship(w, c);
     let about = (c, group, bill);
     house().offers(setups().0, politics(), w, &w.house, &kin, about, TODAY)
 }
 
 /// A bill of `c`, a group that can be won for it, and a step of public works it takes.
-fn deal(w: &GameWorld, c: usize) -> (usize, usize, Offer) {
+fn deal(w: &GameWorld, c: usize) -> (usize, usize, Concession) {
     let groups = politics().interest_groups.len();
     (waiting(w, c).into_iter())
         .flat_map(|l| (0..groups).map(move |g| (l, g)))
         .find_map(|(l, g)| {
             house().may_offer(politics(), w, &w.house, c, g, l).ok()?;
-            let works = |o: &Offer| matches!(o, Offer::Works(_));
+            let works = |o: &Concession| matches!(o, Concession::Works(_));
             Some((l, g, offers(w, c, g, Some(l)).into_iter().find(works)?))
         })
         .expect("a group to be won with public works")
@@ -161,7 +161,7 @@ fn owing(w: &GameWorld, c: usize) -> (GameWorld, usize, usize) {
     w = run(data(), &w, TODAY, next, &[negotiate(g, Some(offer))]);
     assert_eq!(w.house.promises[0].bill, Some(law as u16));
     let setup = house();
-    let Offer::Works(works) = offer else {
+    let Concession::Works(works) = offer else {
         unreachable!()
     };
     // The vote itself is another test's: here the bill is through.

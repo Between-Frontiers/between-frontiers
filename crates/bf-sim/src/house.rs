@@ -221,7 +221,7 @@ impl HouseFile {
 
 /// What a government gives a group for its votes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Offer {
+pub enum Concession {
     /// The weight of a category of public works goes up one step and does not come down.
     Works(Works),
     /// The tax rate of a class does not go up.
@@ -237,7 +237,7 @@ pub enum Offer {
 pub struct Promise {
     pub country: u16,
     pub group: u16,
-    pub offer: Offer,
+    pub offer: Concession,
     /// The bill it buys votes for; `None` once it binds.
     pub bill: Option<u16>,
     /// The day it was made, then the day it began to bind.
@@ -278,7 +278,7 @@ pub struct House {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Ask {
     /// This concession to a group for the bill on its way.
-    Offer(u16, Offer),
+    Offer(u16, Concession),
     /// The concession for the bill on its way is taken back.
     Retract(u16),
     /// A group enters the government at its price.
@@ -297,12 +297,12 @@ pub struct HouseState {
     pub asked: Vec<(u16, Ask)>,
 }
 
-fn hash_offer(o: Offer, h: &mut StateHasher) {
+fn hash_offer(o: Concession, h: &mut StateHasher) {
     let (kind, what) = match o {
-        Offer::Works(w) => (0, w as u16),
-        Offer::Tax(c) => (1, u16::from(c)),
-        Offer::Law(l) => (2, l),
-        Offer::Seat => (3, 0),
+        Concession::Works(w) => (0, w as u16),
+        Concession::Tax(c) => (1, u16::from(c)),
+        Concession::Law(l) => (2, l),
+        Concession::Seat => (3, 0),
     };
     h.write_u8(kind);
     h.write_u16(what);
@@ -814,9 +814,9 @@ impl HouseSetup {
         kin: &[i32],
         (country, group, bill): (usize, usize, Option<usize>),
         date: Date,
-    ) -> Vec<Offer> {
+    ) -> Vec<Concession> {
         let mut out = Vec::new();
-        let promised = |o: Offer| {
+        let promised = |o: Concession| {
             (state.promises(country)).any(|x| usize::from(x.group) == group && x.offer == o)
         };
         let wanted = (0..p.laws.len())
@@ -842,21 +842,25 @@ impl HouseSetup {
             .filter(|(s, _)| *s >= self.file.votes.yes.into())
             // The first of the catalogue among equals.
             .max_by_key(|&(s, l)| (s, std::cmp::Reverse(l)));
-        out.extend(wanted.map(|(_, l)| Offer::Law(l as u16)));
+        out.extend(wanted.map(|(_, l)| Concession::Law(l as u16)));
         if let Some(m) = world.econ.markets.get(country) {
             let works = self.works.get(group).copied().flatten();
             out.extend(
                 works
                     .filter(|&w| m.budget.priority[w as usize] < public::MAX_PRIORITY)
-                    .map(Offer::Works),
+                    .map(Concession::Works),
             );
             let class = self.taxes.get(group).copied().flatten();
-            out.extend(class.filter(|&k| may_rise(m, k.into())).map(Offer::Tax));
+            out.extend(
+                class
+                    .filter(|&k| may_rise(m, k.into()))
+                    .map(Concession::Tax),
+            );
         }
         if !seated(world, state, country).contains(&(group as u16))
             && self.may_join(world, state, kin, country, group).is_ok()
         {
-            out.push(Offer::Seat);
+            out.push(Concession::Seat);
         }
         out.retain(|o| !promised(*o));
         out
@@ -919,19 +923,19 @@ impl HouseSetup {
         let months = &self.file.months;
         x.bill = None;
         x.since = date;
-        let law = matches!(x.offer, Offer::Law(_));
+        let law = matches!(x.offer, Concession::Law(_));
         x.until = first_after(date, if law { months.law } else { months.kept });
         let m = world.econ.markets.get(country);
         match x.offer {
-            Offer::Works(w) => {
+            Concession::Works(w) => {
                 let raised = markets.iter().filter(|y| **y == (country, w)).count() as u32;
                 let now = m.map_or(0, |m| u32::from(m.budget.priority[w as usize]));
                 x.level = (now + raised + 1).min(public::MAX_PRIORITY.into());
                 markets.push((country, w));
             }
-            Offer::Tax(k) => x.level = m.map_or(0, |m| rate(m, k.into())),
-            Offer::Law(_) => {}
-            Offer::Seat => join(state, country, x.group),
+            Concession::Tax(k) => x.level = m.map_or(0, |m| rate(m, k.into())),
+            Concession::Law(_) => {}
+            Concession::Seat => join(state, country, x.group),
         }
         state.promises.push(x);
     }
@@ -1040,13 +1044,13 @@ impl HouseSetup {
             let m = world.econ.markets.get(c);
             let over = x.until <= date;
             let kept = match x.offer {
-                Offer::Works(w) => {
+                Concession::Works(w) => {
                     // The step up of the same day is applied with this state.
                     m.is_none_or(|m| u32::from(m.budget.priority[w as usize]) >= x.level)
                 }
-                Offer::Tax(k) => m.is_none_or(|m| rate(m, k.into()) <= x.level),
-                Offer::Seat => true,
-                Offer::Law(l) => {
+                Concession::Tax(k) => m.is_none_or(|m| rate(m, k.into()) <= x.level),
+                Concession::Seat => true,
+                Concession::Law(l) => {
                     let group = usize::from(p.laws[usize::from(l)].group);
                     let now = world.politics.law_in_force(c, group);
                     if now.is_none_or(|n| n == l)
@@ -1098,7 +1102,7 @@ impl HouseSetup {
     ) {
         let bill = bills.of(c).map(|b| b.law);
         let kin = self.kinship(setup, p, world, state, c);
-        let new = |group: u16, offer: Offer, bill: Option<u16>| Promise {
+        let new = |group: u16, offer: Concession, bill: Option<u16>| Promise {
             country: c as u16,
             group,
             offer,
@@ -1172,11 +1176,11 @@ impl HouseSetup {
         kin: &[i32],
         (country, group): (usize, usize),
         date: Date,
-    ) -> Option<Offer> {
+    ) -> Option<Concession> {
         (self
             .offers(setup, p, world, state, kin, (country, group, None), date)
             .into_iter())
-        .find(|o| *o != Offer::Seat)
+        .find(|o| *o != Concession::Seat)
     }
 }
 
