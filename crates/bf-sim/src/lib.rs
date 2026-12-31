@@ -59,6 +59,7 @@ pub mod slump;
 pub mod strikes;
 pub mod supply_deal;
 pub mod supply_offer;
+pub mod switches;
 pub mod tech_orders;
 pub mod tension;
 pub mod treaty;

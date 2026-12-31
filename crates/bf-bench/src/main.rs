@@ -55,6 +55,7 @@ Usage: bf-bench [options]
                         comma-separated list (default: 1 January of the middle year)
   --orders PATH         with --game: what a player orders, a RON list of (date, order), each
                         given on its day, before and after the reloads of --save-at
+  --rules-page          print the page of the rule switches (Markdown, in Portuguese) and stop
   --rule NAME           with --game: switch on a rule of data/rules.ron that is off
                         (repeatable; BF_RULES=a,b does the same when the data load)
   --profile NAME        with --game: switch on the rules of data/profiles/NAME.ron (a step's
@@ -170,7 +171,7 @@ fn parse_args() -> Result<Options, String> {
                 *crate::game::PROBE.lock().map_err(|e| e.to_string())? =
                     Some(crate::game::parse_probe(&value("--probe")?)?)
             }
-            "--diag" | "--diag-1925" => {}
+            "--diag" | "--diag-1925" | "--rules-page" => {}
             "--budget-ms" => {
                 options.budget_ms = Some(
                     value("--budget-ms")?
@@ -467,6 +468,20 @@ fn print_summary(report: &Report) {
     }
 }
 
+/// The page of the rule switches, and where each is on: `data/rules.ron`, the measured profile and
+/// the one the game opens with.
+fn rules_page() -> Result<String, String> {
+    use bf_sim::data::GameData;
+    let root = data_root::root();
+    let shipped = GameData::load(&root)?.switches;
+    let mut states = vec![("rules.ron", shipped)];
+    for name in ["rd1", "play"] {
+        let names = GameData::profile(&root.join("data"), name)?;
+        states.push((name, shipped.with(&names)?.bundled()));
+    }
+    Ok(bf_sim::switches::page(&states))
+}
+
 fn main() -> ExitCode {
     let options = match parse_args() {
         Ok(options) => options,
@@ -483,6 +498,18 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("bf-bench --resave: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if std::env::args().any(|a| a == "--rules-page") {
+        return match rules_page() {
+            Ok(page) => {
+                print!("{page}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("bf-bench --rules-page: {e}");
                 ExitCode::FAILURE
             }
         };
