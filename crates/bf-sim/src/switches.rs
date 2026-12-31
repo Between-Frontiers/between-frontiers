@@ -750,6 +750,12 @@ rules! {
         /// (`crate::remainders`, docs/rounding.pt-BR.md). Off: they are dropped, and small territories lose few people.
         Experiment carry_vital_rest = false,
             "A fração de nascimento e de morte de cada mês fica para o mês seguinte. Desligada, ela se perde, e em território de poucos milhares de pessoas morre gente de menos.";
+        /// Each condition of a movement's cause may say where it already holds in full
+        /// (`politics::FullMarks`, docs/politics.pt-BR.md, "Onde a condição já é plena"), short of the
+        /// end of its range, and the movement may then grow faster. Only the revisionists have marks.
+        /// Read at load. Off: a condition holds in full only at the end of its range.
+        Experiment cause_full_mark = false,
+            "Cada condição de um movimento diz onde já vale por inteiro. No revisionismo, perder terra com 10 % do povo e ter 25 % de desempregados já é a força toda, e o movimento cresce até 15 pontos por ano. Desligada, a força toda só viria com o país inteiro perdido e todos sem emprego, e o movimento quase não cresce.";
         /// H7, historical characters (`characters`, `data/history/characters.ron`,
         /// `docs/history-rails.pt-BR.md`): each appears with a chance of 1/24 a month in its window
         /// while its condition holds, dies with its country's mortality, and a head of government
@@ -938,6 +944,12 @@ rules! {
         /// reckoned every month. Only a reading: nothing acts on it. Off: nothing is reckoned.
         Experiment state_tension = false,
             "Tensão por estado: todo mês o jogo mede quanto o povo de cada estado tem motivo para se revoltar, de 0 a 1000, e por quê: fome, terra, leis que discriminam, governo sem legitimidade, impostos, guerra que vai mal, homens em armas e vizinhos revoltados. A tensão sobe mais depressa do que desce. É só leitura: nada no jogo muda por causa dela. Desligada, nada é medido.";
+        /// A form of government a movement brings enacts, the January after, every law of its
+        /// programme already open to it (`crate::programmes`, docs/politics.pt-BR.md, "Programa de
+        /// governo"); the laws that wait for a settled government still wait. Needs
+        /// `government_programmes`. Off: one law at a time, at the programme's pace.
+        Experiment street_regime_at_once = false,
+            "Quando um movimento de rua derruba a forma de governo, o regime novo aprova de uma vez, no janeiro seguinte, todas as leis do programa dele que já pode aprovar. As que esperam um governo consolidado continuam esperando. Precisa da chave `government_programmes`. Desligada, sai uma lei por vez, no ritmo do programa.";
         /// Technologies the state orders, and public programmes for the practices
         /// (`crate::tech_orders`, `data/research/orders.ron`, docs/research.pt-BR.md, "Encomenda
         /// tecnológica"): a share of GDP and part of the country's researchers take one technology to

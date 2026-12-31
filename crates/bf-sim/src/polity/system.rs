@@ -498,7 +498,7 @@ impl PoliticsSystem {
                     Measure::Indicator(x) => f.indicator(usize::from(x), row),
                     Measure::Effect(e) => Some(effects[scope][usize::from(e)]),
                 };
-                let mg = value.map_or(0, |v| margin(b, v, m.range()));
+                let mg = value.map_or(0, |v| margin(b, v, kind.range(i)));
                 if mg < pressure {
                     pressure = mg;
                     weakest = i as u8;
@@ -658,14 +658,17 @@ impl PoliticsSystem {
             })
         });
         // The government's own programme decides first, and its law group waits for nobody.
-        let asked = (self.programmes.as_deref())
-            .and_then(|x| x.next(world, p, c, date, legitimacy, idle))
+        let asked: Vec<usize> = (self.programmes.as_deref())
+            .map(|x| x.next(world, p, c, date, legitimacy, idle))
+            .unwrap_or_default()
+            .into_iter()
             .map(|(l, i)| {
                 out.enact.push((c as u16, l, Enactor::Programme(i)));
                 usize::from(p.laws[usize::from(l)].group)
-            });
+            })
+            .collect();
         for (g, group) in p.groups.iter().enumerate() {
-            if laws[g].is_none() || asked == Some(g) || self.resting(s, c, g, date) {
+            if laws[g].is_none() || asked.contains(&g) || self.resting(s, c, g, date) {
                 continue;
             }
             let mut best: Option<(u16, Enactor, i32)> = None;

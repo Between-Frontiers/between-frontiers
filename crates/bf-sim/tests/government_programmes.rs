@@ -11,16 +11,15 @@ use bf_sim::polity::{Enactor, LawChangeRecord};
 use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::Date;
 
+fn load(more: &str) -> GameData {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let switches = "history_entries,characters,historical_lives,government_programmes";
+    GameData::load_with(&root, &format!("{switches}{more}")).unwrap_or_else(|e| panic!("{e}"))
+}
+
 fn data() -> &'static GameData {
     static DATA: OnceLock<GameData> = OnceLock::new();
-    DATA.get_or_init(|| {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        GameData::load_with(
-            &root,
-            "history_entries,characters,historical_lives,government_programmes",
-        )
-        .unwrap_or_else(|e| panic!("{e}"))
-    })
+    DATA.get_or_init(|| load(""))
 }
 
 fn index(w: &GameWorld, tag: &str) -> usize {
@@ -42,19 +41,24 @@ fn seated() -> &'static GameWorld {
 /// `w` through the first of January of `year`, with nobody mobilized (full legitimacy but for the
 /// seated head) unless `angry` names a country, and played by `player`.
 fn january(w: &GameWorld, year: i32, angry: Option<usize>, player: Option<&str>) -> GameWorld {
+    january_of(data(), w, year, angry, player)
+}
+
+/// [`january`] by the rules of `d`.
+fn january_of(
+    d: &GameData,
+    w: &GameWorld,
+    year: i32,
+    angry: Option<usize>,
+    player: Option<&str>,
+) -> GameWorld {
     let mut w = w.clone();
     for (c, ms) in w.politics.movements.iter_mut().enumerate() {
         for m in ms {
             m.support = if angry == Some(c) { 1000 } else { 0 };
         }
     }
-    let mut s = Session::new(
-        w,
-        1925,
-        Date::new(year - 1, 12, 31),
-        2,
-        Some(data().rules()),
-    );
+    let mut s = Session::new(w, 1925, Date::new(year - 1, 12, 31), 2, Some(d.rules()));
     if let Some(tag) = player {
         s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
     }
@@ -192,6 +196,42 @@ fn a_new_regime_brings_a_programme_for_a_few_years() {
         assert!(!["prior_censorship", "political_police"].contains(&l.as_str()));
     }
     assert!(enacted(&far, "MGL").is_empty());
+}
+
+/// Germany under a single party since June 1932, brought by `by`.
+fn single_party_germany(by: Enactor) -> GameWorld {
+    let mut w = seated().clone();
+    let (ger, p) = (index(&w, "GER"), data().politics.as_ref().unwrap());
+    let to = p.law("one_party_state").unwrap();
+    let g = usize::from(p.laws[to].group);
+    let from = w.politics.laws[ger][g].unwrap();
+    w.politics.laws[ger][g] = Some(to as u16);
+    w.politics.changes.push(LawChangeRecord {
+        date: Date::new(1932, 6, 1),
+        country: ger as u16,
+        from,
+        to: to as u16,
+        by,
+    });
+    w
+}
+
+/// `street_regime_at_once`: only the regime a movement brought hurries, and only in the first
+/// January; without the switch it takes one law a year.
+#[test]
+fn a_regime_from_the_street_enacts_its_programme_at_once() {
+    let on = load(",street_regime_at_once");
+    let laws = |d: &GameData, by, year| {
+        let w = january_of(d, &single_party_germany(by), year, None, None);
+        enacted(&w, "GER")
+    };
+    let street = Enactor::Movement(0);
+    let all = laws(&on, street, 1933);
+    assert!(all.len() > 1, "{all:?}");
+    assert!(all.iter().any(|(_, l)| l == "no_free_elections"), "{all:?}");
+    assert_eq!(laws(data(), street, 1933), all[..1]);
+    assert_eq!(laws(&on, Enactor::Groups, 1933), all[..1]);
+    assert_eq!(laws(&on, street, 1934).len(), 1);
 }
 
 /// Nobody enacts two laws of a programme in a year, and every one replaces a law of its `from`.

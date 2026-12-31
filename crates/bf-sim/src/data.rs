@@ -1122,6 +1122,7 @@ impl GameData {
                 switches.banking_law,
                 switches.unemployment_law_apart,
                 switches.anti_war,
+                switches.cause_full_mark,
             );
             let mut politics = Politics::build(
                 &laws,
@@ -2795,7 +2796,8 @@ impl GameData {
         let start = crate::history_entries::parse_date(&self.countries.start_date)?;
         let setup =
             (self.programmes.as_ref()?).resolve(self.politics.as_deref()?, characters, start);
-        Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
+        let setup = setup.unwrap_or_else(|e| panic!("{e}"));
+        Some(Arc::new(setup.at_once(switches.street_regime_at_once)))
     }
 
     /// Who governs (`Switches::who_governs`). A name the data lacks is an error of the files, which
