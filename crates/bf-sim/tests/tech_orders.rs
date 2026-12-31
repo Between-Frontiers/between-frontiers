@@ -32,6 +32,17 @@ fn off() -> &'static GameData {
     DATA.get_or_init(|| load("schooling,practice_path"))
 }
 
+/// The same with the war on: the nuclear programmes only run with it.
+fn at_arms() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let mut d = load("schooling,practice_path,tech_orders");
+        d.enable_crisis();
+        d.switches.war = true;
+        d
+    })
+}
+
 fn tree() -> &'static TechTree {
     on().tree.as_deref().unwrap()
 }
@@ -47,7 +58,17 @@ fn tech(key: &str) -> usize {
 
 /// The world with technology `key` at `stage` in `tag`, and all it needs at `needs`.
 fn world(tag: &str, key: &str, stage: Stage, needs: Stage) -> (GameWorld, usize, usize) {
-    let mut w = on().new_world();
+    ready(on(), tag, key, stage, needs)
+}
+
+fn ready(
+    data: &GameData,
+    tag: &str,
+    key: &str,
+    stage: Stage,
+    needs: Stage,
+) -> (GameWorld, usize, usize) {
+    let mut w = data.new_world();
     let c = w.countries.iter().position(|(_, c)| c.tag == tag).unwrap();
     let t = tech(key);
     let mut open: Vec<usize> = tree().techs[t].requires.iter().map(|&r| r.into()).collect();
@@ -608,14 +629,15 @@ fn the_forecast_buys_as_the_simulation_does() {
 /// neither its growth nor its end moves what the order takes off the other purchases.
 #[test]
 fn a_nuclear_programme_that_changes_does_not_enter_the_order_s_line() {
-    let (mut w, c, t) = world("USA", "penicillin", Stage::Science, Stage::Industrial);
+    let d = at_arms();
+    let (mut w, c, t) = ready(d, "USA", "penicillin", Stage::Science, Stage::Industrial);
     w.research.stage[c][tech("nuclear_fission")] = Stage::Science;
     let nuclear = |share| GameCommand::NuclearProgramme {
         tag: "USA".into(),
         share,
     };
     let run = |to: Option<Option<u16>>| {
-        let mut s = session(on(), &w);
+        let mut s = session(d, &w);
         s.submit(nuclear(Some(1)));
         s.submit(order("USA", t, Some(200), true));
         // Tuesday: the week is settled, and the next Monday reads it.
