@@ -790,8 +790,12 @@ aparece com um botão que a baixa ao limite.
 comprar (`supply_offer::View::partners`): onde falta o que sobra em casa, e onde sobra o que falta.
 O botão abre a mesa com o contrato pronto para ajustar.
 
-**O que falta:** acompanhar um contrato em vigor (entregue de
-combinado, atraso, acerto do mês).
+**Em vigor.** A tela dos acordos do país diz, sob a cláusula, o produto, a quantidade por ano e o
+preço; quanto o ano em curso entregou do devido; o que veio atrasado do ano anterior; o que os
+Tesouros acertaram; e os anos já fechados. O acordo encerrado mostra o total entregue do devido.
+
+**Proposta recebida.** A primeira linha diz o motivo: quanto quem compra acha hoje do que procura
+daquele produto.
 
 **A mercadoria.**
 

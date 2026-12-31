@@ -4,7 +4,7 @@
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::supply_offer::Home;
-use bf_sim::treaty::{Clause, ClauseKind, SupplyMode, SupplyPrice};
+use bf_sim::treaty::{Clause, ClauseKind, Side, SupplyMode, SupplyPrice};
 use bf_ui_kit::tokens::{control, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Popup, PopupCloseBehavior, Ui};
@@ -15,9 +15,10 @@ use super::gov_ui::{STEP_VALUE_W, StepOut, StepTips, Typed, stepper_typed, typed
 use super::list_tools::{self, ListTools};
 use super::treaty_sheet::{Cast, control};
 use super::treaty_table::{Edit, TableUi, f, years};
+use crate::agreements_view::SupplyLine;
 use crate::keys;
 use crate::text::{country_name, money};
-use crate::treaty_view::{GoodToSell, SupplyNote};
+use crate::treaty_view::{GoodToSell, SupplyNote, Weighed};
 
 /// The highest price agreed, in world prices of today.
 const DEAREST: f64 = 5.0;
@@ -193,6 +194,7 @@ pub(super) fn controls(
                 * 100.0;
             let now = f(*discount) * 100.0;
             let label = i18n.tr("table-param-discount");
+            let id = format!("treaty.param.{ci}.discount");
             let out = control(ui, &label, wide, |ui| {
                 stepper_typed(
                     ui,
@@ -201,7 +203,7 @@ pub(super) fn controls(
                     &label,
                     now > 0.0,
                     now < limit,
-                    tips(&format!("treaty.param.{ci}.discount")),
+                    tips(&id),
                     typed_pct(i18n, now, 0.0, limit, 0),
                 )
             });
@@ -215,6 +217,7 @@ pub(super) fn controls(
             let step = round_step(world.max(now) / 100.0).max(0.01);
             let max = (world * DEAREST).max(now).max(step);
             let label = i18n.tr("table-param-price");
+            let id = format!("treaty.param.{ci}.price");
             let out = control(ui, &label, wide, |ui| {
                 stepper_typed(
                     ui,
@@ -223,7 +226,7 @@ pub(super) fn controls(
                     &label,
                     now > step,
                     now < max,
-                    tips(&format!("treaty.param.{ci}.price")),
+                    tips(&id),
                     typed(i18n, now, step, max, 2),
                 )
             });
@@ -484,6 +487,134 @@ fn home(ui: &mut Ui, i18n: &I18n, country: String, before: Home, after: Home) {
         bf_ui_kit::warn(ui, &line);
     } else {
         bf_ui_kit::small(ui, &line);
+    }
+}
+
+/// The years of a contract told one by one; the whole record is in the tip.
+const YEARS_TOLD: usize = 3;
+
+/// What a contract in force promises, what the year in course sent of it, what is late and what
+/// the treasuries settled.
+pub(super) fn progress(ui: &mut Ui, i18n: &I18n, s: &SupplyLine, sides: [&[String]; 2]) {
+    let good = good_name(i18n, &s.good);
+    let quantity = i18n.compact(f(s.quantity));
+    let mut args = vec![("good", good), ("quantity", quantity)];
+    if s.mode == SupplyMode::Intention {
+        bf_ui_kit::small(ui, &says(i18n, "supply-force-intention", &args));
+        return;
+    }
+    let key = match s.price {
+        SupplyPrice::Agreed { price } => {
+            args.push(("price", money(i18n, f(price))));
+            "supply-force-agreed"
+        }
+        SupplyPrice::World { discount } if discount == Fixed::ZERO => "supply-force-world",
+        SupplyPrice::World { discount } => {
+            let share = f(discount).abs() * 100.0;
+            let digits = usize::from((share - share.round()).abs() > 0.05);
+            args.push(("share", pct(i18n, share, digits)));
+            match discount > Fixed::ZERO {
+                true => "supply-force-under",
+                false => "supply-force-over",
+            }
+        }
+    };
+    bf_ui_kit::small(ui, &says(i18n, key, &args));
+    let Some(r) = &s.record else {
+        bf_ui_kit::small(ui, &i18n.tr("supply-force-starts"));
+        return;
+    };
+    let count = |x: Fixed| i18n.compact(f(x));
+    let args = [
+        ("year", r.year.to_string()),
+        ("sent", count(r.sent)),
+        ("owed", count(r.owed + r.late)),
+    ];
+    bf_ui_kit::small(ui, &says(i18n, "supply-year", &args));
+    if r.late > Fixed::ZERO {
+        let args = [("late", count(r.late)), ("year", (r.year - 1).to_string())];
+        bf_ui_kit::warn(ui, &says(i18n, "supply-late", &args));
+    }
+    let settled = f(r.settled);
+    if settled.abs() >= 1.0 {
+        let [seller, buyer] = sides
+            .map(|side| (side.first()).map_or_else(String::new, |tag| country_name(i18n, tag)));
+        let (payer, paid) = match settled > 0.0 {
+            true => (buyer, seller),
+            false => (seller, buyer),
+        };
+        let args = [
+            ("year", r.year.to_string()),
+            ("payer", payer),
+            ("paid", paid),
+            ("money", money(i18n, settled.abs())),
+        ];
+        bf_ui_kit::small(ui, &says(i18n, "supply-year-settled", &args));
+    }
+    if r.unpaid {
+        bf_ui_kit::warn(ui, &i18n.tr("supply-unpaid"));
+    }
+    let years = s.years();
+    let before = &years[..years.len() - 1];
+    if !before.is_empty() {
+        let tell = |y: &[(i32, Fixed, Fixed)], between: &str| {
+            let told = y.iter().map(|&(year, owed, sent)| {
+                let args = [
+                    ("year", year.to_string()),
+                    ("sent", count(sent)),
+                    ("owed", count(owed)),
+                ];
+                says(i18n, "supply-year-short", &args)
+            });
+            told.collect::<Vec<_>>().join(between)
+        };
+        let last = &before[before.len().saturating_sub(YEARS_TOLD)..];
+        let line = says(i18n, "supply-years", &[("years", tell(last, "; "))]);
+        bf_ui_kit::small(ui, &line).on_hover_text(bf_ui_kit::tooltip_text(&tell(before, "\n")));
+    }
+}
+
+/// What a contract that ended sent of what it owed, all its years together.
+pub(super) fn outcome(ui: &mut Ui, i18n: &I18n, s: &SupplyLine) {
+    let Some(r) = &s.record else {
+        return;
+    };
+    let sent: Fixed = r.years.iter().map(|y| y.sent).sum::<Fixed>() + r.sent;
+    let owed: Fixed = r.years.iter().map(|y| y.owed).sum::<Fixed>() + r.owed;
+    let args = [
+        ("good", good_name(i18n, &s.good)),
+        ("sent", i18n.compact(f(sent))),
+        ("owed", i18n.compact(f(owed))),
+    ];
+    bf_ui_kit::small(ui, &says(i18n, "supply-outcome", &args));
+}
+
+/// Why a contract was proposed: what its buyer finds today of what it asks of the good.
+pub(super) fn reasons(ui: &mut Ui, i18n: &I18n, me: &str, w: &Weighed) {
+    for (c, note) in w.proposal.clauses.iter().zip(&w.notes) {
+        let ClauseKind::Supply { good, .. } = &c.kind else {
+            continue;
+        };
+        let Some(p) = note.supply.and_then(|n| n.preview) else {
+            continue;
+        };
+        if f(p.buyer.0.met) >= 0.995 {
+            continue;
+        }
+        let gives = match &c.giver {
+            Side::Senior => &w.proposal.side_a,
+            _ => &w.proposal.side_b,
+        };
+        let buyer = match gives.iter().any(|t| t == me) {
+            true => w.other.as_str(),
+            false => me,
+        };
+        let args = [
+            ("country", country_name(i18n, buyer)),
+            ("good", good_name(i18n, good)),
+            ("met", pct(i18n, f(p.buyer.0.met) * 100.0, 0)),
+        ];
+        bf_ui_kit::body(ui, &says(i18n, "supply-why", &args));
     }
 }
 

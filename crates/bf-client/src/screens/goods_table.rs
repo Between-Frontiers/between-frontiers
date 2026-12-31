@@ -574,11 +574,11 @@ fn detail(
                     }
                     goto = goto.take().or(contracts(ui, i18n, g));
                     if ui.available_width() < CARD_COLUMNS {
-                        goto = goto.or(who(ui, i18n, g, offered));
+                        goto = goto.take().or(who(ui, i18n, g, offered));
                         price_years(ui, i18n, g);
                     } else {
                         bf_ui_kit::columns(ui, 2, |cols| {
-                            goto = goto.or(who(&mut cols[0], i18n, g, offered));
+                            goto = goto.take().or(who(&mut cols[0], i18n, g, offered));
                             price_years(&mut cols[1], i18n, g);
                         });
                     }

@@ -170,6 +170,9 @@ pub fn show(
                     ],
                 ),
             );
+            for s in a.clauses.iter().filter_map(|c| c.supply.as_ref()) {
+                super::supply_terms::outcome(ui, i18n, s);
+            }
             for x in &a.left {
                 left(ui, i18n, x);
             }
@@ -568,6 +571,9 @@ fn agreement(
             .on_hover_text(bf_ui_kit::tooltip_text(
                 &i18n.tr(&format!("clause-{}-effect", c.key)),
             ));
+            if let Some(s) = &c.supply {
+                super::supply_terms::progress(ui, i18n, s, [&c.givers, &c.receivers]);
+            }
         }
         denounce(ui, i18n, view, a, k, st, out);
         denounce_arms(ui, i18n, view, a, k, st, out);

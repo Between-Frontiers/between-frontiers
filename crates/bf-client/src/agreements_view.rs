@@ -4,9 +4,13 @@
 //! for the journal's agreements screen, where the player also denounces. Read in the
 //! simulation's thread when the agreements change.
 
+use bf_sim::econ::supply::SupplyContract;
 use bf_sim::game::GameWorld;
-use bf_sim::treaty::{Agreement, AgreementStatus, BreachCause, ClauseKind, Proposal};
+use bf_sim::treaty::{
+    Agreement, AgreementStatus, BreachCause, ClauseKind, Proposal, SupplyMode, SupplyPrice,
+};
 use bf_sim::treaty_table::{Closed, Outcome};
+use laplace_schelling::Fixed;
 
 /// One clause an agreement keeps.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +22,31 @@ pub struct ClauseLine {
     pub mine: bool,
     /// The date it ends before the agreement (ISO), if any.
     pub until: Option<String>,
+    pub supply: Option<SupplyLine>,
+}
+
+/// What a supply clause promises, and what came of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SupplyLine {
+    pub good: String,
+    /// A year.
+    pub quantity: Fixed,
+    pub price: SupplyPrice,
+    pub mode: SupplyMode,
+    /// `None` for an intention, and for a firm contract before its first Monday.
+    pub record: Option<SupplyContract>,
+}
+
+impl SupplyLine {
+    /// The years of the contract as (year, owed, sent), oldest first. The last, in course or
+    /// the one it ended in, owes also what the year before left it.
+    pub fn years(&self) -> Vec<(i32, Fixed, Fixed)> {
+        let Some(r) = &self.record else {
+            return Vec::new();
+        };
+        let closed = r.years.iter().map(|y| (y.year, y.owed, y.sent));
+        closed.chain([(r.year, r.owed + r.late, r.sent)]).collect()
+    }
 }
 
 /// What a treaty of the table did, or would have done, at once: a clause no agreement keeps.
@@ -131,7 +160,8 @@ impl AgreementLine {
         self.peace_until(cooldown).filter(|&until| until >= now)
     }
 
-    fn of(a: &Agreement, me: &str) -> Self {
+    /// `contracts`: those in force, or those that ended.
+    fn of(a: &Agreement, me: &str, contracts: &[SupplyContract]) -> Self {
         let tags = |v: Vec<&str>| v.into_iter().map(str::to_owned).collect::<Vec<_>>();
         AgreementLine {
             id: a.id,
@@ -144,7 +174,8 @@ impl AgreementLine {
             clauses: a
                 .kept
                 .iter()
-                .map(|c| {
+                .enumerate()
+                .map(|(clause, c)| {
                     let givers = tags(a.side(&c.giver));
                     ClauseLine {
                         key: c.kind.key(),
@@ -152,6 +183,25 @@ impl AgreementLine {
                         givers,
                         receivers: tags(a.side(&c.receiver)),
                         until: c.until.clone(),
+                        supply: match &c.kind {
+                            ClauseKind::Supply {
+                                good,
+                                quantity,
+                                price,
+                                mode,
+                            } => Some(SupplyLine {
+                                good: good.clone(),
+                                quantity: *quantity,
+                                price: *price,
+                                mode: *mode,
+                                record: (contracts.iter())
+                                    .find(|x| {
+                                        x.agreement == a.id && usize::from(x.clause) == clause
+                                    })
+                                    .cloned(),
+                            }),
+                            _ => None,
+                        },
                     }
                 })
                 .collect(),
@@ -331,8 +381,8 @@ pub struct AgreementsView {
 }
 
 /// The agreements, ended ones, breaches, denunciations asked, reputations, the month, and the
-/// caps by type in force (a denunciation of caps drops some), the suspicions, and the proposals
-/// closed at the table.
+/// caps by type in force (a denunciation of caps drops some), the suspicions, the proposals
+/// closed at the table, and what the supply contracts in force sent.
 pub type Signature = (
     usize,
     usize,
@@ -343,6 +393,7 @@ pub type Signature = (
     usize,
     usize,
     usize,
+    Fixed,
 );
 
 pub fn signature(world: &GameWorld, month: (i32, u8)) -> Signature {
@@ -364,6 +415,7 @@ pub fn signature(world: &GameWorld, month: (i32, u8)) -> Signature {
             .sum(),
         world.arms.suspected.len(),
         t.table.closed.len(),
+        world.supply.contracts.iter().map(|c| c.sent).sum(),
     )
 }
 
@@ -479,7 +531,7 @@ pub fn read(
         .filter(mine)
         .map(|a| AgreementLine {
             once: once(a),
-            ..AgreementLine::of(a, me)
+            ..AgreementLine::of(a, me, &world.supply.contracts)
         })
         .collect();
     let left = exits(t, me);
@@ -494,7 +546,7 @@ pub fn read(
                 .filter(|(id, _)| *id == a.id)
                 .map(|(_, x)| x.clone())
                 .collect(),
-            ..AgreementLine::of(a, me)
+            ..AgreementLine::of(a, me, &world.supply.past)
         })
         .collect();
     let find = |id: u32| t.agreements.iter().chain(&t.ended).find(|a| a.id == id);
@@ -743,6 +795,7 @@ mod tests {
             receivers: vec!["FRA".into()],
             mine: true,
             until: until.map(str::to_owned),
+            supply: None,
         };
         let mut a = line("rhineland_occupation", None);
         assert_eq!(a.clauses_until(), None);

@@ -1160,6 +1160,7 @@ pub fn show_received(
     if let Some(l) = &line.land {
         land_card(ui, i18n, world, other, l, out);
     }
+    super::supply_terms::reasons(ui, i18n, me, &line.weighed);
     let peace = line.peace(me);
     if let Some(offer) = peace {
         let key = match offer {
