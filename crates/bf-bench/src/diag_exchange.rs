@@ -1,6 +1,8 @@
 //! `BF_DIAG_EXCHANGE=TAG,TAG[:years]` of `--diag-1925`: the exchange rate and foreign trade
 //! (`econ::exchange`, docs/trade.pt-BR.md, "O câmbio e o comércio"), as CSV. One `country` line by
 //! year and country, one `world` line by year, then one `change` line for every change of regime.
+//! `BF_DIAG_WEEKS=1931` adds one `week` line by week of that year and country: the regime, the
+//! reserves in per cent of GDP and the real exchange rate.
 //! Goods, output and the works delivered (`invested_pct`) are at base prices; the shares are of the year's GDP, in per cent.
 
 use bf_sim::data::GameData;
@@ -55,6 +57,12 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
     println!(
         "world,year,gdp,net_reserves,mismatch,defaults,outside_50_200,longest_at_limit,at_limit_tag"
     );
+    let weekly: Option<i32> = (std::env::var("BF_DIAG_WEEKS").ok())
+        .map(|y| y.parse().map_err(|_| "BF_DIAG_WEEKS: bad year"))
+        .transpose()?;
+    if weekly.is_some() {
+        println!("week,year,month,day,tag,regime,reserves_pct,real");
+    }
     let mut sums: Vec<Year> = Vec::new();
     // Weeks in a row each market has spent at 25 or 400, and the longest of the run.
     let mut stuck: Vec<u32> = Vec::new();
@@ -119,6 +127,21 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                 0
             };
             longest = longest.max((stuck[i], i));
+        }
+        for (t, i) in idx.iter().filter(|_| weekly == Some(d.year)) {
+            let m = &ms[*i];
+            let regime = (w.gold.countries.get(*i))
+                .map_or_else(|| "-".into(), |c| format!("{:?}", c.regime));
+            println!(
+                "week,{},{},{},{t},{regime},{:.2},{:.2}",
+                d.year,
+                d.month,
+                d.day,
+                (w.reserves.markets.get(*i)).map_or(0.0, |r| f(r.total()))
+                    / f(m.gdp_last_year).max(1.0)
+                    * 100.0,
+                f(m.money.real_exchange()),
+            );
         }
         for (_, i) in &idx {
             let m = &ms[*i];
