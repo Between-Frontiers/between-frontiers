@@ -1885,6 +1885,16 @@ impl Week {
             })
             .collect();
         let goods: Vec<GoodFlows> = goods.into_iter().flatten().collect();
+        if let Some(out) = probe_out(&ctx.date) {
+            self.probe_sellers(
+                world,
+                (&out, &date),
+                (supply, demand),
+                closed.as_deref(),
+                (&pref_table, &leanings, &by_good),
+                &goods,
+            );
+        }
         // The player's trade, for the screen: no rule reads it.
         let of_player = world.player.map(|p| {
             let mut mine = super::trade::PartnerWeek::new(p.index());
@@ -4237,5 +4247,163 @@ mod swap_tests {
             &mut closed,
         );
         assert!(closed.iter().all(|(p, _)| *p != 2 && *p != 2 * n));
+    }
+}
+
+/// Probe: the file of `BF_SELLER_OUT`, in the weeks it looks at.
+fn probe_out(date: &laplace_schelling::Date) -> Option<String> {
+    let looks = date.day <= 7
+        && match date.year {
+            1926 => [1, 4, 7, 10].contains(&date.month),
+            1927 | 1930 | 1938 | 1950 => date.month == 1,
+            _ => false,
+        };
+    looks.then(|| std::env::var("BF_SELLER_OUT").ok()).flatten()
+}
+
+impl Week {
+    /// Probe: every flow of the week with the prices of the sellers, and what each buyer would
+    /// buy abroad beyond today's exchange (slice 3), without moving anything.
+    fn probe_sellers(
+        &self,
+        world: &GameWorld,
+        (out, date): (&str, &str),
+        (supply, demand): (&[Vec<Fixed>], &[Vec<Fixed>]),
+        closed: Option<&[bool]>,
+        (table, leanings, by_good): (&[Fixed], &Leanings, &ByGood),
+        goods: &[GoodFlows],
+    ) {
+        use std::fmt::Write as _;
+        let cat = &*self.cat;
+        let econ = &world.econ;
+        let nm = econ.markets.len();
+        let groups = crate::economy::BUILDING_GROUPS.len();
+        let tags: Vec<&str> = world
+            .countries
+            .iter()
+            .map(|(_, c)| c.tag.as_str())
+            .collect();
+        let f = |x: Fixed| x.raw() as f64 / Fixed::SCALE as f64;
+        let mut s = String::new();
+        for (g, good) in cat.goods.iter().enumerate().filter(|(_, x)| x.tradable) {
+            for (mi, m) in econ.markets.iter().enumerate() {
+                let p = f(m.clearing_price(g)) / f(good.base_price);
+                let (a, b) = (f(supply[mi][g]), f(demand[mi][g]));
+                if a > 0.0 || b > 0.0 {
+                    let base = f(good.base_price);
+                    let _ = writeln!(
+                        s,
+                        "p,{date},{},{},{p:.3},{:.1},{:.1}",
+                        good.key,
+                        tags[mi],
+                        a * base,
+                        b * base
+                    );
+                }
+            }
+        }
+        for x in goods {
+            for (pair, v) in &x.value {
+                let key = &cat.goods[x.gi].key;
+                let (a, b) = (tags[pair / nm], tags[pair % nm]);
+                let _ = writeln!(s, "f,{date},{key},{a},{b},{:.1}", f(*v));
+            }
+        }
+        // The same choice with every price at base and no tariff, with the freight of the day.
+        let ix = |n: &str| crate::research::EFFECTS.iter().position(|e| *e == n);
+        let trade_ix = ix("trade").unwrap_or(0);
+        let effect: Vec<Fixed> = (0..nm)
+            .map(|c| (world.research.effects.get(c)).map_or(Fixed::ZERO, |e| e[trade_ix]))
+            .collect();
+        let gdp: Vec<Fixed> = econ.markets.iter().map(|m| m.gdp_last_year).collect();
+        let transport: Vec<Fixed> = (econ.markets.iter())
+            .map(|m| {
+                cat.freight.map_or(Fixed::ONE, |f| {
+                    m.price[f as usize] / cat.goods[f as usize].base_price
+                })
+            })
+            .collect();
+        let factors = super::trade::FreightFactors::of(&effect, &gdp, &transport);
+        let mut even = econ.markets.clone();
+        for m in &mut even {
+            m.drop_wedge();
+            for (g, good) in cat.goods.iter().enumerate() {
+                m.price[g] = good.base_price;
+            }
+            for e in m.laws.effects.iter_mut() {
+                e.tariff = Fixed::ZERO;
+            }
+        }
+        let home = Fixed::from_f64_lossy(f64::from(cat.trade.home_bias));
+        let none = Some(&[][..]);
+        let zero = super::trade::equilibrium(
+            cat,
+            self.geo.as_deref(),
+            &even,
+            &factors,
+            date,
+            none,
+            (Some(home), None, None, closed, None, false),
+        );
+        for (g, good) in cat.goods.iter().enumerate().filter(|(_, x)| x.tradable) {
+            let Some(k) = cat.good_group[g].map(usize::from) else {
+                continue;
+            };
+            let base = f(good.base_price);
+            for b in 0..nm {
+                let both = f(supply[b][g].min(demand[b][g]));
+                let r = b * groups + k;
+                if both <= 0.0 || (r + 1) * nm > table.len() {
+                    continue;
+                }
+                let (now, even) = (&table[r * nm..(r + 1) * nm], &zero[r]);
+                let habit = leanings.get(g, b);
+                let of_good = by_good.get(g);
+                let weight = |s: usize| {
+                    f(now[s]) * habit.map_or(1.0, |l| f(l[s])) * of_good.map_or(1.0, |l| f(l[s]))
+                };
+                let own = weight(b);
+                let (mut abroad, mut abroad0, mut cheap) = (0.0, 0.0, Vec::new());
+                for s in (0..nm).filter(|s| *s != b && supply[*s][g] > Fixed::ZERO) {
+                    if closed.is_some_and(|c| c[s * nm + b]) {
+                        continue;
+                    }
+                    let q = f(supply[s][g]);
+                    let w = weight(s);
+                    abroad += q * w;
+                    abroad0 += q * f(even[s]);
+                    // Cheaper on arrival than the home product, whose weight carries the bias.
+                    if w * f(home) > own && w > 0.0 {
+                        cheap.push((s, q * w));
+                    }
+                }
+                let q = f(supply[b][g]);
+                let part = |x: f64, own: f64| if x > 0.0 { x / (x + q * own) } else { 0.0 };
+                let (s1, s0) = (part(abroad, own), part(abroad0, f(even[b])));
+                let extra = (s1 - s0).max(0.0) * both * base;
+                let key = &good.key;
+                let _ = writeln!(
+                    s,
+                    "x,{date},{key},{},{:.1},{s1:.5},{s0:.5},{extra:.1}",
+                    tags[b],
+                    both * base
+                );
+                let all: f64 = cheap.iter().map(|c| c.1).sum();
+                for (sm, w) in cheap.iter().filter(|_| extra >= 0.1) {
+                    let v = extra * w / all;
+                    if v >= 0.1 {
+                        let _ = writeln!(s, "e,{date},{key},{},{},{v:.1}", tags[*sm], tags[b]);
+                    }
+                }
+            }
+        }
+        use std::io::Write as _;
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(out);
+        if let Ok(mut file) = file {
+            let _ = file.write_all(s.as_bytes());
+        }
     }
 }

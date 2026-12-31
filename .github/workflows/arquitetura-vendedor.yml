@@ -1,0 +1,64 @@
+name: arquitetura vendedor
+on:
+  push:
+    branches: ["diag/arq-seller"]
+concurrency: { group: arquitetura-vendedor, cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: "cargo test -p bf-sim --lib econ::"
+      - name: the shape of the save, the reference of the rules and the order of the commands
+        run: |
+          BF_BLESS=1 cargo test -p bf-sim --test world_schema --test wiki_reference --test command_order --no-fail-fast || echo FALHOU
+          git diff --stat; git diff -- . ':!.github' > regravados.patch
+      - run: cargo test -p bf-sim --test seller_by_good_price --test arrival_price --test customs_duties --test foreign_contract --test foreign_flow --test profiles --no-fail-fast
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: regravados, path: "regravados.patch" }
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      - uses: actions/upload-artifact@v4
+        with: { name: bf-bench, path: target/release/bf-bench }
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        nudge: ["0", "4", "-4"]
+        rules: ["B", "V seller_by_good_price", "VX seller_by_good_price balance_moves_exchange exchange_moves_trade"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: bf-bench, path: bin }
+      - name: 26 years of play
+        run: |
+          chmod +x bin/bf-bench
+          [ "${{ matrix.nudge }}" = 0 ] || export BF_PERTURB_PERMILLE=${{ matrix.nudge }}
+          set -- ${{ matrix.rules }}; n=$1; shift; on=""
+          for r in "$@"; do on="$on --rule $r"; done
+          echo "NOME=vendedor-$n-${{ matrix.nudge }}" >> $GITHUB_ENV
+          mkdir place; export BF_SELLER_OUT=$PWD/place/vendedor.csv
+          ./bin/bf-bench --game --profile play $on --years 26 --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
+          tail -40 saida.txt; zstd -q --rm place/*.csv history.json; ls -la . place
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NOME }}
+          path: |
+            place/
+            history.json.zst
+            rep.json
+            saida.txt
