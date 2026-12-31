@@ -13,18 +13,18 @@ env:
 
 jobs:
   plan:
-    name: a planned economy in the panic, push ${{ matrix.push }}
+    name: the works of a planned economy, push ${{ matrix.push }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        push: ['0', '4', '-4']
+        push: ['0', '4']
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 73fd5550323a1351e47a9fffbbd23a2586d65cfe
+          ref: bfd4ce5ca216ea0227c5a2e8a2592c8f848d1114
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
@@ -40,10 +40,10 @@ jobs:
           cargo build --release --locked -p bf-bench
           mkdir out
           if [ "$PUSH" != 0 ]; then export BF_PERTURB_PERMILLE=$PUSH; fi
-          go() { n=$1; shift; env "$@" target/release/bf-bench --game --profile play --years 16 --threads 2 --history-out out/$n.json > out/$n.txt 2> out/$n.err; }
-          go base A=1 & a=$!; go calm BF_DIAG_PLAN=calm & b=$!; wait $a; wait $b
-          go keep BF_DIAG_PLAN=keep & a=$!; go both BF_DIAG_PLAN=calm,keep & b=$!; wait $a; wait $b
-          tail -3 out/*.txt
+          export BF_PROFILE=play BF_DIAG_EXCHANGE=SOV,USA,GER,GBR:16
+          go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
+          go base A=1 & a=$!; go k500 BF_DIAG_KEEP=500 & b=$!; go k0 BF_DIAG_KEEP=0 & c=$!; wait $a; wait $b; wait $c
+          grep -E 'SOV' out/*.txt | cut -c1-240
       - uses: actions/upload-artifact@v4
         if: always()
         with:
