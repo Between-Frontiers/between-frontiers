@@ -47,6 +47,9 @@ pub struct CrisisLine {
     pub nuclear: Option<crate::nuclear_view::Panel>,
     /// IA13 and FN12 (switch `ai_crisis`): how the AI reads the crisis; `None` with it off.
     pub reach: Option<Reach>,
+    /// What the declaration would find on the border and what would be on its way (switch
+    /// `march_to_the_line`): only when the player may declare, and shares a border.
+    pub road: Option<bf_sim::war::opening::Forecast>,
     /// The nuclear ceiling blocks the demander's declaration (`NuclearState::blocked`).
     pub blocked: bool,
     /// The demander and the target stand mobilized (IU3: the overview warns when the rival does
@@ -151,6 +154,17 @@ pub fn signature(world: &GameWorld) -> Vec<(u32, u8, u16)> {
         }))
         .chain(c.wars.iter().map(|w| (w.id, 9, 0)))
         .chain(c.calls.iter().map(|k| (k.war, 10, k.weeks_left)))
+        // The player's contingents that left their place: what a declaration would find moves.
+        .chain(world.contingents.countries.iter().map(|cc| {
+            let away = |c: &&bf_sim::war::contingents::Contingent| {
+                c.transit > 0 || c.stand != bf_sim::war::contingents::Stand::Theatre
+            };
+            (
+                cc.list.len() as u32,
+                12,
+                cc.list.iter().filter(away).count() as u16,
+            )
+        }))
         .collect()
 }
 
@@ -202,6 +216,7 @@ fn line(
             })
         },
         reach: None,
+        road: None,
     }
 }
 
@@ -223,6 +238,26 @@ pub struct Reach {
     pub target_mobilized: bool,
     pub by_ai: bool,
     pub target_ai: bool,
+}
+
+/// The road to the line of each crisis the player may turn into a war today.
+pub fn add_road(
+    v: &mut CrisisView,
+    world: &GameWorld,
+    setup: &bf_sim::war::fight::FightSetup,
+    mil: &Military,
+    today: i64,
+) {
+    let of = |tag: &str| {
+        let i = world.countries.iter().position(|(_, c)| c.tag == tag)?;
+        let men = bf_sim::war::crisis::land_men(mil, &world.war, i);
+        Some((i as u16, men.max(0) as u64))
+    };
+    let mine = |l: &&mut CrisisLine| l.role == Role::Demander && l.stage == Stage::Refused;
+    for l in v.crises.iter_mut().filter(mine) {
+        l.road = (of(&l.by).zip(of(&l.target)))
+            .and_then(|(me, it)| bf_sim::war::opening::forecast(setup, world, today, me, it));
+    }
 }
 
 /// IA13 and FN12: the AI's reading of each crisis of `v`, with the shadow's setup of the switch

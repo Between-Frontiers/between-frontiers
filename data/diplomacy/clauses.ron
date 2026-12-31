@@ -182,4 +182,7 @@
     // debtor's revenue; the years between two reliefs of one debt; the confidence of a panic, the
     // level that opens a bank run in data/economy/confidence.ron (`run_at`).
     relief: Some((loss: "0.100", service: "0.100", years: 5, panic: -600)),
+    // A loan between governments, DESIGN VALUES: the yearly chance of a new default for each past
+    // one still remembered, as fast as the history fades (10 % a year), and the most that count.
+    loan: Some((chance: "0.100", history: "2")),
 )

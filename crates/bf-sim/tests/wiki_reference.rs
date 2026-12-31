@@ -49,6 +49,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O país que perde a última região deixa de ser parte: as propostas abertas dele fecham com o motivo, os acordos dele terminam (um acordo de vários segue sem ele), ele sai das crises, das guerras e dos chamados à guerra, a IA não propõe nada a ele nem em nome dele, e ele não é inimigo, rival nem reivindicante de ninguém. País ocupado numa guerra aberta ainda existe. Um save antigo passa a valer assim ao abrir. Desligada, um país anexado segue propondo acordos e contando como inimigo.",
     ),
     (
+        "pact_by_reach",
+        "Uma aliança, uma garantia ou uma não agressão só sai entre quem pode cumpri-la. Na aliança e na garantia, uma força que conte precisa chegar a quem é defendido, por terra ou com a marinha; o inimigo comum também precisa chegar; e quem promete precisa ter interesse ali: vizinho, mesma região, comércio, acordo em vigor ou ser grande potência. A não agressão só sai entre dois países que podem se atacar. País neutro por tradição não dá nem recebe aliança ou garantia, enquanto não estiver em guerra. Precisa de `ai_alliance`. Desligada, basta o inimigo comum, a qualquer distância.",
+    ),
+    (
         "war_will",
         "Em guerra, a IA que não quer sair dela não paga nem cede para que acabe. A que foi atacada e não ocupa terra aceita a paz sem perda; a que atacou, ou ocupa terra do inimigo, só assina se ganhar algo ou receber a exigência da guerra. Depois de 52 semanas sem terra tomada, ela também aceita a paz sem perda. Quem quer sair (governo caído, apoio à guerra esgotado ou forças muito menores) responde como antes. Governo que não caiu não oferece o país inteiro. Precisa de `negotiation` e `coalition_peace`. Desligada, o fim da guerra vale o mesmo para toda IA.",
     ),
@@ -417,6 +421,22 @@ const SWITCHES: &[(&str, &str)] = &[
         "Os homens e o fogo que cada frente do jogador tem do exército são contados exatos, e a soma das frentes fecha com o exército. Desligada, a parte de cada divisão é arredondada ao milésimo e o erro se soma: com três milhões e meio de homens de um tipo, uma divisão de 15 mil conta como 14 mil, e uma força menor que meio milésimo não conta.",
     ),
     (
+        "exact_air_share",
+        "Todo avião do país voa sobre algum trecho da frente: os que sobram da divisão vão um a cada trecho, e o trecho que recebe o primeiro muda toda semana. Desligada, a sobra é descartada: com menos aviões de um tipo que trechos, nenhum deles voa.",
+    ),
+    (
+        "infantry_cover",
+        "A artilharia, os tanques e a antiaérea precisam de gente de linha à frente: cada mil homens de infantaria, cavalaria ou tropa mecanizada cobrem 500 deles, e os que ficam sem cobertura lutam só com as armas leves. Vale para todos os países, na frente e na força que os governos comparam. Desligada, o fogo de um exército é a soma do que cada um tem, e um exército só de artilharia atira 5,7 vezes o de infantaria.",
+    ),
+    (
+        "march_to_the_line",
+        "No começo de uma guerra, só está na linha a parte de cada exército que sai dos estados que tocam o inimigo; os outros vêm de trem, mil quilômetros por semana. Vale para os dois lados. Quem já luta noutra frente viaja de lá, e os contingentes do jogador que estão noutra frente não vão sozinhos. Desligada, o exército de paz inteiro está na linha no primeiro dia.",
+    ),
+    (
+        "battles",
+        "Cada trecho atacado de uma frente abre de uma a quatro batalhas, conforme a largura, o terreno, a tropa e o suprimento de quem ataca, e as baixas da semana caem nas divisões do jogador que estão na linha delas. Uma divisão perde no máximo 15 % numa semana enquanto houver outra para entrar. O total de baixas e o avanço são os mesmos. Desligada, todas as divisões da frente perdem a mesma parte.",
+    ),
+    (
         "contingent_moves",
         "O contingente viaja de um teatro a outro por trem ou por mar. Cada porto deixa passar mil homens por semana, a rota passa só pela terra do país, do aliado de guerra ou de quem deu passagem ou base, e zona de mar dominada por inimigo não se cruza. A ordem mostra quantas semanas leva. Precisa de `contingents`. Desligada, só se manda tropa a uma frente ou à reserva, pela distância em linha reta.",
     ),
@@ -475,6 +495,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "fear_leaves_some_works",
         "Mesmo em pânico, o investidor ainda libera para obra nova cerca de um terço do dinheiro parado do fundo a cada mês. Desligada, no fundo da confiança o fundo não abre obra nenhuma. Só age com `fear_keeps_money`.",
+    ),
+    (
+        "first_year_trade",
+        "No primeiro ano da partida, a diplomacia lê o comércio das semanas já corridas: de quem o país depende antes de sobretaxar, quanto o comércio acalma a relação, a influência pelo comércio, o agravo do neutro e o preço de uma cláusula de tarifa. Desligada, até janeiro de 1926 a IA acha que não depende de ninguém e pode sobretaxar o maior fornecedor.",
     ),
     (
         "fear_needs_states",
@@ -839,6 +863,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "peace_ask_wait",
         "Quem entra numa guerra espera as semanas entre dois pedidos de paz antes do primeiro, e a frente decide antes da mesa.",
+    ),
+    (
+        "peace_request_stays",
+        "O pedido de paz do inimigo ao jogador fica na mesa enquanto ele quiser sair da guerra: termos novos substituem o pedido, e quem desiste avisa uma semana antes de retirá-lo. Precisa de `war` e `negotiation`. Desligada, o pedido vence em quatro semanas, e o mesmo só volta seis meses depois.",
     ),
     (
         "peace_dividend",

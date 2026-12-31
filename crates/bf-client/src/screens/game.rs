@@ -2643,6 +2643,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if res.open_forces {
             state.open(Folder::Government(Tab::Forces));
         }
+        if let Some(unit) = &res.open_unit {
+            state.war = None;
+            super::forces::open_unit(ui.ctx(), unit);
+            state.open(Folder::Government(Tab::Forces));
+        }
         // Peace goes through the negotiation table, in the Agendas, with the enemy fixed.
         if let (Some(enemy), Some(me)) = (res.peace, snap.player.clone()) {
             let table = snap.treaty_table.as_deref();
@@ -4320,6 +4325,12 @@ fn follow(
                 _ => super::occupation::Act::Queue,
             };
             occupation_act(state, ctx, snap, act);
+        }
+        Goto::Fleet => {
+            state.open(Folder::War);
+            if let Some(w) = &mut state.war {
+                w.tab = super::war::Tab::Fleet;
+            }
         }
         Goto::Supplies => {
             super::forces::open_page(ctx, super::forces::Page::Supplies);

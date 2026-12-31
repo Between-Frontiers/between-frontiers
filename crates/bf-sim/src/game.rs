@@ -1571,7 +1571,7 @@ fn fix_in_country(world: &mut GameWorld, ci: usize, kind: u16, method: Option<u8
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
 /// `by` breaks every tariff clause it gives `partner` in the agreements in force (CT2): worth the
-/// points on last year's imports from the partner, a test failed.
+/// points on a year's imports from the partner (`Economy::yearly_exports`), a test failed.
 fn break_tariff_clauses(
     world: &mut GameWorld,
     date: Date,
@@ -1580,13 +1580,7 @@ fn break_tariff_clauses(
     per_mille: Option<i16>,
 ) {
     use crate::treaty::ClauseKind;
-    let t = &world.econ.trade;
-    let n = usize::from(t.n);
-    let bought = t
-        .last_year
-        .get(pi * n + bi)
-        .copied()
-        .unwrap_or(laplace_schelling::Fixed::ZERO);
+    let bought = world.econ.yearly_exports(pi, bi);
     let value =
         bought * laplace_schelling::Fixed::from_ratio(i64::from(per_mille.unwrap_or(0)), 1000);
     let clauses: Vec<(u32, usize)> = world
@@ -3263,6 +3257,14 @@ pub struct Switches {
     /// AI neither proposes to it nor in its name, and it is nobody's enemy. An old save takes it up
     /// when opened. Off: an annexed country goes on proposing and being an enemy.
     pub gone_countries_leave: bool,
+    /// A pact is made by who can keep it (`crate::pact_reach`, docs/ai.pt-BR.md, "Alcance nos
+    /// pactos"), with `ai_alliance`: the AI proposes and accepts an alliance or a guarantee only when
+    /// a force that counts arrives, by land or with its navy, at whoever it defends, the common
+    /// enemy arrives too, and whoever promises has an interest there; a non-aggression, only
+    /// between two that can attack each other. A country neutral by tradition
+    /// (`data/diplomacy/neutrals.ron`) signs neither alliance nor guarantee. Off: a common enemy is
+    /// enough, at any distance.
+    pub pact_by_reach: bool,
     /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
     /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
     /// government that wants out (fallen, its support spent, its forces far below the enemy's).
@@ -3672,6 +3674,11 @@ pub struct Switches {
     /// combat power (IA14) asks at once, which ended the wars of the full profile in 7 to 21
     /// days (docs/calibration-war.pt-BR.md).
     pub peace_ask_wait: bool,
+    /// A request of peace to the player stays on the table while the enemy wants out of the war
+    /// (`treaty_table::week_of_requests`), with `war` and `negotiation`: new terms replace it, and
+    /// one its maker takes back warns a week before. Off: it lapses in four weeks, answered or
+    /// not, and the same one waits six months.
+    pub peace_request_stays: bool,
     /// Only an agreement of the war itself ends it (`war::fight::peace_signed`), with `war`: one
     /// signed after the war began, or that same day if it gives the war's demand. Off: any
     /// agreement the two leaders signed in the seven days, a pact signed before the war included.
@@ -3689,6 +3696,22 @@ pub struct Switches {
     /// `fronts`. Off: each division's share is rounded to a thousandth first, so the fronts do
     /// not add up to the army and a force under half a thousandth of it is no men at all.
     pub exact_front_share: bool,
+    /// Every aircraft of a country over one segment of its fronts (`war::calc::whole_share`), with
+    /// `war`. Off: the division among the segments drops the remainder, so a country with fewer
+    /// aircraft of a kind than segments has none of them in the air.
+    pub exact_air_share: bool,
+    /// The guns, the tanks and the anti-aircraft arm need men of the line in front of them
+    /// (`war::calc::ArmyFire`, `cover` in `data/military/rules.ron`), with `war`: those nobody
+    /// covers fight with their light arms alone. Off: an army's fire is the sum of what each holds.
+    pub infantry_cover: bool,
+    /// The road to the line (`war::opening`): when a war starts, only the part of each army
+    /// raised in the states that touch the enemy stands on the line; the others come by rail, in
+    /// the weeks of their distance. Both sides. Off: every man of peace is there on the first day.
+    pub march_to_the_line: bool,
+    /// The battles of a front (`war::battles`): a stretch attacked opens one to four, and the
+    /// losses fall on the player's divisions in their lines. The same losses and the same pace.
+    /// Off: every division of a front loses the same share.
+    pub battles: bool,
     /// 3b, the refill by the class (`war::ByClassRule::refill`, with `peace_army_by_class`): the
     /// men a January brings in, the class that leaves and the growth together, are at most the
     /// share of the class the law takes. Off: 1a's step bounds only the net change, and an army
@@ -3767,6 +3790,12 @@ pub struct Switches {
     /// power lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`.
     /// Off: at −1000 the fund opens nothing.
     pub fear_leaves_some_works: bool,
+    /// The first year's trade in diplomacy (`docs/trade.pt-BR.md`, "O primeiro ano"): while no
+    /// year has closed, the dependence the AI's tariffs read, the hostility's trade, the influence's
+    /// trade channel, the neutrals' grievance and the price of a tariff clause read the year so far,
+    /// against the output of the same weeks. Off: until 1 January 1926 some of them see no
+    /// trade at all, and the others weigh some weeks of trade against a whole year's output.
+    pub first_year_trade: bool,
     /// Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     /// (docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found of the
     /// whole basket, so that a shortage of banking or of services kills as hunger does.
@@ -4529,6 +4558,10 @@ impl Switches {
         "essential_men",
         "exact_front_fire",
         "exact_front_share",
+        "exact_air_share",
+        "infantry_cover",
+        "march_to_the_line",
+        "battles",
         "contingent_moves",
         "theatre_goals",
         "expedition_by_contingent",
@@ -4545,6 +4578,7 @@ impl Switches {
         "country_not_for_sale",
         "even_peace",
         "gone_countries_leave",
+        "pact_by_reach",
         "war_will",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
@@ -4609,6 +4643,7 @@ impl Switches {
         "farm_levels_put_back",
         "hand_farms_last",
         "first_levels_by_remainder",
+        "first_year_trade",
         "tractor_pace_by_gain",
         "trades_by_census",
         "port_needs_coast",
@@ -4641,6 +4676,7 @@ impl Switches {
         "peace_army_by_class",
         "peace_army_budget",
         "peace_ask_wait",
+        "peace_request_stays",
         "peace_dividend",
         "peace_strikes",
         "government_programmes",
@@ -4773,6 +4809,7 @@ impl Switches {
             "country_not_for_sale" => self.country_not_for_sale = true,
             "even_peace" => self.even_peace = true,
             "gone_countries_leave" => self.gone_countries_leave = true,
+            "pact_by_reach" => self.pact_by_reach = true,
             "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "default_needs_debt" => self.default_needs_debt = true,
@@ -4810,6 +4847,7 @@ impl Switches {
             "farm_levels_put_back" => self.farm_levels_put_back = true,
             "hand_farms_last" => self.hand_farms_last = true,
             "first_levels_by_remainder" => self.first_levels_by_remainder = true,
+            "first_year_trade" => self.first_year_trade = true,
             "tractor_pace_by_gain" => self.tractor_pace_by_gain = true,
             "trades_by_census" => self.trades_by_census = true,
             "port_needs_coast" => self.port_needs_coast = true,
@@ -4955,10 +4993,15 @@ impl Switches {
             "mobilization_levels" => self.mobilization_levels = true,
             "exact_front_fire" => self.exact_front_fire = true,
             "exact_front_share" => self.exact_front_share = true,
+            "exact_air_share" => self.exact_air_share = true,
+            "infantry_cover" => self.infantry_cover = true,
+            "march_to_the_line" => self.march_to_the_line = true,
+            "battles" => self.battles = true,
             "peace_refill_by_class" => self.peace_refill_by_class = true,
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,
             "peace_ask_wait" => self.peace_ask_wait = true,
+            "peace_request_stays" => self.peace_request_stays = true,
             "private_debt" => self.private_debt = true,
             "exchange_moves_trade" => self.exchange_moves_trade = true,
             "arrival_price" => self.arrival_price = true,

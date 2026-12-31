@@ -192,6 +192,34 @@ fn weighing(ui: &mut Ui, i18n: &I18n, l: &CrisisLine) {
 /// without forces gives a ratio of a thousand).
 const OVERWHELMING: u32 = 100_000;
 
+/// What stands on the border on the first day of the war, what comes and until when, and what
+/// the enemy has there; the men on another front stay on it.
+fn road(i18n: &I18n, r: &bf_sim::war::opening::Forecast) -> String {
+    let men = |n: u64| {
+        let step = if n >= 1000 { 100 } else { 1 };
+        arg(i18n.int(((n + step / 2) / step * step) as i64))
+    };
+    let mut said = vec![if r.here == 0 {
+        i18n.tr("crisis-road-nobody")
+    } else {
+        i18n.tr_args("crisis-road-here", &[("men", men(r.here))])
+    }];
+    if r.on_the_way() > 0 {
+        said.push(i18n.tr_args(
+            "crisis-road-coming",
+            &[
+                ("men", men(r.on_the_way())),
+                ("weeks", arg(r.last().to_string())),
+            ],
+        ));
+    }
+    if r.elsewhere > 0 {
+        said.push(i18n.tr_args("crisis-road-elsewhere", &[("men", men(r.elsewhere))]));
+    }
+    said.push(i18n.tr_args("crisis-road-enemy", &[("men", men(r.enemy))]));
+    said.join(" ")
+}
+
 /// IA13 and FN12: how the AI reads the crisis: the demander's reachable power with those who
 /// would join each side, the marks at which it declares after a refusal and mobilizes while it
 /// waits, and whether each party the AI plays stands mobilized.
@@ -367,6 +395,10 @@ pub fn show_crisis(
         super::nuclear::show(ui, i18n, p);
     }
     bf_ui_kit::gap(ui, space::SM);
+    if let Some(r) = &l.road {
+        bf_ui_kit::body(ui, &road(i18n, r));
+        bf_ui_kit::gap(ui, space::SM);
+    }
     // The choice: the target answers while the deadline runs; the side that demanded decides
     // after a refusal.
     let choice = match (l.role, l.stage) {

@@ -44,6 +44,9 @@ pub struct GameData {
     pub communities: Option<crate::communities::Communities>,
     /// The theatres of the map (`data/map/theatres.ron`); read only with `Switches::contingents`.
     pub theatres: Option<Arc<crate::war::theatres::Theatres>>,
+    /// The countries neutral by tradition (`data/diplomacy/neutrals.ron`), read with
+    /// `Switches::ai_alliance`.
+    pub neutrals: Option<crate::pact_reach::NeutralsFile>,
     /// Schooling of 1925 by unit (`scenario/1925/education.ron`) and the adult literacy
     /// campaign (`economy/literacy_campaign.ron`), when they exist.
     pub education_1925: Option<crate::demography::education::EducationFile>,
@@ -1449,6 +1452,15 @@ impl GameData {
             independence: optional(&data.join("borders/independence.ron"))?,
             colonial_bonds: optional(&data.join("borders/colonial_bonds.ron"))?,
             war_debts: optional(&scenario.join("war_debts.ron"))?,
+            neutrals: match optional::<crate::pact_reach::NeutralsFile>(
+                &data.join("diplomacy/neutrals.ron"),
+            )? {
+                Some(f) if switches.ai_alliance => {
+                    f.check()?;
+                    Some(f)
+                }
+                _ => None,
+            },
             shadow: if switches.shadow_ai
                 || switches.ai_crisis
                 || switches.ai_alliance
@@ -1779,6 +1791,7 @@ impl GameData {
                     .unwrap_or_default(),
                 catalogue: Some(Arc::clone(&self.catalogue)),
                 borders: Some(Arc::clone(&self.border_rules)),
+                first_year: switches.first_year_trade,
             })
         });
         // The colonial war (G6), with the war switched on and its rules in `war.ron`.
@@ -1935,6 +1948,13 @@ impl GameData {
                     .and_then(|c| c.fronts.clone())
                     .filter(|_| switches.fronts)
                     .map(Arc::new),
+                opening: self
+                    .war
+                    .as_ref()
+                    .and_then(|w| w.conduct.as_ref())
+                    .and_then(|c| c.fronts.clone())
+                    .filter(|_| switches.march_to_the_line)
+                    .map(Arc::new),
                 theatres: self
                     .theatres
                     .clone()
@@ -1960,7 +1980,8 @@ impl GameData {
                                 && self.theatres.is_some(),
                         })
                     }),
-                centre_km: if switches.fronts || switches.supply_path {
+                centre_km: if switches.fronts || switches.supply_path || switches.march_to_the_line
+                {
                     self.state_centres_km()
                 } else {
                     BTreeMap::new()
@@ -2007,6 +2028,7 @@ impl GameData {
                         c.support.will = c.support.will.filter(|_| switches.war_will);
                         // 2a (`Switches::peace_ask_wait`): the first proposal of peace waits.
                         c.support.first_ask_wait = switches.peace_ask_wait;
+                        c.support.request_stays = switches.peace_request_stays;
                         if let (Some(a), Some(p)) = (c.anti_war.as_mut(), self.politics.as_ref()) {
                             let ix = |list: &[String]| -> Vec<usize> {
                                 list.iter()
@@ -2084,6 +2106,8 @@ impl GameData {
                 peace_of_the_war: switches.peace_of_the_war,
                 exact_front_fire: switches.exact_front_fire,
                 exact_front_share: switches.exact_front_share,
+                exact_air_share: switches.exact_air_share,
+                battles: switches.battles,
                 // FN13: the AI's fronts, with the claimed states by country.
                 ai_fronts: self
                     .war
@@ -2510,7 +2534,10 @@ impl GameData {
             pressure: if switches.ai_economic_pressure {
                 self.relations.as_ref().and_then(|r| {
                     Some(Arc::new(crate::pressure::PressureSetup {
-                        rules: r.pressure.clone()?,
+                        rules: crate::pressure::PressureRules {
+                            first_year: switches.first_year_trade,
+                            ..r.pressure.clone()?
+                        },
                         relations: self.relations_setup()?,
                         cat: Arc::clone(&self.catalogue),
                         table: self.community_table.clone(),
@@ -2535,6 +2562,10 @@ impl GameData {
                     .map(|mut g| {
                         if !switches.merchant_grievance {
                             g.sunk = None;
+                        }
+                        g.first_year = switches.first_year_trade;
+                        if let Some(s) = &mut g.sunk {
+                            s.first_year = switches.first_year_trade;
                         }
                         g
                     })
@@ -2791,6 +2822,7 @@ impl GameData {
             rules: self.preference.clone()?,
             goods: Arc::clone(&self.catalogue),
             duties: switches.customs_duties.then(|| Arc::new(self.duties())),
+            first_year: switches.first_year_trade,
         })
     }
 
@@ -2804,6 +2836,7 @@ impl GameData {
         let mut clauses = self.clauses.clone()?;
         clauses.even_peace = switches.even_peace;
         clauses.gone_leave = switches.gone_countries_leave;
+        clauses.request_stays = switches.peace_request_stays;
         Some(clauses)
     }
 
@@ -2881,6 +2914,23 @@ impl GameData {
         agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     ) -> Option<Arc<crate::alliance::AllianceSetup>> {
         let shadow = self.shadow_setup()?;
+        let reach = (shadow.rules.alliance.as_ref())
+            .and_then(|r| r.reach)
+            .map(|rules| {
+                Arc::new(crate::pact_reach::Reach {
+                    on: switches.pact_by_reach,
+                    first_year: switches.first_year_trade,
+                    rules,
+                    borders: self.state_borders(),
+                    seas: self.seas.clone().map(Arc::new),
+                    theatres: self.theatres.clone(),
+                    neutrals: self
+                        .neutrals
+                        .as_ref()
+                        .map_or_else(Vec::new, |f| f.neutrals.clone()),
+                    great_power: shadow.relations.rules.great_power,
+                })
+            });
         Some(Arc::new(crate::alliance::AllianceSetup {
             more: switches.ai_agreements,
             ask_player: switches.negotiation,
@@ -2889,6 +2939,7 @@ impl GameData {
             clauses: Arc::new(self.clauses_at_table(switches)?),
             shadow,
             agendas,
+            reach,
         }))
     }
 
@@ -3211,6 +3262,9 @@ impl GameData {
             peace.fleet_fuel = self.fleet_fuel(self.switches.fleet_fuel);
             let mut military = w.military.clone();
             military.equip_abroad = self.switches.equip_abroad;
+            if self.switches.infantry_cover {
+                military.cover = military.rules.cover.clone();
+            }
             // TC1: the caps by type bind the conversions, and lorries are not armour.
             if self.switches.caps_bind_conversions && self.switches.arms_by_type {
                 military.armour_good = military
@@ -3344,6 +3398,7 @@ impl GameData {
             gone_leave: self.switches.gone_countries_leave,
             owner_1925: start.econ.regions.iter().map(|r| r.market).collect(),
             state_borders: self.state_borders(),
+            first_year: self.switches.first_year_trade,
             goods: [
                 cat.good("coal"),
                 cat.good("crude_oil"),

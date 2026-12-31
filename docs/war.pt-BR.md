@@ -227,7 +227,10 @@ quando a guerra ligar.
 Dois níveis, para o jogador não comandar dezenas de pedaços de fronteira:
 
 - **Segmento:** um par de estados vizinhos por terra em lados opostos. É onde rodam o passo de
-  combate e o suprimento. Ninguém comanda segmento.
+  combate e o suprimento. Ninguém comanda segmento. Numa coalizão, cada estado tomado
+  fica com o aliado que o tomou: os segmentos entre dois países mudam toda semana. França e
+  Alemanha começam 1925 com três e podem ficar com um só quando a Bélgica toma a
+  Renânia-Palatinado; o Sarre, território próprio até 1935, não entra na conta.
 - **Frente:** toda a fronteira contínua em terra com um inimigo ou uma coalizão (os segmentos
   ligados entre si). É onde o jogador e a IA dão objetivo, postura, formações e prioridade de
   suprimento. Alemanha contra União Soviética é uma frente com dezenas de segmentos.
@@ -621,7 +624,11 @@ a conferir:
 - **No equilíbrio** (`war::balance`), as ogivas vão primeiro aos lançadores que alcançam. `reach`
   é a parte dos lançadores armados que chega.
 - **No uso** (`nuclear_use::deliverable_on`), lança-se só o que alcança. O painel continua
-  mostrando tudo o que o país tem.
+  mostrando tudo o que o país tem, e a seção "Uso nuclear" separa as ogivas prontas das que
+  alcançam (`nuclear_view::strike_view`; `tests/strike_reach.rs`):
+  - sem nenhuma que alcance, o botão "Lançar…" fica bloqueado. A tela diz o alcance de cada
+    lançador e a distância do alvo, e leva à ficha dos lançadores que chegariam;
+  - com parte delas, a confirmação diz quantas saem do total.
 - **A conta**, para o resultado não depender de máquina:
   - na carga, em ponto flutuante como as outras distâncias do mapa, saem o vetor unitário de
     cada estado e o cosseno do ângulo de cada alcance;
@@ -3911,6 +3918,24 @@ Quem decide a paz e a rendição é o **apoio à guerra** (G4, abaixo), não a e
 - **Terceiros no meio da guerra:** quando um país entra ou é atacado durante a guerra, as chamadas
   dos acordos dele seguem a regra W4 (P2: sem resposta, entra; não honrar é comando explícito).
 
+#### O pedido de paz que fica na mesa (chave `peace_request_stays`, desligada)
+
+O pedido da IA ao jogador vencia em quatro semanas, contava como recusa e só voltava depois de
+180 dias. Com a chave, `treaty_table::week_of_requests` revê o pedido toda segunda-feira:
+- **Quem pediu ainda quer sair, nos mesmos termos:** o prazo volta a quatro semanas.
+- **Os termos mudaram** (o governo caiu e agora oferece a exigência inteira): o pedido novo entra e
+  o antigo sai. Se o jogador recusou esses termos há menos de 180 dias, o antigo fica.
+- **Já não quer sair:** a primeira semana encurta o prazo, e a tela avisa o dia; na segunda, o
+  pedido sai. Se voltar a querer nesse meio, o prazo volta a quatro semanas.
+- **O jogador respondeu:** a resposta vale, mesmo que quem pediu mude de ideia na mesma semana.
+- **A guerra acabou por outro caminho:** o pedido sai com ela. Isto vale também com a chave
+  desligada, e só para o pedido feito ao jogador.
+
+A recusa do jogador fecha o pedido e barra o igual por 180 dias, como antes; um pedido retirado
+pode voltar na hora em que a IA pede de novo (`ask_weeks`). Não há campo novo no save: o aviso é
+lido do prazo do pedido. A contraproposta e os outros tratados continuam a vencer em quatro
+semanas, e entre duas IAs nada muda, porque a IA responde na primeira segunda-feira.
+
 #### A primeira paz espera (2a, chave `peace_ask_wait`, desligada)
 
 **O defeito medido** (`docs/calibration-war.pt-BR.md`; rodada de 2026-12-05, perfil cheio + I1 +
@@ -4233,6 +4258,81 @@ iguais: com 3.500 elementos de um tipo, uma divisão de 15 vale 4 milésimos, 14
 15 mil, e a soma das frentes não fecha com o exército. Com a chave, os elementos do tipo na frente se
 somam primeiro e a conta tem um só arredondamento. Os contingentes já contam assim. Código em
 `war::fronts::forces`.
+
+**A cobertura da infantaria (atrás de `infantry_cover`, desligada).** Decisão do dono (FC2,
+30/12/2026): artilharia e tanque precisam de infantaria. O fogo de um exército era a soma do que cada
+homem tem, e a perda é por homem, igual para todos; com as armas de 1925, mil artilheiros atiram
+1.020 e mil infantes 180, então o melhor exército era só de artilharia. Com a chave, cada mil homens
+de linha (infantaria, ligeira, cavalaria, mecanizada, aerotransportada) cobrem 500 de apoio
+(artilharia, antiaérea, tanque; **valor de desenho**). O apoio além disso luta só com as armas leves.
+Engenharia, guarnição e irregulares nem cobrem nem pedem cobertura. O melhor fogo passa a ser o de
+dois de linha para um de apoio:
+
+| Doze mil homens, armas de 1925 | Fogo sem a chave | Com a chave |
+|---|---|---|
+| só infantaria | 2.160 | 2.160 |
+| 3 de infantaria, 1 de artilharia | 4.680 | 4.680 |
+| 2 de infantaria, 1 de artilharia | 5.520 | 5.520 |
+| só artilharia | 12.240 | 240 |
+
+A conta é a do exército inteiro, para a IA, e a de cada frente, para o jogador. Entra também na força
+que os governos comparam numa crise e na mobilização (`crisis::combat_power`, `levels::power_at`,
+`third`), senão a IA temeria um exército que não luta. Código em `war::calc::ArmyFire`; dado em
+`data/military/rules.ron`, `cover`.
+
+**A viagem até a frente (atrás de `march_to_the_line`, ligada no `play`).** Sem ela, o exército de paz
+inteiro está na linha no dia da declaração, o do jogador e o da IA. Com ela, cada exército mora onde
+mora o seu povo:
+- **Quem já está lá:** a parte que sai dos estados que tocam o inimigo, pela população. É a guarnição
+  da fronteira, e nenhum valor é novo. País de um estado só está todo na linha.
+- **Quem vem:** os homens de cada outro estado viajam pela conta da reserva (`fronts.rail_km_per_week`,
+  1.000 km por semana, uma semana no mínimo). O Brasil contra o Paraguai tem 3 % no primeiro dia, e os
+  últimos chegam em três semanas.
+- **Quem luta noutra frente** sai de lá: a viagem conta da linha antiga até a nova, para quem teve
+  tempo de chegar à antiga. O aliado que entra depois conta desde a entrada dele.
+- **A IA** luta em cada trecho só com quem já chegou, e quem não chegou não luta em lugar nenhum. A
+  decisão de atacar já usa o fogo que está ali.
+- **O jogador** vê contingentes inteiros. A frente que abre chama os que estão parados no teatro, na
+  ordem do número; cada um chega na semana em que chegaria o homem do meio dele, e a soma segue a mesma
+  curva. A guarnição vira um contingente próprio, destacado do primeiro, com os homens exatos. A
+  reserva vem da base do teatro. Quem está noutra frente fica nela.
+- **Trecho sem ninguém:** o inimigo avança como em qualquer trecho vazio, no máximo na velocidade da
+  tropa dele, e só toma o estado quando passa a profundidade do estado.
+- **Antes de declarar**, a crise diz quantos homens seus estarão na fronteira no primeiro dia, quantos
+  vêm e em quantas semanas, quantos estão noutra frente e quantos o inimigo tem lá.
+- Na guerra de uma colônia contra a metrópole nada muda: os homens já moram onde lutam.
+- **Medida** (Brasil contra Paraguai, `play`, 1925, com e sem a chave): no fim da primeira semana a frente está cerca de
+  100 km atrás de onde estaria; na terceira já é quase igual. O Paraguai é ocupado uma semana depois (sétima em vez de sexta).
+  Entre países da IA, a paz sai duas semanas depois, numa guerra de 68.
+- Limites: a curva é do exército do país, não de cada trecho; quando uma de duas guerras acaba, os
+  homens da IA passam à outra de uma vez.
+
+Código em `war::opening`, `war::fight::fight_week` e `war::contingents::week`; testes em
+`tests/march_to_the_line.rs`.
+
+**Batalhas (atrás de `battles`, desligada).** Sem ela, a baixa da frente sai de todas as divisões na
+mesma parte. Com ela, cada trecho atacado abre batalhas, e perde quem está na linha delas:
+- **A conta da semana é a de antes:** uma chamada de `land_step` por trecho. Homens, baixas e
+  quilômetros se repartem entre as batalhas, homem por homem. O total de baixas e o ritmo não mudam.
+- **Quantas cabem:** uma a cada 50 km de largura, de uma a quatro; no máximo duas em montanha, selva
+  ou ártico; uma por 15 mil atacantes; só uma com menos de 50 % do suprimento; nenhuma nova sem
+  munição. As abertas continuam mesmo que o limite caia.
+- **Quem entra:** uma linha cheia por lado (`front.full_line_men_km`), as divisões mais inteiras
+  primeiro (coesão vezes efetivo). Quem entrou fica. Com menos divisões que batalhas, uma luta em
+  mais de uma.
+- **Teto:** uma divisão perde no máximo 15 % na semana, e o excesso cai na próxima, que entra. Se todas
+  chegarem ao teto, o resto sai de todas pelo tamanho: nenhuma baixa se perde.
+- **Como acaba:** estado tomado; ruptura; recuo do defensor, depois da perseguição, que é a mesma
+  batalha; esgotamento, com seis semanas abaixo de `front.still_km` ou um quarto dos atacantes
+  perdido; rompida, quando ninguém mais ataca ou a guerra acaba. O fim é só registro: quem se esgotou
+  continua a atacar, numa batalha nova.
+- **O nome** sai do estado do defensor, da vaga e da ordem naquela guerra; a tela o monta.
+- **A IA** não tem divisões e perde do exército inteiro. Ficam guardadas as batalhas abertas e as
+  últimas 40 encerradas do jogador.
+- O tipo `Landing` espera a invasão naval.
+- Os valores sem fonte estão marcados no código como de desenho.
+
+Código em `war::battles`; testes nele e em `tests/battles.rs`.
 
 **Reassentamento (GC7, atrás de `resettlement`, desligada).** É decisão rara do jogador, com os
 custos humanos à vista. Código em `war::resettle`; dado em `data/military/war.ron`,
@@ -5036,6 +5136,11 @@ França em 1941, para uns 40 milhões, algo como 2,5 por mil.
   de guarnição primeiro, com o seu próprio fogo (`occupation::garrisons`, `fight::posts`). Só o
   que elas não cobrem sai do exército de campo, até metade dele (`garrison_cap`) como antes, e o
   fogo desse exército sai na mesma proporção. Os homens de guarnição não lutam na frente.
+  - **Leitura para as telas:** `occupation::held_lands` diz, por região ocupada, o ocupante, as
+    semanas, a resistência, os homens necessários (os combatentes armados incluídos) e os que há,
+    separados entre formações de guarnição e exército de campo. `occupation::garrison_to_order` diz
+    quantos elementos encomendar para a guarnição não depender do exército de campo, descontado o
+    que já está na fila; a ordem é `OrderForces` com a unidade `garrison`.
   - **A IA encomenda guarnições** (`occupation::garrison_order`). Um ocupante sem jogador, com
     regiões ocupadas há `garrison_order_weeks` (4) e a guarnição da semana anterior abaixo da
     necessidade, encomenda pela fila A2 um elemento de `garrison` (mil homens) para cada mil que
@@ -5508,6 +5613,12 @@ respondeu MF1 a MF6 pela recomendada, MF1 com forças-tarefa e MF2 com trânsito
   cada tipo de navio, pela chave do tipo, e uma missão. Os navios que nenhuma força-tarefa toma
   seguem a regra natural. A parcela é do número de navios de cada tipo naquela semana; as perdas
   saem de todos, por tipo e geração, como antes.
+  - **Navios inteiros:** a tela pede o número de navios, e a ordem leva a menor parcela que dá esse
+    número (`sea::share_for`), exata até mil navios do tipo. A semana conta a parcela sobre o tipo
+    inteiro: cada geração dá a sua parte, e o que falta sai de uma em uma (`sea::split`). Antes a
+    fração era cortada em cada geração: metade de um cruzador novo e um velho dava zero.
+  - Como a ordem guarda a parcela, um navio perdido ou entregue muda o número da força-tarefa na
+    mesma proporção.
 - **Missões:** regra natural, controlar uma zona, bloquear um inimigo, ficar no porto, e as três
   novas:
   - **escoltar (MF3):** na zona, enquanto a escolta tiver ao menos a superfície do inimigo
@@ -5525,6 +5636,15 @@ respondeu MF1 a MF6 pela recomendada, MF1 com forças-tarefa e MF2 com trânsito
   a 3.600 km por semana (12 nós, **valor de desenho**, `fleet.ron`); na viagem a força-tarefa não
   luta nem controla. Sai de onde está, ou da própria zona de saída na primeira vez. A regra
   natural toma posição na hora, como antes.
+- **Paz:** a força-tarefa continua montada, mas a missão que a guerra pôs no mar acaba e ela volta
+  ao porto (`sea::stand_down`), em semanas pela distância: as que já navegou desde o último posto
+  mais as dali até a própria zona de saída. A regra natural não é ordem e fica. O que foi ordenado
+  em paz espera a guerra seguinte. Chamada de novo no caminho de volta, soma as semanas que faltavam
+  à viagem nova. Na paz com um de vários inimigos, acabam só as missões que o nomeiam (bloquear,
+  atacar o comércio, bombardear um estado dele). Ficar no porto, na guerra, também é navegar de volta.
+- **Guerra nova:** nas oito primeiras semanas (**valor de desenho**), o Acompanhamento avisa da
+  força-tarefa que está no porto sem missão, e o clique abre a aba Marinha. Contra país sem litoral
+  não há zona a bloquear: a tela diz que a marinha só protege o comércio.
 - **A IA (MF6):** segue a regra natural; as missões dela vêm com a IA estratégica. Com a chave
   `ai_fleet`, escolta e ataca o comércio (FN14, "A frota da IA", abaixo).
 - **O que a tela precisa ler** (interface 2): `war::sea::fleet_view` (as forças-tarefa do país,
@@ -5551,6 +5671,14 @@ Mediterrâneo ocidental".
 
 **Ar em terra.**
 - Os aviões de cada país se repartem igualmente pelos segmentos dele.
+- **A sobra da divisão (atrás de `exact_air_share`, desligada).** A conta era por tipo e geração,
+  em inteiros, e jogava a sobra fora: 20 caças em 7 segmentos voavam como 14, e 6 caças em 7
+  segmentos não voavam. Com a chave, a sobra vai um avião por segmento, cada tipo começando onde o
+  anterior parou; a soma dá o total do país e nenhum segmento tem mais que um avião a mais que
+  outro. O segmento que recebe o primeiro anda um por semana. Limite: a perda de cada segmento
+  ainda arredonda para baixo; a 4 % por semana em forças iguais, menos de 25 aviões num segmento não
+  perdem nenhum (menos de 13, contra um inimigo que domina o ar). Código em
+  `war::calc::whole_share`.
 - Em cada segmento, `air_step` dá a superioridade, que entra no termo `air` do `LandSide`, no
   lugar do 0,5 neutro (peso `air_weight`, 25%). As perdas saem das formações.
 - O ataque ao solo somado ao fogo fica de fora: o poder aéreo está em valor de equipamento, o
@@ -5594,7 +5722,7 @@ demais ficaram nas recomendadas. Código em `war/fronts.rs` e no passo da guerra
 | Trânsito (FR5, FR10) | mover tropa por trem leva dias ou semanas | a divisão que muda de lugar leva semanas pela distância entre os centros das frentes, `rail_km_per_week` (1.000 km por semana, **valor de desenho**, sem fonte); a reserva fica na capital; em trânsito não luta | sim |
 | A IA (FR6) | — | sem frentes nem divisões: a regra de antes. O país que o jogador larga volta a ela | não |
 | Trecho sem frente (FR8) | uma brecha na linha | ninguém está lá; o inimigo entra se atacar. Só nasce de ato do jogador (tirar um estado de uma frente, apagar uma frente, mandar todas as divisões dela embora) ou de contato novo que a FR9 não cobre | sim |
-| A linha anda (FR9) | o setor segue o terreno | a frente segue sozinha: o estado perdido sai, o estado próprio que passa a tocar o inimigo entra na frente vizinha, o estado tomado entra na frente que o tomou; o trecho que o jogador deixou aberto não é preenchido de volta | sim |
+| A linha anda (FR9) | o setor segue o terreno | a frente segue sozinha: o estado perdido sai, o estado próprio que passa a tocar o inimigo entra na frente vizinha, o estado tomado entra na frente que o tomou; o trecho que o jogador deixou aberto não é preenchido de volta. A frente que tomou ou perdeu o seu único estado passa ao seguinte; só o estado tomado pelo inimigo conta como terreno perdido para a reserva; sem contato nenhum, a frente acaba e a tropa dela vai à reserva (a de uma expedição colonial fica no teatro) | sim |
 | Divisão nova (FR11) | a encomenda e a convocação chegam ao depósito | o que as formações ganham completa as divisões do tipo até o tamanho, e o resto vira divisão nova na reserva | sim |
 
 **Padrão ao começar a guerra:** o jogo cria uma frente por inimigo, cobrindo todo o contato, com

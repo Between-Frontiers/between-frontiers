@@ -351,6 +351,18 @@ fn a_front_with_no_states_shows_its_men_and_where_they_belong() {
         .filter(|d| d.place == Stand::Front(empty.id))
         .map(|d| d.id)
         .collect();
+
+    // Left alone, the front closes when the week turns and its men are in the reserve.
+    let mut left = war_case::brazil_drawn_over(&d);
+    for _ in 0..7 {
+        left.sim.step();
+    }
+    let after = read(&left, &d);
+    assert!(after.front(empty.id).is_none(), "{:?}", after.fronts);
+    for d in after.divisions.iter().filter(|d| ids.contains(&d.id)) {
+        assert_eq!(d.place, Stand::Reserve, "{d:?}");
+    }
+
     s.submit(GameCommand::SendDivisions {
         tag: "BRA".into(),
         divisions: ids,

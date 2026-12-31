@@ -101,6 +101,11 @@ call-refuse-confirm = Not honouring records the breach of the agreement. A resto
 crisis-coerced = The demander can coerce: it holds a secure second strike and the target does not. On the periphery its nuclear advantage adds to the force; the existential the target never yields.
 crisis-nuclear-term = Nuclear advantage added to the force
 crisis-deterred = The target holds a secure second strike and the demander does not: the target's nuclear advantage is taken from the demander's force.
+crisis-road-here = On the border on the first day: { $men } men.
+crisis-road-nobody = None of yours will be on the border on the first day.
+crisis-road-coming = On their way: { $men }; the last arrive in { N($weeks, "week", "weeks") }.
+crisis-road-elsewhere = Another { $men } are on another front and go only if you send them.
+crisis-road-enemy = The enemy has { $men } there.
 crisis-declare-blocked = The declaration is blocked: the target (or who protects it by a defence clause) holds a secure second strike, and you do not. Against it the ceiling is the crisis; only backing down is left.
 ## IA13 and FN12: how the AI reads the crisis
 crisis-ai = How the AI reads the crisis

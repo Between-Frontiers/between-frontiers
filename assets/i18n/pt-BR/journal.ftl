@@ -173,6 +173,14 @@ outliner-proposal-line = { $count ->
     [one] Responder em { $weeks } semana. Clique para ver.
    *[other] Responder em { $weeks } semanas. Clique para ver.
 }
+outliner-peace-stays = O pedido vale enquanto quiser sair da guerra.
+outliner-peace-doubts = { ART($country, caps: 1) } { V($country, "pensa", "pensam") } em retirar o pedido de paz
+outliner-peace-until = Já não quer sair da guerra. Aceite antes de { $date }.
+outliner-peace-gone = { ART($country, caps: 1) } { V($country, "retirou", "retiraram") } o pedido de paz
+outliner-peace-gone-line = Já não quer sair da guerra: { $support } % de apoio a ela.
+outliner-peace-gone-plain = Já não quer sair da guerra.
+outliner-peace-changed = { ART($country, caps: 1) } { V($country, "mudou", "mudaram") } os termos do pedido de paz
+outliner-peace-changed-line = O pedido novo substitui o antigo.
 outliner-journal = Agendas →
 outliner-works = Obras
 outliner-works-count = { $public } públicas · { $private } privadas
@@ -268,6 +276,14 @@ outliner-character-died = Morreu { $name }
 outliner-character-line = { $country }. { $role }
 outliner-character-movement = Movimento: { $name }
 outliner-character-group = Grupo: { $name }
+
+# A guerra nova que encontra a força-tarefa no porto.
+outliner-fleet = { $count ->
+    [one] Força-tarefa { $n } está no porto
+   *[other] { $count } forças-tarefa estão no porto
+}
+outliner-fleet-line = Sem missão desde a última paz.
+outliner-fleet-no-coast = O inimigo não tem litoral: só há comércio a proteger.
 
 # A munição da frente racionada (MU1).
 outliner-ammo = Munição racionada

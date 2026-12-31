@@ -18,6 +18,7 @@ use laplace_schelling::hash::{HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
 use super::budget::{BudgetSetup, at_war};
+use super::calc::ArmyFire;
 use super::catalogue::{Domain, Military};
 use super::colonial::{Colonial, ColonialSetup};
 use super::crisis::combat_power;
@@ -187,7 +188,8 @@ pub fn power_at(s: &LevelSetup, world: &GameWorld, ci: usize, level: u8) -> Fixe
     let land = |f: &&Formation| {
         s.mil.types[f.unit as usize].domain == Domain::Land && f.elements.is_positive()
     };
-    let (mut fire, mut elements, mut trained) = (Fixed::ZERO, Fixed::ZERO, Fixed::ZERO);
+    let mut fire = ArmyFire::default();
+    let (mut elements, mut trained) = (Fixed::ZERO, Fixed::ZERO);
     for f in c.formations.iter().filter(land) {
         // A lower level sends the called-up men home with their share of everything.
         let keep = if f.called_up && target < called {
@@ -195,7 +197,16 @@ pub fn power_at(s: &LevelSetup, world: &GameWorld, ci: usize, level: u8) -> Fixe
         } else {
             Fixed::ONE
         };
-        fire += s.mil.land_fire(&f.equipment) * keep;
+        let mut own = ArmyFire::default();
+        let all = super::state::men(s.mil, f);
+        own.add(s.mil, f.unit, all, &f.equipment);
+        fire.add_fire(
+            s.mil,
+            f.unit,
+            Fixed::from_int(all) * keep,
+            s.mil.land_fire(&f.equipment) * keep,
+            own.behind() * keep,
+        );
         elements += f.elements * keep;
         trained += trained_to(f.training) * f.elements * keep;
     }
@@ -236,12 +247,12 @@ pub fn power_at(s: &LevelSetup, world: &GameWorld, ci: usize, level: u8) -> Fixe
                 (*g, (*per * add).min(have))
             })
             .collect();
-        fire += s.mil.land_fire(&kit);
+        fire.add(s.mil, inf, n as i64, &kit);
         elements += add;
         trained += trained_to(training) * add;
     }
     if elements.is_positive() {
-        fire * (trained / elements)
+        fire.total(s.mil) * (trained / elements)
     } else {
         Fixed::ZERO
     }

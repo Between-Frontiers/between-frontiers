@@ -96,6 +96,7 @@ pub fn exits(
     };
     let mil = &setup.shadow.military;
     let power = |i: u16| crate::war::crisis::combat_power(mil, &world.war, usize::from(i));
+    let reach = crate::alliance::view(setup, world, rel);
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     for a in world
@@ -126,11 +127,14 @@ pub fn exits(
                         continue;
                     }
                     let chance = rel.pair(ri, e).map_or(0, |p| p.hostility).clamp(0, 1000);
-                    let foe = power(e).mul_ratio(i64::from(chance), 1000);
+                    let (own, foe) = match &reach {
+                        Some(v) => v.sides(gi, ri, e),
+                        None => (power(gi) + power(ri), power(e)),
+                    };
+                    let foe = foe.mul_ratio(i64::from(chance), 1000);
                     if !foe.is_positive() {
                         continue;
                     }
-                    let own = power(gi) + power(ri);
                     if crate::war::third::would_honour(&setup.honour, mil, world, gi, own, foe) {
                         continue;
                     }

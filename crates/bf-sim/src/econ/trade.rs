@@ -477,6 +477,21 @@ impl TradeState {
         self.last_year = std::mem::replace(&mut self.year, vec![Fixed::ZERO; self.last_year.len()]);
     }
 
+    /// No year has closed yet (the first year of a game): only the year so far is known.
+    pub fn first_year(&self) -> bool {
+        self.last_year.iter().all(|v| *v == Fixed::ZERO)
+    }
+
+    /// The flows to read a share from: the last full year's and, with `so_far`
+    /// (`Switches::first_year_trade`), the year's so far while none has closed.
+    pub fn flows(&self, so_far: bool) -> &[Fixed] {
+        if so_far && self.first_year() {
+            &self.year
+        } else {
+            &self.last_year
+        }
+    }
+
     /// Exports of `from` to `to` in the last full year, at base prices.
     pub fn exports(&self, from: usize, to: usize) -> Fixed {
         let n = usize::from(self.n);

@@ -915,7 +915,7 @@ fn programme_entry(
     }
     let mut e = entry(
         Kind::NuclearProgramme {
-            can_test: v.warheads >= 1.0 && !v.tested && !v.test_asked,
+            can_test: v.whole && !v.tested && !v.test_asked,
         },
         Tone::Neutral,
         label("journal-programme-title"),

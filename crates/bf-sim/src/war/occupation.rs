@@ -65,6 +65,101 @@ pub fn garrison_need(r: &OccupationRules, people: i64, resistance: i32) -> u64 {
     (people.max(0) * per_mille / 1000).max(0) as u64
 }
 
+/// Garrison men `region`, held by `by`, needs: its people at `resistance`, and its armed
+/// fighters.
+fn land_need(r: &OccupationRules, world: &GameWorld, region: u32, by: u16, resistance: i32) -> u64 {
+    let people = world.econ.regions[region as usize].population();
+    garrison_need(r, people, resistance) + super::resistance::extra_need(r, world, region, by)
+}
+
+/// An occupied region as a screen reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeldLand {
+    pub region: u32,
+    pub by: u16,
+    pub owner: u16,
+    pub weeks: u32,
+    /// Per mille: how hostile the people are.
+    pub resistance: i32,
+    /// Garrison men it needs today.
+    pub need: u64,
+    /// Those of `need` it has, by last week's garrison: `posts` from the garrison formations,
+    /// `field` from the field army. The occupier's garrison is one, shared by the need.
+    pub posts: u64,
+    pub field: u64,
+}
+
+impl HeldLand {
+    pub fn missing(&self) -> u64 {
+        self.need.saturating_sub(self.posts + self.field)
+    }
+}
+
+/// Every occupied region, by region: the only reading of the garrisons for the screens.
+/// `posts(c)` gives the men in the garrison formations of `c` ([`super::fight::posts`]).
+pub fn held_lands(
+    r: &OccupationRules,
+    world: &GameWorld,
+    posts: impl Fn(u16) -> u64,
+) -> Vec<HeldLand> {
+    let mut out: Vec<HeldLand> = (world.war.fighting.occupied.iter())
+        .map(|o| {
+            let need = land_need(r, world, o.region, o.by, o.resistance);
+            HeldLand {
+                region: o.region,
+                by: o.by,
+                owner: world.econ.regions[o.region as usize].market,
+                weeks: o.weeks,
+                resistance: o.resistance,
+                need,
+                posts: 0,
+                field: need * o.garrison.clamp(0, 1000) as u64 / 1000,
+            }
+        })
+        .collect();
+    let mut kept: BTreeMap<u16, u64> = BTreeMap::new();
+    for h in &out {
+        *kept.entry(h.by).or_default() += h.field;
+    }
+    // The garrison formations stand first.
+    for h in &mut out {
+        let all = kept[&h.by].max(1);
+        let first = posts(h.by).min(all);
+        h.posts = (u128::from(h.field) * u128::from(first) / u128::from(all)) as u64;
+        h.field -= h.posts;
+    }
+    out
+}
+
+/// Elements of `garrison_unit` to order (`GameCommand::OrderForces`) for the garrison of country
+/// `ci` to stand whole without the field army: the men its garrison formations do not give, less
+/// those already ordered. None without the unit.
+pub fn garrison_to_order(
+    r: &OccupationRules,
+    mil: &super::catalogue::Military,
+    world: &GameWorld,
+    ci: usize,
+) -> Option<(String, u32)> {
+    let unit = r.garrison_unit.as_deref()?;
+    let ty = mil.unit(unit)?;
+    let c = world.war.countries.get(ci)?;
+    let lands = held_lands(r, world, |_| 0);
+    let need: u64 = (lands.iter())
+        .filter(|h| usize::from(h.by) == ci)
+        .map(|h| h.need)
+        .sum();
+    let ordered: Fixed = (c.queue.iter())
+        .filter(|o| o.unit == unit && !o.colonial)
+        .map(|o| (o.ordered - o.delivered).max(Fixed::ZERO))
+        .sum();
+    let per = u64::from(mil.spec(ty, 0).men.max(1));
+    let short = need.saturating_sub(super::fight::posts(mil, c, Some(ty)).0);
+    let n = short
+        .div_ceil(per)
+        .saturating_sub(ordered.to_int_round().max(0) as u64);
+    Some((unit.to_string(), n.min(u64::from(u32::MAX)) as u32))
+}
+
 /// Share of the GDP taken after `weeks` of occupation, per mille, before the garrison.
 pub fn extraction(r: &OccupationRules, weeks: u32) -> i32 {
     let w = i64::from(weeks.min(r.extraction_weeks));
@@ -85,13 +180,11 @@ pub fn garrisons(
 ) -> BTreeMap<u16, (u64, u64)> {
     let mut need: BTreeMap<u16, u64> = BTreeMap::new();
     for &(region, by) in &f.control {
-        let people = world.econ.regions[region as usize].population();
         let resistance = f
             .occupied
             .binary_search_by_key(&region, |o| o.region)
             .map_or(r.resistance_start, |i| f.occupied[i].resistance);
-        *need.entry(by).or_default() += garrison_need(r, people, resistance)
-            + super::resistance::extra_need(r, world, region, by);
+        *need.entry(by).or_default() += land_need(r, world, region, by, resistance);
     }
     need.into_iter()
         .map(|(by, n)| {
@@ -128,9 +221,7 @@ pub fn garrison_order(
         .iter()
         .filter(|o| usize::from(o.by) == ci && o.weeks >= r.garrison_order_weeks)
         .map(|o| {
-            let people = world.econ.regions[o.region as usize].population();
-            let need = garrison_need(r, people, o.resistance)
-                + super::resistance::extra_need(r, world, o.region, o.by);
+            let need = land_need(r, world, o.region, o.by, o.resistance);
             need * (1000 - o.garrison.clamp(0, 1000)) as u64 / 1000
         })
         .sum();
