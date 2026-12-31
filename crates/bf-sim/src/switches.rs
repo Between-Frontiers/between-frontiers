@@ -2020,6 +2020,9 @@ rules! {
         /// metropole called up in a war between states, and the exits of the last ten years in its
         /// theatre. Read only with `independence`; the memory needs `war_memory`, the theatre the
         /// file of theatres. Off: only the movement's own pace.
+        /// Measured with `community_support` on, and it depends on it: without it most colonies ask
+        /// with no war at all (68% of their people, against 10%), and a war hardly changes who asks.
+        /// Whoever turns that switch off has to measure this one again.
         /// See `data/borders/independence.ron`.
         Experiment war_wakes_colonies = false,
             "Independência: a guerra acelera o movimento onde a causa já existe. A cada janeiro ele ganha apoio pela maior de três coisas: a metrópole saiu gasta da guerra ou a própria colônia foi ocupada; a metrópole chamou a reserva para uma guerra entre Estados; ou vizinhos do mesmo teatro saíram nos últimos dez anos. Domínio e colônia sem causa não ganham nada. Desligada, o movimento só anda no seu próprio ritmo.";
