@@ -26,3 +26,13 @@ jobs:
         run: cargo test -p bf-client --no-fail-fast --test campaign_loading --test campaign_rule --test drawing_ratchet --test i18n_keys --test screen_use
       - if: ${{ !cancelled() }}
         run: cargo test -p laplace-schelling --lib && cargo test -p bf-sim --test war_ai_honour --test world_schema --test wiki_reference --test save_threads
+  rd1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      - run: |
+          for y in 10 101; do ./target/release/bf-bench --game --profile rd1 --years $y --out rd1-$y.json --history-out history-$y.json | tail -40 & done; wait
+          grep -oE '"[a-z_]*hash[a-z_]*": *"?[0-9a-f]{16,}' rd1-10.json rd1-101.json
