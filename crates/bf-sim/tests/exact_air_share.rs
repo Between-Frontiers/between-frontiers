@@ -21,7 +21,8 @@ fn index(w: &GameWorld, tag: &str) -> u16 {
     w.countries.iter().position(|(_, c)| c.tag == tag).unwrap() as u16
 }
 
-/// Germany, played and without an air arm (Versailles), at war with a France of `planes` fighters.
+/// Germany, played and without an air arm (Versailles), at war with a Poland of `planes` fighters:
+/// their border has many segments.
 fn war(on: bool, planes: i64) -> Session {
     let mut d = GameData::load(&root()).unwrap();
     d.enable_crisis();
@@ -36,13 +37,16 @@ fn war(on: bool, planes: i64) -> Session {
     let mut world = d.new_world();
     let mil = &d.war.as_ref().unwrap().military;
     let fighter = mil.unit("fighter").unwrap();
+    // The scenario has no source for the Polish aircraft: they are of the French model.
     let fra = index(&world, "FRA") as usize;
-    let forces = &mut world.war.countries[fra].formations;
-    let mut one = forces
+    let mut one = world.war.countries[fra]
+        .formations
         .iter()
         .find(|f| f.unit == fighter)
         .expect("French fighters in 1925")
         .clone();
+    let pol = index(&world, "POL") as usize;
+    let forces = &mut world.war.countries[pol].formations;
     forces.retain(|f| mil.types[f.unit as usize].domain != Domain::Air);
     let keep = Fixed::from_int(planes) / one.elements;
     one.elements = Fixed::from_int(planes);
@@ -55,10 +59,10 @@ fn war(on: bool, planes: i64) -> Session {
     s.sim.run_until(Date::new(1925, 3, 2));
     s.submit(GameCommand::Demand {
         tag: "GER".into(),
-        target: "FRA".into(),
+        target: "POL".into(),
         demand: Proposal {
             side_a: vec!["GER".into()],
-            side_b: vec!["FRA".into()],
+            side_b: vec!["POL".into()],
             clauses: vec![Clause {
                 kind: ClauseKind::Union,
                 giver: Side::Junior,
@@ -95,21 +99,21 @@ fn planes(s: &Session, tag: &str) -> i64 {
         .sum()
 }
 
-/// The segments of the week where France holds the air and those it has, by place in the week.
+/// The segments of the week where Poland holds the air and those it has, by place in the week.
 fn covered(s: &Session) -> (Vec<(u32, u32)>, usize) {
     let w = s.world();
-    let (ger, fra) = (index(w, "GER"), index(w, "FRA"));
+    let (ger, pol) = (index(w, "GER"), index(w, "POL"));
     let front: Vec<_> = w
         .war
         .fighting
         .last_week
         .iter()
-        .filter(|g| (g.a, g.b) == (ger, fra) || (g.a, g.b) == (fra, ger))
+        .filter(|g| (g.a, g.b) == (ger, pol) || (g.a, g.b) == (pol, ger))
         .collect();
     let held = front
         .iter()
         .filter(|g| {
-            let own = usize::from(g.b == fra);
+            let own = usize::from(g.b == pol);
             g.outcome.terms[own].air > g.outcome.terms[1 - own].air
         })
         .map(|g| (g.from, g.into))
@@ -117,13 +121,13 @@ fn covered(s: &Session) -> (Vec<(u32, u32)>, usize) {
     (held, front.len())
 }
 
-/// The weeks of a war against `planes` French fighters: the segments they hold each week, of how
+/// The weeks of a war against `planes` Polish fighters: the segments they hold each week, of how
 /// many.
 fn weeks_of(planes: i64) -> Vec<(Vec<(u32, u32)>, usize)> {
     let mut s = war(true, planes);
     (0..4)
         .map(|_| {
-            let have = self::planes(&s, "FRA");
+            let have = self::planes(&s, "POL");
             assert_eq!(have, planes, "nothing but those fighters");
             for _ in 0..7 {
                 s.sim.step();
@@ -140,7 +144,9 @@ fn weeks_of(planes: i64) -> Vec<(Vec<(u32, u32)>, usize)> {
 #[test]
 fn a_handful_of_aircraft_flies() {
     let mut seen = std::collections::BTreeSet::new();
-    for (held, all) in weeks_of(1) {
+    let weeks = weeks_of(1);
+    println!("one fighter: {weeks:?}");
+    for (held, all) in weeks {
         assert!(all > 1, "the front has {all} segments");
         assert_eq!(held.len(), 1, "of {all}");
         seen.extend(held);
