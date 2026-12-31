@@ -105,6 +105,11 @@ pub struct CountryDef {
     pub government: String,
     /// Capital position, for locating the capital province.
     pub capital_lon_lat: (f64, f64),
+    /// Key of the state the capital stands in, recorded where the nearest state centre to
+    /// [`Self::capital_lon_lat`] is a neighbour's. The simulation does not read the map's image, so
+    /// `bf-client/tests/city_places.rs` checks it against the image.
+    #[serde(default)]
+    pub capital_state: Option<String>,
     /// Population of the metropole (non-colonial provinces) on the start date.
     pub population: u64,
     /// GDP per capita of the metropole, in 2011 international dollars (Maddison Project 2023

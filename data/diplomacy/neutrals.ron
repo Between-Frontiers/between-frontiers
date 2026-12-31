@@ -1,0 +1,18 @@
+// Between Frontiers: the countries neutral by tradition (switch pact_by_reach; docs/ai.pt-BR.md,
+// "Alcance nos pactos"). Such a country neither gives nor takes an alliance or a guarantee, from
+// `from` to `until` (ISO dates; no `until`: it has not ended), unless it is at war. Read by
+// crates/bf-sim/src/pact_reach.rs. No country enters without a source.
+// Licence: CC BY-SA 4.0.
+(
+    neutrals: [
+        // By treaty. "Switzerland was neutralized by the Congress of Vienna, March 30, 1815
+        // (reaffirmed after Waterloo, November 20, 1815) [...] and has since always succeeded in
+        // maintaining its neutrality" (FRUS 1950). The guarantees of 1815 were recognised again in
+        // the treaty of Versailles, article 435. The Council of the League of Nations found its
+        // neutrality compatible with the Covenant in February 1920 (FRUS 1950).
+        (
+            country: "CHE", from: "1815-11-20",
+            source: "FRUS 1950, vol. VII, doc. 694, pp. 982-983, https://history.state.gov/historicaldocuments/frus1950v07/d694; Treaty of Versailles, art. 435, https://avalon.law.yale.edu/imt/partxv.asp",
+        ),
+    ],
+)

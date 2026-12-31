@@ -102,6 +102,8 @@ pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> bool {
                     });
                     bf_ui_kit::small(ui, &shared.tr("settings-map-vector-hint"));
 
+                    map_quality_fields(shared, ui);
+
                     ui.horizontal(|ui| {
                         let mut table = shared.settings.map_table;
                         if bf_ui_kit::toggle(ui, &mut table).changed() {
@@ -130,6 +132,9 @@ pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> bool {
                         let mut calm = shared.settings.reduce_motion;
                         if bf_ui_kit::toggle(ui, &mut calm).changed() {
                             shared.settings.reduce_motion = calm;
+                            if let Some(v) = &mut shared.map_view {
+                                v.water = shared.settings.water_moves();
+                            }
                             shared.persist_settings();
                         }
                         bf_ui_kit::body(ui, &shared.tr("settings-reduce-motion"));
@@ -204,6 +209,40 @@ pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> bool {
         done = false;
     }
     done
+}
+
+/// How much the map shows up close, and whether its water moves.
+fn map_quality_fields(shared: &mut Shared, ui: &mut Ui) {
+    use crate::settings::MapQuality;
+    let mut quality = shared.settings.map_quality;
+    let options: Vec<(MapQuality, String)> = (MapQuality::ALL.iter())
+        .map(|q| (*q, shared.tr(q.key())))
+        .collect();
+    let hint = shared.tr("settings-map-quality-hint");
+    if bf_ui_kit::field(ui, &shared.tr("settings-map-quality"), Some(&hint), |ui| {
+        bf_ui_kit::segmented(ui, &mut quality, &options)
+    }) {
+        shared.settings.map_quality = quality;
+        if let Some(v) = &mut shared.map_view {
+            v.quality = quality;
+        }
+        shared.persist_settings();
+    }
+    // The low quality has no water to move.
+    if quality == MapQuality::Low {
+        return;
+    }
+    ui.horizontal(|ui| {
+        let mut water = shared.settings.map_water;
+        if bf_ui_kit::toggle(ui, &mut water).changed() {
+            shared.settings.map_water = water;
+            if let Some(v) = &mut shared.map_view {
+                v.water = shared.settings.water_moves();
+            }
+            shared.persist_settings();
+        }
+        bf_ui_kit::body(ui, &shared.tr("settings-map-water"));
+    });
 }
 
 /// The window: windowed, borderless or full screen; in windowed mode, its size among the common

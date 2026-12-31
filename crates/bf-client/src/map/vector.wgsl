@@ -2,6 +2,7 @@
 // the province under each pixel (`fs_fill`) and how much of each kind of border covers it
 // (`fs_line`: r = country or coast, g = state, b = province up to 0.5 and the selected state's lit
 // border above it, a = the selected country's outline).
+// The coast goes into a small one of its own (`fs_shore`: 1 on it, 0 at `u.shore` texels).
 // The rivers go into a third one (`fs_river`: r = how much of the pixel is river, g = how deep it
 // lies in the farms along it: 0.5 is their edge, 1 a texel inside).
 
@@ -13,6 +14,7 @@ struct Uniforms {
     rivers: u32,
     tilt: f32,
     selected_state: u32,
+    shore: f32,         // texels `fs_shore` reaches
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -20,10 +22,12 @@ struct Uniforms {
 
 // Pixels the lit border reaches to each side (`LIT` in `map.wgsl`).
 const LIT: f32 = 4.5;
-const STEP: f32 = 1.0 / 64.0;
+// Texels in a step of the borders (`FINE` in `vector.rs`), and of the rivers (`SCALE`).
+const STEP: f32 = 1.0 / 512.0;
+const RIVER_STEP: f32 = 1.0 / 64.0;
 
-fn to_px(steps: vec2<u32>) -> vec2<f32> {
-    return (vec2<f32>(steps) * STEP - u.origin) * u.zoom;
+fn to_px(steps: vec2<u32>, step: f32) -> vec2<f32> {
+    return (vec2<f32>(steps) * step - u.origin) * u.zoom;
 }
 
 // The flat sheet leaning away by `u.tilt`, as `Camera::to_screen` has it.
@@ -44,8 +48,8 @@ struct Fill {
 
 @vertex
 fn vs_fill(@location(0) c: vec2<u32>) -> Fill {
-    let steps = vec2<u32>(c.x & 0xFFFFFu, (c.x >> 20u) | ((c.y & 0x7Fu) << 12u));
-    return Fill(to_clip(to_px(steps)), c.y >> 7u);
+    let steps = vec2<u32>(c.x & 0x7FFFFFu, (c.x >> 23u) | ((c.y & 0x1FFFu) << 9u));
+    return Fill(to_clip(to_px(steps, STEP)), c.y >> 13u);
 }
 
 @fragment
@@ -106,8 +110,30 @@ fn vs_line(
         // Wider where the country's outline runs over it.
         out.lit = select(LIT, LIT * 1.4, lo != ro);
     }
-    place(&out, i, head.xy, next.xy);
+    place(&out, i, to_px(head.xy, STEP), to_px(next.xy, STEP));
     return out;
+}
+
+// The coast alone, wide: how near it is.
+@vertex
+fn vs_shore(
+    @builtin(vertex_index) i: u32,
+    @location(0) head: vec3<u32>,
+    @location(1) next: vec3<u32>,
+) -> Line {
+    var out: Line;
+    out.pos = vec4<f32>(0.0, 0.0, 2.0, 1.0);
+    if (head.z == 0u || ((head.z & 0xFFFFu) != 0u && (head.z >> 16u) != 0u)) { return out; }
+    out.half_width = u.shore * u.zoom;
+    place(&out, i, to_px(head.xy, STEP), to_px(next.xy, STEP));
+    return out;
+}
+
+@fragment
+fn fs_shore(in: Line) -> @location(0) vec4<f32> {
+    let past = in.at.x - clamp(in.at.x, 0.0, in.len);
+    let d = length(vec2<f32>(past, in.at.y));
+    return vec4<f32>(max(1.0 - d / in.half_width, 0.0), 0.0, 0.0, 0.0);
 }
 
 const BANK_STEPS: f32 = 1024.0;
@@ -151,15 +177,13 @@ fn vs_river(
     // The farms lie beyond the water as drawn, which is wider than the real one: under it they
     // would be lost.
     out.half_width = select(river, river + farmed + FRAY * u.zoom, farmed > 0.0);
-    place(&out, i, head.xy, next.xy);
+    place(&out, i, to_px(head.xy, RIVER_STEP), to_px(next.xy, RIVER_STEP));
     return River(out.pos, out.at, out.len, river, shown * mix(1.0, 0.7, small), banks);
 }
 
 // The rectangle around a stretch, with room for its round ends.
-fn place(line: ptr<function, Line>, i: u32, head: vec2<u32>, next: vec2<u32>) {
+fn place(line: ptr<function, Line>, i: u32, a: vec2<f32>, b: vec2<f32>) {
     var out = *line;
-    let a = to_px(head);
-    let b = to_px(next);
     let d = b - a;
     out.len = length(d);
     let along = select(vec2<f32>(1.0, 0.0), d / out.len, out.len > 0.0001);
