@@ -293,6 +293,9 @@ impl Crossed {
     }
 }
 
+/// DIAG: the averages stand still.
+pub static FROZEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// `money` over `whole`, in thousandths, held within the bounds of a wedge.
 fn thousandths(money: i128, whole: i128) -> i32 {
     if whole <= 0 {
@@ -463,6 +466,9 @@ pub fn part(
     }
     for (c, line) in &lines {
         week[c.good] = line.needs();
+    }
+    if FROZEN.load(std::sync::atomic::Ordering::Relaxed) {
+        week.fill(None);
     }
     needed.resize(m.price.len(), 0);
     let weeks = i64::from(cat.trade.customs.needed_weeks);
