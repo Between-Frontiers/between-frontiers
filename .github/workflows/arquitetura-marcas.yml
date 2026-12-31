@@ -1,0 +1,32 @@
+name: arquitetura marcas
+on:
+  push:
+    branches: ["diag/arq-marks"]
+concurrency: { group: arquitetura-marcas, cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        works: [asis, people]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      - name: 98 years of play
+        run: |
+          [ "${{ matrix.works }}" = people ] && export BF_WORKS_BY_PEOPLE=1
+          BF_GROWTH_OUT=$PWD/growth.csv ./target/release/bf-bench --game --profile play --years 98 --out rep.json --history-out hist.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
+          tail -40 saida.txt; zstd -q --rm growth.csv hist.json; ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marcas-${{ matrix.works }}
+          path: |
+            growth.csv.zst
+            hist.json.zst
+            rep.json
+            saida.txt

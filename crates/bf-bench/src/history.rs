@@ -363,6 +363,21 @@ impl History {
         // The weekly market runs on Mondays: on Tuesday the world holds that week's outcome.
         if date.weekday() == Weekday::Tuesday {
             self.week(data, s.world());
+            if date.month == 7 && (8..15).contains(&date.day) {
+                if let Ok(path) = std::env::var("BF_GROWTH_OUT") {
+                    use std::io::Write as _;
+                    let first = !std::path::Path::new(&path).exists();
+                    let mut text = String::new();
+                    if first {
+                        text.push_str(crate::growth::HEAD);
+                    }
+                    crate::growth::rows(&mut text, data, s.world(), date.year);
+                    let mut file = (std::fs::File::options().create(true).append(true))
+                        .open(&path)
+                        .expect("BF_GROWTH_OUT");
+                    file.write_all(text.as_bytes()).expect("BF_GROWTH_OUT");
+                }
+            }
         }
         // The demography runs on the 15th: on the 16th the world holds the month's rates.
         if date.day == 16 {
