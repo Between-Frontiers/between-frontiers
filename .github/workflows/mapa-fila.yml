@@ -15,6 +15,35 @@ jobs:
       max-parallel: 4
       matrix:
         include:
+          - branch: trem
+            sha: 'fe1ebaa1ebcc9dcdeca37b42980b3f7e85f56497'
+            part: clippy
+            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
+          - branch: trem
+            sha: 'fe1ebaa1ebcc9dcdeca37b42980b3f7e85f56497'
+            part: testes
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test wiki_reference --test arrival_price --test exchange_trade --test decisions --test trade_by_pair --test trade_money --test customs_duties --test seller_gets_paid --test farm_pay --test family_hours --test profiles --test command_order --test resource_ids --test records --test folder_trade --test who_governs --test catalogue_order --test payments_settle --test gold_standard'
+            bless: 'test --release --locked -j 1 -p bf-sim --test wiki_reference'
+          - branch: trem
+            sha: 'fe1ebaa1ebcc9dcdeca37b42980b3f7e85f56497'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-sim --lib'
+          - branch: trem
+            sha: 'fe1ebaa1ebcc9dcdeca37b42980b3f7e85f56497'
+            part: cliente
+            args: 'test --release --locked -j 1 -p bf-client --no-fail-fast --lib --test city_places --test drawing_ratchet --test i18n_keys --test one_panel'
+          - branch: trem
+            sha: 'fe1ebaa1ebcc9dcdeca37b42980b3f7e85f56497'
+            part: hash
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+          - branch: trem-capital
+            sha: '67ddba8791c682f4706637dc4af0cb319e79827e'
+            part: hash
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+          - branch: trem-tronco
+            sha: '707acb7b30e708f2c4ed90dc330bcb9dec3d09dc'
+            part: hash
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
           - branch: cambio
             sha: '1e4d71ad6de6f6a61be91d13d73bb213debeed9c'
             part: clippy
