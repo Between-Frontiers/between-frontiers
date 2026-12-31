@@ -417,6 +417,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Os homens e o fogo que cada frente do jogador tem do exército são contados exatos, e a soma das frentes fecha com o exército. Desligada, a parte de cada divisão é arredondada ao milésimo e o erro se soma: com três milhões e meio de homens de um tipo, uma divisão de 15 mil conta como 14 mil, e uma força menor que meio milésimo não conta.",
     ),
     (
+        "exact_air_share",
+        "Todo avião do país voa sobre algum trecho da frente: os que sobram da divisão vão um a cada trecho, e o trecho que recebe o primeiro muda toda semana. Desligada, a sobra é descartada: com menos aviões de um tipo que trechos, nenhum deles voa.",
+    ),
+    (
         "contingent_moves",
         "O contingente viaja de um teatro a outro por trem ou por mar. Cada porto deixa passar mil homens por semana, a rota passa só pela terra do país, do aliado de guerra ou de quem deu passagem ou base, e zona de mar dominada por inimigo não se cruza. A ordem mostra quantas semanas leva. Precisa de `contingents`. Desligada, só se manda tropa a uma frente ou à reserva, pela distância em linha reta.",
     ),

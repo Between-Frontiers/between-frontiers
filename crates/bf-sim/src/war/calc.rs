@@ -991,6 +991,13 @@ pub struct AirOutcome {
     pub anti_ship: [Fixed; 2],
 }
 
+/// The `k`-th of `parts` shares of `count` aircraft, whole and as even as they come: the shares add
+/// up to `count`, and none is over another by more than one. `k` counts from 0.
+pub fn whole_share(count: u64, parts: u64, k: u64) -> u64 {
+    let parts = parts.max(1);
+    count / parts + u64::from(k < count % parts)
+}
+
 /// One week of contest over a zone.
 pub fn air_step(rules: &Rules, sides: [&AirSide; 2]) -> AirOutcome {
     let factor =
@@ -1505,6 +1512,36 @@ pub(crate) mod tests {
         let few = allocate(&r, 3, &segments);
         assert_eq!(few.iter().map(|s| s.elements).sum::<u64>(), 3);
         assert!(allocate(&r, 10, &[]).is_empty());
+    }
+
+    #[test]
+    fn whole_shares_add_up() {
+        for count in [0, 1, 6, 7, 8, 91, 1_000] {
+            for parts in [1, 2, 7, 90] {
+                let shares: Vec<u64> = (0..parts).map(|k| whole_share(count, parts, k)).collect();
+                assert_eq!(shares.iter().sum::<u64>(), count, "{count} over {parts}");
+                let (low, high) = (shares.iter().min().unwrap(), shares.iter().max().unwrap());
+                assert!(high - low <= 1, "{count} over {parts}: {shares:?}");
+            }
+        }
+        // Shot down to the last one on every share: the country's aircraft, and none twice.
+        let mut r = rules();
+        r.air_lethality = Fixed::ONE;
+        let side = |count, a2a: i64| AirSide {
+            groups: vec![AirGroup {
+                count,
+                air_to_air: Fixed::from_int(a2a),
+                ground: Fixed::ZERO,
+                strategic: Fixed::ZERO,
+                anti_ship: Fixed::ZERO,
+            }],
+            training: Fixed::ONE,
+            supply: Fixed::ONE,
+        };
+        let downed: u64 = (0..7)
+            .map(|k| air_step(&r, [&side(whole_share(20, 7, k), 0), &side(9, 30)]).losses[0][0])
+            .sum();
+        assert_eq!(downed, 20);
     }
 
     #[test]
