@@ -337,17 +337,21 @@ pub const UNEMPLOYMENT_GROUP: &str = "unemployment_insurance";
 /// What the jobless are paid, the effect the unemployment laws take from social insurance (PV1).
 const UNEMPLOYMENT_BENEFIT: &str = "unemployment_benefit";
 
+/// The movement for a planned economy (`polity::contrast`, `Switches::regime_contrast`).
+pub const PLANNED_MOVEMENT: &str = "planned_economy";
+
 /// The catalogue as the switches leave it, before [`Politics::build`]: without `banking_law` the
 /// banking group, its laws and the movements for them leave (C3a); without
 /// `unemployment_law_apart` those of unemployment leave, and with it social insurance no longer
-/// pays the jobless (PV1); without `anti_war` the movement against the war leaves. Off, the
-/// catalogue is main's.
+/// pays the jobless (PV1); without `anti_war` the movement against the war leaves; without
+/// `regime_contrast` the one for a planned economy. Off, the catalogue is main's.
 pub fn switched_catalogue(
     laws: &mut LawsFile,
     movements: &mut MovementsFile,
     banking_law: bool,
     unemployment_law_apart: bool,
     anti_war: bool,
+    regime_contrast: bool,
 ) {
     let mut drop_group = |group: &str| {
         let gone: Vec<String> = laws
@@ -374,6 +378,9 @@ pub fn switched_catalogue(
     }
     if !anti_war {
         movements.movements.retain(|d| d.goal != Goal::Peace);
+    }
+    if !regime_contrast {
+        movements.movements.retain(|d| d.key != PLANNED_MOVEMENT);
     }
 }
 
@@ -410,7 +417,7 @@ const fn indicator(
     }
 }
 
-pub const INDICATORS: [IndicatorKind; 20] = [
+pub const INDICATORS: [IndicatorKind; 21] = [
     indicator(
         "literacy",
         1000,
@@ -523,6 +530,14 @@ pub const INDICATORS: [IndicatorKind; 20] = [
     // The households' fear for their deposits: how far their confidence in the banks is below
     // zero, per mille (`econ::confidence`, `household`); unmeasured without the confidence (C3a).
     indicator("bank_fear", 1000, System::Money, Some("econ::confidence")),
+    // How much better than here the economies of the other regime (planned or market) do: jobs
+    // and growth, as far as the news of it arrives; unmeasured without `regime_contrast`.
+    indicator(
+        "regime_contrast",
+        1000,
+        System::Income,
+        Some("polity::contrast"),
+    ),
 ];
 
 pub fn indicator_index(key: &str) -> Option<usize> {

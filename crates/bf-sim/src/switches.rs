@@ -898,6 +898,12 @@ rules! {
         /// concedes, waits or represses. Off: nobody strikes but against a war.
         Experiment peace_strikes = false,
             "Greve em paz: o apoio ao movimento trabalhista e a queda do salário real em um ano sobem a tensão de cada país. Passado o limite, param os setores em que o salário caiu; com tensão maior, os outros param junto. O governo cede (o salário volta ao de um ano antes), espera (os grevistas vivem da poupança e voltam aos poucos) ou reprime (acaba antes e custa legitimidade). Desligada, só a guerra provoca greve.";
+        /// Link 2 of 1929–1960 (`polity::system`, docs/regime-contrast.pt-BR.md, "O plano
+        /// reinveste"): of the state firms' profit the ownership law sends to the treasury, the
+        /// part `state_investment_share` says, halved (`polity::PLAN_RETURN`), goes back to the
+        /// fund that pays the works. Off: the law's share changes nothing.
+        Experiment plan_reinvests = false,
+            "Do lucro das empresas do Estado que a lei de propriedade manda ao Tesouro, uma parte volta ao fundo que paga as obras: quanto maior a parcela do Estado no investimento, maior a volta. Desligada, essa parcela não muda nada na economia.";
         /// The path of the practices (`research::Practice`, docs/research.pt-BR.md, "Caminho da
         /// prática"): compulsory schooling, oral rehydration, the supermarket and the like have no
         /// prototype. They go from the idea to innovation to everywhere at the pace of the service that
@@ -906,6 +912,11 @@ rules! {
         /// See `data/research/technologies.ron`.
         Experiment practice_path = false,
             "Caminho da prática: o que se espalha ensinando gente (escola obrigatória, soro de reidratação, supermercado e outras 12) não tem protótipo. Vai da Ciência à Inovação e à Difundida no ritmo do serviço que aplica: hospital, escola secundária ou a chegada do que a prática exige. O estágio da escola obrigatória é lido da matrícula, e ninguém importa escola. O ganho cresce aos poucos durante a Inovação. Precisa da escola por coorte. Desligada, toda tecnologia passa pelos quatro estágios de um produto.";
+        /// Link 2 of 1929–1960 (`polity::contrast`, docs/regime-contrast.pt-BR.md): the movements
+        /// measure how much better than their own country the economies of the other regime do, and
+        /// the movement for a planned economy enters the catalogue. Off: main's politics.
+        Experiment regime_contrast = false,
+            "A política mede o quanto as economias do outro regime (planificado ou de mercado) vão melhor que a do país, em emprego e em crescimento, até onde a notícia chega. Onde falta trabalho e o outro lado vai melhor, cresce um movimento por economia planificada. Desligada, não há a medida nem o movimento.";
         /// In an emergency about the subject, or under the law of emergency powers, the player can put a
         /// law in force by decree (`crate::decrees`, `data/politics/decrees.ron`,
         /// docs/politics.pt-BR.md, "Decreto"): it costs legitimacy while it stands, is confirmed two

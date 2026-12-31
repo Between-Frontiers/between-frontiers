@@ -363,6 +363,7 @@ impl Catalogue {
             switches.banking_law,
             switches.unemployment_law_apart,
             switches.anti_war,
+            switches.regime_contrast,
         );
         let politics = Politics::build(
             &laws,
