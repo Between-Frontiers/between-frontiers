@@ -494,7 +494,7 @@ por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
 - **Valores de desenho:** todos os números.
 - **Save 125.** Os anteriores abrem sem decreto nenhum.
 
-### Lei que entra aos poucos (chave `laws_take_hold`, desligada)
+### Lei que entra aos poucos (chave `laws_take_hold`, ligada no `play`, desligada no `rd1`)
 
 Regra em `crates/bf-sim/src/rollout.rs`, prazos em `data/politics/rollout.ron`. Vale para todos os
 países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o da execução se somam.
@@ -532,7 +532,17 @@ países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o d
   e movimentos reagem à lei, não ao estoque. Não há despesa de indenização, e a coerção não acelera nada.
 - **Os prazos** saíram de casos históricos, que por isso não os provam, ou são valores de desenho; o
   arquivo diz qual é qual.
-- **Save 127.** Os anteriores abrem com toda lei valendo por inteiro.
+- **Medida no `play`** (25 anos, 1925–1950, com e sem a chave, cinco pares com empurrões diferentes): o
+  PIB do mundo fica dentro da distância que separa as próprias rodadas sem a chave. Entre os 25 maiores
+  territórios, dois resultados aparecem nos cinco pares e além dessa distância: a União Soviética em 1928
+  (−0,3 %) e a Alemanha em 1945 (−5,1 %). Na União Soviética a receita perde cerca de 2 pontos do PIB em
+  1928 e volta em 1930: a economia planificada entra em 1º de janeiro de 1928, e a parte do Estado na
+  indústria, com o lucro que ela dá ao Tesouro, leva 24 meses para subir. Essa causa foi lida no código,
+  não isolada numa rodada. Na Alemanha, causa não encontrada: ela não muda nenhuma das três leis nas dez
+  rodadas. Um país-ano em 25 × 25 é o que o acaso já dá, mas os pares caem em momentos diferentes (desde
+  1940, em 1945–46, ou quase nada), e isso não prova que seja acaso.
+- **Save 127.** Os anteriores abrem com toda lei valendo por inteiro. O mesmo vale para a campanha
+  jogada sem a chave e aberta com ela: nada recomeça, e só a lei mudada dali em diante entra aos poucos.
 
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 
