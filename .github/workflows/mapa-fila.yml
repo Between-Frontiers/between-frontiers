@@ -13,79 +13,33 @@ env:
   RUSTUP_TOOLCHAIN: '1.100.0'
 
 jobs:
-  tests:
-    name: tariff / tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: 9522a5720d723a1750a7f1bc7116ce59052d221f
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: 'false'
-      - name: Tests, clippy and the rd1 hash
-        shell: bash
-        run: |
-          set -uo pipefail
-          mkdir out; bad=0
-          step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
-          step fmt cargo fmt --all -- --check
-          step lib cargo test -j 2 --locked -p bf-sim --lib arrival
-          step world cargo test -j 2 --locked -p bf-sim --test arrival_price -- --nocapture
-          BF_BLESS=1 cargo test -j 2 --locked -p bf-sim --test world_schema > out/bless.txt 2>&1
-          git diff --binary > out/bless.patch
-          step schema cargo test -j 2 --locked -p bf-sim --test world_schema --test customs_duties --test wiki_reference
-          step clippy cargo clippy -j 2 --locked -p bf-sim --all-targets -- -D warnings
-          step hash cargo run -j 2 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2
-          grep 'final hash' out/hash.txt
-          exit $bad
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: tarifa-testes
-          path: out
-          retention-days: 7
   measure:
-    name: tariff / games to 1933
+    name: tariff / why no factory
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 61113f78c723548076a8909651b6aa270358a12c
+          ref: 742cb700bf313948d15b14cd4a6e2c67e42b5d28
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: 'false'
-      - name: Build once, run eighteen games
+      - name: Build once, run four games
         shell: bash
         run: |
           set -euo pipefail
           cargo build -j 2 --release --locked -p bf-bench
           mkdir out
-          export BF_PROFILE=rd1 BF_DIAG_EXCHANGE=GBR,FRA,GER,USA,ARG,BRA,RAJ,JAP:9 BF_DIAG_GOODS=BRA:coal,clothes,steel
-          go() { n=$1; shift; TIMEFORMAT="cpu %U"; time env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
-          R=BF_RULES=arrival_price
-          for k in 0 4 -4; do
-            P=BF_PERTURB_PERMILLE=$k
-            go zero_$k $P & a=$!; go D_$k $P $R & b=$!; wait $a; wait $b
-            go carvao_$k $P $R BF_TARIFF=BRA:coal=520 & a=$!; go roupa_$k $P $R BF_TARIFF=BRA:clothes=520 & b=$!; wait $a; wait $b
-          done
-          for v in 0.1 0.4; do
-            sed -i "s/full_pass: [0-9.]*,/full_pass: $v,/" data/economy/purchases.ron
-            grep -q "full_pass: $v," data/economy/purchases.ron
-            go D${v}_0 BF_PERTURB_PERMILLE=0 $R & a=$!; go D${v}_4 BF_PERTURB_PERMILLE=4 $R & b=$!; wait $a; wait $b
-            go D${v}_-4 BF_PERTURB_PERMILLE=-4 $R
-          done
+          export BF_PROFILE=rd1 BF_DIAG_EXCHANGE=BRA:9 BF_DIAG_GOODS=BRA:clothes,textiles,coal
+          go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
+          G=BF_DIAG_GATE=garment_factory; R=BF_RULES=arrival_price; T=BF_TARIFF=BRA:clothes=520
+          go zero $G & a=$!; go roupa $G $R $T & b=$!; wait $a; wait $b
+          go D $G $R & a=$!; go roupa_tex BF_DIAG_GATE=textile_mill $R $T & b=$!; wait $a; wait $b
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tarifa-partidas
+          name: tarifa-causa
           path: out
           retention-days: 7
