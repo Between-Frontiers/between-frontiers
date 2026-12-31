@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 45b62edcc0f334754d66ac31bfb8db1c82865e2b
+          ref: e43c1a5beb5df75f54fbc9615345d5a087cb463c
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
@@ -35,11 +35,12 @@ jobs:
           export EXE=$(sed -n 's/.*Executable.*(\(.*\))$/\1/p' built.txt); test -x "$EXE"
           go() { BF_WITH=$1 BF_PERTURB_PERMILLE=$2 BF_DEBT=$3 $EXE --ignored --nocapture > out/$4.p$2.txt 2> out/$4.p$2.err; }
           export -f go
-          { for p in 0 4 -4; do
-              echo "go '' $p 0 base"
-              echo "go '' $p 2000 debt"
-              echo "go colony_pace $p 0 pace"
-            done; } > jobs.txt
+          { echo "go '' 0 0 base"
+            for p in 0 4 -4; do
+              echo "BF_ONE_PEOPLE=1 go '' $p 0 one"
+              echo "BF_ONE_PEOPLE=1 go colony_pace $p 0 onepace"
+            done
+            echo "BF_ONE_PEOPLE=1 go '' 0 2000 onedebt"; } > jobs.txt
           tr '\n' '\0' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
           grep -c GONE out/*.txt || true
       - uses: actions/upload-artifact@v4
