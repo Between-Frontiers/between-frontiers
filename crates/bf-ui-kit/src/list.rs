@@ -262,6 +262,8 @@ pub fn pages(
                 .id(field.with("field"))
                 .font(font.clone())
                 .desired_width(36.0)
+                // A margin above and below would come on top of the height asked for.
+                .margin(egui::Margin::symmetric(4, 0))
                 .min_size(egui::vec2(0.0, tall))
                 .align(egui::Align2::LEFT_CENTER)
                 .event_filter(crate::ESCAPE_KEPT),
