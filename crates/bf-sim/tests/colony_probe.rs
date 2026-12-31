@@ -24,6 +24,10 @@ fn probe() {
     for n in names.split(',').filter(|n| !n.is_empty()) {
         d.switches.switch_on(n).unwrap();
     }
+    // The support by community, off to compare.
+    if env("BF_ONE_PEOPLE") > 0 {
+        d.switches.community_support = false;
+    }
     let rules = d.rules();
     let setup = rules.independence.clone().expect("independence is on");
     let mut s = Session::new(d.new_world(), 1925, Date::new(1925, 1, 1), 2, Some(rules));
@@ -102,6 +106,18 @@ fn probe() {
                 r.how
             );
         }
+        // The countries bound to another: how many, and their people.
+        let mut bound: std::collections::BTreeMap<&str, i64> = Default::default();
+        for r in &w.econ.regions {
+            let c = usize::from(r.market);
+            if setup.borders.overlord_of(w, c).is_some() {
+                *bound.entry(tags[c]).or_default() += r.population();
+            }
+        }
+        let list: Vec<String> = (bound.iter())
+            .map(|(t, n)| format!("{t}:{}", n / 1_000_000))
+            .collect();
+        println!("BOUND,{y},{}", list.join(" "));
         seen = w.independence.history.len();
     }
 }
