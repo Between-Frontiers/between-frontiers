@@ -87,6 +87,7 @@ fn measure_against_the_world() {
     let mut s = Session::new(d.new_world(), 1925, Date::new(1925, 1, 1), 2, Some(rules));
     until(&mut s, from);
     let world = s.sim.world().clone();
+    let mut seen = Vec::new();
     for tag in ["BRA", "GBR", "USA", "NLD", "SWE", "ARG"] {
         let mi = country(&world, tag);
         for key in ["paper", "electricity", "transportation"] {
@@ -129,6 +130,11 @@ fn measure_against_the_world() {
                 println!("CASO {tag} {key}: nenhum método disponível toma mais");
                 continue;
             };
+            // The same change answers for more than one good.
+            if seen.contains(&(mi, kind, main, to)) {
+                continue;
+            }
+            seen.push((mi, kind, main, to));
             let b = &cat.buildings[usize::from(kind)];
             println!(
                 "CASO {tag} {key}: {} {} → {}",
@@ -194,8 +200,23 @@ fn measure_against_the_world() {
                 println!("  níveis por método no fim: {still:?}");
                 sums
             };
+            // The year's own spread: every pool 3 per mille larger or smaller, without the change.
+            let nudged = |n: i64| {
+                let mut w = control.clone();
+                for m in &mut w.econ.markets {
+                    m.pool = m.pool.mul_ratio(1000 + n, 1000);
+                }
+                w
+            };
+            let spread = [nudged(3), nudged(-3)].map(year);
             let (c, t) = (year(control), year(start(to)));
             compare(&cat, &read, &c, &t, g);
+            for n in &spread {
+                println!("RUIDO, sem a troca (a coluna do mundo):");
+                compare(&cat, &read, &c, n, g);
+                let last = |x: &[[f64; 4]]| x.last().unwrap()[0];
+                println!("  RUIDO lucro {:.0} → {:.0}", last(&c), last(n));
+            }
             let (c, t) = (c.last().unwrap(), t.last().unwrap());
             let k = |i: usize| (read[i].kinds.iter().find(|x| x.kind == kind)).unwrap();
             for (i, name) in ["A", "B"].iter().enumerate() {
