@@ -283,11 +283,16 @@ fn a_civil_war_over_wakes_no_colony_of_its_country() {
     assert!(w.civil.wars.iter().any(|x| x.owner == por), "still at war");
     w.war.conflicts.wars.clear();
     w.war.colonial.clear();
+    // The movement goes home too, or it would proclaim another war the same week.
+    for m in &mut w.politics.movements[usize::from(por)] {
+        m.support = 0;
+    }
     for _ in 0..8 {
         s.sim.step();
     }
     let w = s.world();
-    assert!(!w.civil.wars.iter().any(|x| x.owner == por), "forgotten");
+    let left = w.civil.wars.iter().find(|x| x.owner == por);
+    assert!(left.is_none(), "forgotten: {left:?}");
     assert!(w.econ.regions.iter().any(|x| x.market == r), "standing");
     let setup = d.rules().independence.unwrap();
     let spent = |key: &str| {
