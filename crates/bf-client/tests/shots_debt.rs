@@ -82,6 +82,7 @@ fn debt_folder() {
             shot(&mut h, THEME, &format!("300-folder-{country}-{tag}-top"));
             h.hover_at((size * 0.5).to_pos2());
             h.event(egui::Event::MouseWheel {
+                source: egui::MouseWheelSource::Wheel,
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, -4000.0),
                 phase: egui::TouchPhase::Move,

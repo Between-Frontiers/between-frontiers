@@ -1925,10 +1925,12 @@ fn strip(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, out: &mut Shut) {
         } else {
             "troops-aim-hint"
         };
-        bf_ui_kit::small(ui, &f.tr(hint));
+        // One text: two that wrap one after the other would share a line.
+        let mut words = f.tr(hint);
         if f.cards.iter().any(|c| c.enemy.is_some()) {
-            bf_ui_kit::small(ui, &f.tr("troops-legend"));
+            words = format!("{words} {}", f.tr("troops-legend"));
         }
+        bf_ui_kit::small(ui, &words);
     });
 }
 
