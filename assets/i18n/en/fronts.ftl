@@ -178,3 +178,8 @@ tip-fronts-click = Click to open this front in the War window.
 tip-fronts-line = Line without a front
 tip-fronts-line-click = Nobody defends here: the enemy walks in where it attacks.
     Click to make a front.
+
+## A front that took everything
+fronts-no-line-home = Bring them all back to the reserve: { $order }
+fronts-map-over = occupied territory
+tip-fronts-over = No line is left to defend: click to send these men to another front or bring them back to the reserve.

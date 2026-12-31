@@ -63,3 +63,8 @@ theatre-north_america = North America
 theatre-caribbean = Central America and Caribbean
 theatre-south_america = South America
 theatre-pacific = Pacific
+
+legend-occupied = Occupied: stripes in the occupier's colour
+legend-garrison-whole = Garrison complete
+legend-garrison-short = Garrison short
+legend-garrison-very-short = Garrison very short

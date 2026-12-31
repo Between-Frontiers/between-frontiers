@@ -76,6 +76,12 @@ impl Notices {
         self.stack.room = room;
     }
 
+    /// Keeps the sheets under the `bars` and beside the open `window`, where there is room.
+    pub fn keep_off(&mut self, bars: Vec<Rect>, window: Option<Rect>) {
+        self.stack.bars = bars;
+        self.stack.window = window;
+    }
+
     /// Whether something with a day to answer was not looked at yet.
     pub fn stands(&self) -> bool {
         self.reader.notices().iter().any(Notice::stands)
@@ -230,6 +236,9 @@ fn icon(kind: Kind) -> Icon {
         Kind::Slump | Kind::SlumpOver => Icon::Chart,
         Kind::Fiscal => Icon::Coins,
         Kind::Ammunition => Icon::Shield,
+        Kind::StateTaken | Kind::StateLost => Icon::Map,
+        Kind::GarrisonShort => Icon::Helmet,
+        Kind::ResistanceGrowing => Icon::People,
         Kind::AgendaAgainst => Icon::Globe,
         Kind::Crowd => Icon::City,
         Kind::BorderRefused => Icon::Map,
@@ -255,6 +264,8 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::Entry(id) if id.starts_with(super::journal::RECEIVED) => "notices-go-proposal",
         Goto::Entry(_) => "notices-go-entry",
         Goto::War => "notices-go-war",
+        Goto::State(_) => "notices-go-state",
+        Goto::Garrison => "notices-go-garrison",
         Goto::Supplies => "notices-go-supplies",
         Goto::Mobilize => "notices-go-mobilize",
         Goto::Money => "notices-go-money",
@@ -306,6 +317,8 @@ fn many(kind: Kind) -> Option<&'static str> {
         Kind::Law => "notices-many-law",
         Kind::Character => "notices-many-character",
         Kind::Technology => "notices-many-technology",
+        Kind::StateTaken => "notices-many-state-taken",
+        Kind::StateLost => "notices-many-state-lost",
         Kind::LargeWork => "notices-many-large-work",
         _ => return None,
     })
@@ -462,6 +475,49 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 vec![i18n.tr_args("outliner-ammo-line", &[("share", arg(share))])],
             )
         }
+        What::StateTaken { state, owner } => (
+            i18n.tr_args("notices-taken", &[("state", arg(state_of(src, *state)))]),
+            vec![i18n.tr_args("notices-taken-line", &named(i18n, "country", owner))],
+        ),
+        What::StateLost { state, by } => (
+            i18n.tr_args("notices-lost", &[("state", arg(state_of(src, *state)))]),
+            vec![i18n.tr_args("notices-lost-line", &named(i18n, "country", by))],
+        ),
+        What::GarrisonShort { states, kept, need } => {
+            let men = [
+                ("kept", arg(super::occupation::men(i18n, *kept))),
+                ("need", arg(super::occupation::men(i18n, *need))),
+            ];
+            (
+                i18n.tr_args("notices-garrison", &places(src, states)),
+                vec![
+                    i18n.tr_args("notices-garrison-men", &men),
+                    i18n.tr("notices-garrison-line"),
+                ],
+            )
+        }
+        What::ResistanceGrowing {
+            states,
+            level,
+            trend,
+        } => {
+            let tenth = |x: i32, digits| i18n.decimal(f64::from(x) / 10.0, digits);
+            let line = [
+                (
+                    "state",
+                    arg(state_of(src, states.first().copied().unwrap_or(0))),
+                ),
+                ("level", arg(pct_text(i18n, tenth(*level, 0)))),
+                ("step", arg(tenth(*trend, 1))),
+            ];
+            (
+                i18n.tr_args("notices-resistance", &places(src, states)),
+                vec![
+                    i18n.tr_args("notices-resistance-line", &line),
+                    i18n.tr("notices-resistance-why"),
+                ],
+            )
+        }
         What::RivalMobilized { rival, can } => (
             i18n.tr_args("outliner-rival-mobilized", &named(i18n, "rival", rival)),
             vec![i18n.tr(if *can {
@@ -531,13 +587,23 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             };
             (title, vec![i18n.tr("notices-tech-line")])
         }
-        What::LargeWork { building, state } => {
+        What::LargeWork {
+            building,
+            state,
+            country,
+        } => {
             let title = journal::label("journal-large-title")
                 .arg("building", journal::Arg::Work(building.clone(), *state))
                 .arg("state", journal::Arg::State(*state));
+            let stays = src
+                .world
+                .filter(|_| building == "monument")
+                .and_then(|w| super::monuments::done_line(i18n, w, country, *state));
             (
                 super::journal::text(i18n, src.world, &title),
-                vec![i18n.tr("notices-work-line")],
+                std::iter::once(i18n.tr("notices-work-line"))
+                    .chain(stays)
+                    .collect(),
             )
         }
         What::Law { to, by } => law(i18n, *to, *by),
@@ -575,6 +641,20 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             vec![super::campaign::ended_line(i18n, e)],
         ),
     }
+}
+
+fn state_of(src: &Source<'_>, state: u16) -> String {
+    let at = usize::from(state).checked_sub(1);
+    let s = at.and_then(|i| src.world?.states.get(i));
+    s.map_or_else(String::new, |s| crate::text::state_name(src.i18n, &s.def))
+}
+
+/// The first of the states by its name, and how many there are.
+fn places(src: &Source<'_>, states: &[u16]) -> [(&'static str, Arg<'static>); 2] {
+    let first = states
+        .first()
+        .map_or_else(String::new, |s| state_of(src, *s));
+    [("state", arg(first)), ("n", Arg::Num(states.len() as f64))]
 }
 
 fn law(i18n: &I18n, to: u16, by: Enactor) -> (String, Vec<String>) {

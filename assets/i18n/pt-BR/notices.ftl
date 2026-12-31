@@ -141,3 +141,25 @@ bar-stopped-tip-peace-offer = { $days ->
 bar-stopped-tip-answer = O tempo parou: a exigência { DE($country) } vence nesta semana. Sem resposta, vale como recusa.
 bar-stopped-tip-call = O tempo parou: o chamado { DE($country) } à guerra vence nesta semana.
 bar-stopped-resume = Ao soltar a pausa, a velocidade volta como estava. Em Configurações dá para desligar esta pausa.
+
+## Terra ocupada
+notices-go-state = Ver o estado
+notices-go-garrison = Encomendar guarnição
+notices-many-state-taken = Tomamos { $n } estados
+notices-many-state-lost = Perdemos { $n } estados
+notices-taken = Tomamos { $state }
+notices-taken-line = Estado { DE($country) }, ocupado até a paz.
+notices-lost = Perdemos { $state }
+notices-lost-line = Ocupado { POR($country) }.
+notices-garrison = { $n ->
+    [1] Guarnição curta em { $state }
+   *[other] Guarnição curta em { $n } estados
+}
+notices-garrison-men = { $kept } de { $need } homens necessários.
+notices-garrison-line = Sem guarnição, a resistência cresce.
+notices-resistance = { $n ->
+    [1] Resistência crescendo em { $state }
+   *[other] Resistência crescendo em { $n } estados
+}
+notices-resistance-line = { $state }: { $level }, subindo { $step } ponto por semana.
+notices-resistance-why = Cresce com o que se tira da terra e com a falta de guarnição.

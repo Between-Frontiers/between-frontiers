@@ -34,7 +34,7 @@ fn arg(s: String) -> Arg<'static> {
 }
 
 /// Most elements one order takes.
-const MAX_COUNT: u32 = 200;
+pub(super) const MAX_COUNT: u32 = 200;
 /// Width of the list of types beside a sheet, and the least the sheet has with it there.
 const LIST_W: f32 = 230.0;
 const SHEET_MIN: f32 = 470.0;
@@ -99,6 +99,12 @@ pub(super) fn enter(st: &mut OrdersUi) {
     st.step = Step::Orders;
     st.queue_open = false;
     st.from_table = false;
+}
+
+/// The sheet of `unit` with `count` elements asked for, waiting for the click that orders them.
+pub(super) fn draft(st: &mut OrdersUi, unit: &str, count: u32) {
+    pick(st, unit);
+    st.count = count.clamp(1, MAX_COUNT);
 }
 
 /// To the queue, from the table, which closing it comes back to.

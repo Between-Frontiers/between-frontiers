@@ -789,13 +789,15 @@ fn kinds_by_sector(
         let header = i18n.tr_args(
             "works-sector",
             &[
-                ("marker", arg(if folded { "+" } else { "−" }.into())),
                 ("sector", arg(i18n.tr(&format!("building-group-{key}")))),
                 ("n", Arg::Num(kinds.len() as f64)),
             ],
         );
         bf_ui_kit::gap(ui, space::XS);
-        let h = Button::ghost(&header).size(ButtonSize::Small).show(ui);
+        let h = Button::ghost(&header)
+            .folds(!folded)
+            .size(ButtonSize::Small)
+            .show(ui);
         if h.clicked()
             || keys::item(
                 ui,

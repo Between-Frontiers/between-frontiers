@@ -61,6 +61,7 @@ pub mod monuments;
 pub mod mood_chart;
 pub mod notices;
 pub mod nuclear;
+pub mod occupation;
 pub mod orders;
 pub mod outliner;
 pub mod pen;
@@ -108,7 +109,7 @@ pub mod works_weights;
 use egui::{Rect, Ui, UiBuilder};
 
 use crate::app::{Shared, Transition};
-use crate::hud::FolderRoom;
+use crate::hud::{FolderRoom, Moved};
 use crate::map::MapMode;
 
 pub enum Screen {
@@ -210,6 +211,26 @@ const WINDOW_GRIP: f32 = 18.0;
 /// Where the mark a window is taken by answers, at the middle of the top of its sheet.
 const WINDOW_HANDLE: egui::Vec2 = egui::vec2(88.0, 13.0);
 
+fn window_id() -> egui::Id {
+    egui::Id::unique("bf-window-drawn")
+}
+
+/// Keeps where the window of this frame lies, for [`window_drawn`], and the room it is in, for its
+/// grip.
+fn keep_window(ctx: &egui::Context, rect: Rect, room: FolderRoom) {
+    let now = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| {
+        d.insert_temp(window_id(), (now, rect));
+        d.insert_temp(window_id(), room);
+    });
+}
+
+/// Where the folder or the window drawn earlier in this frame lies.
+pub(crate) fn window_drawn(ctx: &egui::Context) -> Option<Rect> {
+    let (frame, rect): (u64, Rect) = ctx.data(|d| d.get_temp(window_id()))?;
+    (frame == ctx.cumulative_frame_nr()).then_some(rect)
+}
+
 /// A window the player moves by any part that is not a control: paints its background, blocks the
 /// map under it and returns its rectangle. Call [`window_grip`] after the window's content.
 pub fn window_frame(
@@ -222,8 +243,10 @@ pub fn window_frame(
 ) -> (Rect, bool) {
     let rect = room.rect(place, want);
     crate::keys::cover(ui, rect);
+    let off = rect.min - room.corner;
+    keep_window(ui.ctx(), rect, room);
     sheet(ui, rect, key);
-    let moved = window_hold(ui, i18n, key, (rect, None), rect.min - room.corner, place);
+    let moved = window_hold(ui, i18n, key, (rect, None), off, place);
     (rect, moved)
 }
 
@@ -239,19 +262,21 @@ pub fn window_folder(
 ) -> (Rect, bf_ui_kit::dossier::Folder, bool) {
     let rect = room.rect(place, want);
     crate::keys::cover(ui, rect);
+    let off = rect.min - room.corner;
+    keep_window(ui.ctx(), rect, room);
     let folder = bf_ui_kit::dossier::Folder::of(rect);
     folder.paint(ui);
     mark_frame(ui, rect, key);
     let tab = bf_ui_kit::dossier::blank_tab(ui, folder.tabs);
     let body = (folder.card, Some(tab));
-    let moved = window_hold(ui, i18n, key, body, rect.min - room.corner, place);
+    let moved = window_hold(ui, i18n, key, body, off, place);
     (rect, folder, moved)
 }
 
-/// Blocks the map under a window, its `body` and the tab over it, and moves the window, now `off`
-/// its corner, by whatever in it is not a control: its paper, its edge, its page tabs and the mark
-/// at its top, which puts it back with two clicks. True when a move just ended. Called before the
-/// window's content.
+/// Blocks the map under a window, its `body` and the tab over it, and moves the window, its top left
+/// corner now `off` the default middle of its top, by whatever in it is not a control: its paper,
+/// its edge, its page tabs and the mark at its top, which puts it back with two clicks. True when a
+/// move just ended. Called before the window's content.
 pub(crate) fn window_hold(
     ui: &mut Ui,
     i18n: &bf_i18n::I18n,
@@ -270,24 +295,32 @@ pub(crate) fn window_hold(
     let handle = Rect::from_min_size(top, WINDOW_HANDLE);
     let handle = ui.interact(handle, id.with("handle"), both);
     let parts: Vec<&egui::Response> = [&block, &handle].into_iter().chain(&tab).collect();
+    // Where it was when pressed, and whether it moved since.
     if bf_ui_kit::window_pressed(ui, &parts) {
-        ui.data_mut(|d| d.insert_temp(id, off));
+        ui.data_mut(|d| d.insert_temp(id, (off, false)));
     }
-    let held: Option<egui::Vec2> = ui.data(|d| d.get_temp(id));
+    let held: Option<(egui::Vec2, bool)> = ui.data(|d| d.get_temp(id));
     let dragged = held.is_some() && parts.iter().any(|p| p.dragged());
-    if let (true, Some(from)) = (dragged, held)
+    if let (true, Some((from, moved))) = (dragged, held)
         && let Some(by) = ui.input(|i| i.pointer.total_drag_delta())
     {
-        place.offset = (from + by).into();
+        if moved || by != egui::Vec2::ZERO {
+            place.moved = Some(Moved::of(from + by, body.width()));
+            ui.data_mut(|d| d.insert_temp(id, (from, true)));
+        }
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
     let mut done = held.is_some() && parts.iter().any(|p| p.drag_stopped());
+    if done && held.is_some_and(|(_, moved)| moved) {
+        // Where it stopped, not where the pointer would have taken it: the next one opens there.
+        place.moved = Some(Moved::of(off, body.width()));
+    }
     if handle.double_clicked() {
-        place.offset = [0.0; 2];
+        place.moved = None;
         done = true;
     }
     if held.is_some() && !ui.input(|i| i.pointer.any_down()) {
-        ui.data_mut(|d| d.remove::<egui::Vec2>(id));
+        ui.data_mut(|d| d.remove::<(egui::Vec2, bool)>(id));
     }
 
     bf_ui_kit::window_mark(ui, handle.rect, handle.hovered() || dragged);
@@ -301,7 +334,8 @@ pub(crate) fn window_hold(
     done
 }
 
-/// The corner a window is resized from; true when a resize just ended.
+/// The corner a window is resized from: its left and its top stay, and the middle of the next one
+/// is the one it is left with. True when a resize just ended.
 pub fn window_grip(
     ui: &mut Ui,
     key: &str,
@@ -345,7 +379,11 @@ pub fn window_grip_in(
         );
     }
     if r.dragged() {
-        let size = (rect.size() + r.drag_delta()).max(min);
+        let mut size = (rect.size() + r.drag_delta()).max(min);
+        if let Some(room) = ui.data(|d| d.get_temp::<FolderRoom>(window_id())) {
+            size = size.min(room.bounds.size());
+            place.moved = Some(Moved::of(rect.min - room.corner, size.x));
+        }
         place.size = Some([size.x, size.y]);
     }
     r.drag_stopped()

@@ -190,3 +190,8 @@ tip-fronts-click = Clique para abrir esta frente na janela Guerra.
 tip-fronts-line = Linha sem frente
 tip-fronts-line-click = Ninguém defende aqui: o inimigo entra sem combate onde atacar.
     Clique para criar uma frente.
+
+## Frente que tomou tudo
+fronts-no-line-home = Trazer todos para a reserva: { $order }
+fronts-map-over = território ocupado
+tip-fronts-over = Não resta linha a defender: clique para mandar estes homens a outra frente ou trazê-los para a reserva.

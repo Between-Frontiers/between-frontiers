@@ -160,22 +160,7 @@ fn fold_header(ui: &mut Ui, title: &str, open: bool, big: bool, cmd: &'static st
     };
     let tint = if big { color::TEXT } else { color::TEXT_MUTED };
     let (rect, arrow) = ui.allocate_exact_size(Vec2::new(10.0, 16.0), Sense::click());
-    let c = rect.center();
-    let tri = if open {
-        vec![
-            c + Vec2::new(-4.0, -2.0),
-            c + Vec2::new(4.0, -2.0),
-            c + Vec2::new(0.0, 3.0),
-        ]
-    } else {
-        vec![
-            c + Vec2::new(-2.0, -4.0),
-            c + Vec2::new(3.0, 0.0),
-            c + Vec2::new(-2.0, 4.0),
-        ]
-    };
-    ui.painter()
-        .add(egui::Shape::convex_polygon(tri, tint, egui::Stroke::NONE));
+    bf_ui_kit::fold_mark(ui.painter(), rect.center(), open, tint);
     let r = ui.add(
         egui::Label::new(egui::RichText::new(label).font(font).color(tint))
             .sense(Sense::click())
@@ -633,24 +618,7 @@ pub fn folded_button(ui: &mut Ui, rect: Rect, i18n: &I18n, open: bool) -> bool {
     }
     // A fold mark, then the title.
     let c = rect.left_center() + Vec2::new(18.0, 0.0);
-    let tri = if open {
-        vec![
-            c + Vec2::new(-4.0, -2.0),
-            c + Vec2::new(4.0, -2.0),
-            c + Vec2::new(0.0, 3.0),
-        ]
-    } else {
-        vec![
-            c + Vec2::new(-2.0, -4.0),
-            c + Vec2::new(3.0, 0.0),
-            c + Vec2::new(-2.0, 4.0),
-        ]
-    };
-    p.add(egui::Shape::convex_polygon(
-        tri,
-        color::ACCENT,
-        egui::Stroke::NONE,
-    ));
+    bf_ui_kit::fold_mark(p, c, open, color::ACCENT);
     let (g, _) = one_line(
         p,
         &title,

@@ -299,12 +299,10 @@ fn kinds(
             continue;
         }
         let kind = k as u16;
-        let offer = (works.buildable.iter().chain(works.factories.iter()))
-            .find(|o| o.kind == kind)
-            .and_then(|o| {
-                // Of the land it holds abroad the lens says nothing.
-                o.regions.iter().find(|r| mine.contains(&r.region))
-            });
+        let offered =
+            (works.buildable.iter().chain(works.factories.iter())).find(|o| o.kind == kind);
+        // Of the land it holds abroad the lens says nothing.
+        let offer = offered.and_then(|o| o.regions.iter().find(|r| mine.contains(&r.region)));
         let closed = match offer {
             Some(_) => None,
             None => {
@@ -367,7 +365,7 @@ fn kinds(
             line.made = q * good.base_price.to_f64_lossy() * 52.0;
             line.states_short = country.states_short(g).map(|short| {
                 let takes =
-                    |r: &&u32| offer.is_some_and(|o| o.regions.iter().any(|x| x.region == **r));
+                    |r: &&u32| offered.is_some_and(|o| o.regions.iter().any(|x| x.region == **r));
                 (short.len(), short.iter().filter(takes).count())
             });
         }
@@ -388,7 +386,7 @@ fn places(
         (works.buildable.iter().chain(works.factories.iter())).find(|o| o.kind == kind)
     });
     // The states each building that makes transport or electricity goes up in.
-    let makers: Vec<(u16, &str, Vec<u32>)> = (works.buildable.iter().chain(&works.factories))
+    let makers: Vec<(u16, &str, Vec<u32>)> = (works.buildable.iter().chain(works.factories.iter()))
         .filter_map(|o| {
             let (g, _) = country.makes(o.kind, o.regions.first()?.region)?;
             let key = &rules.catalogue.goods[usize::from(g)].key;

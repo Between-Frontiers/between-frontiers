@@ -131,8 +131,8 @@ fn pair(ui: &mut Ui, label: &str, value: &str) {
     });
 }
 
-/// A small table: a muted head (none when empty) and one line per row. It scrolls sideways in a
-/// window too narrow for it.
+/// A small table: a muted head (none when empty) and one line per row. In a window too narrow for
+/// it the widest columns wrap, and it scrolls sideways if its words alone do not fit.
 fn table(
     ui: &mut Ui,
     id: impl std::hash::Hash + std::fmt::Debug,
@@ -152,39 +152,42 @@ fn table_linked(
     links: usize,
     link: &mut dyn FnMut(&Ui, usize, &egui::Response),
 ) -> egui::Response {
+    let font = sans(size::SMALL);
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0).max(head.len());
+    let asks: Vec<(f32, f32)> = (0..columns)
+        .map(|i| {
+            widest(
+                ui,
+                head.get(i)
+                    .into_iter()
+                    .chain(rows.iter().filter_map(|r| r.get(i))),
+            )
+        })
+        .collect();
+    let (gap, widths) = bf_ui_kit::tables::fit_columns(&asks, ui.available_width());
     egui::ScrollArea::horizontal()
         .id_salt(&id)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             egui::Grid::new(ui.scope_id().with(&id))
-                .spacing(vec2(space::MD, space::XS))
+                .spacing(vec2(gap, space::XS))
                 .min_row_height(0.0)
                 .show(ui, |ui| {
-                    let cell = |ui: &mut Ui, text: &str, tint| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(text).font(sans(size::SMALL)).color(tint),
-                            )
-                            .wrap_mode(egui::TextWrapMode::Extend),
-                        );
-                    };
-                    for h in head {
-                        cell(ui, h, color::TEXT_MUTED);
+                    let text = |c: &str| RichText::new(c).font(font.clone());
+                    for (i, h) in head.iter().enumerate() {
+                        let label = egui::Label::new(text(h).color(color::TEXT_MUTED));
+                        in_column(ui, (asks[i].0, widths[i]), label);
                     }
                     if !head.is_empty() {
                         ui.end_row();
                     }
                     for (n, r) in rows.iter().enumerate() {
                         for (i, c) in r.iter().enumerate() {
+                            let column = (asks[i].0, widths[i]);
                             if i == 0 && n < links {
-                                let cell = ui
-                                    .add(
-                                        egui::Label::new(
-                                            RichText::new(c).font(sans(size::SMALL)).underline(),
-                                        )
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .sense(egui::Sense::click()),
-                                    )
+                                let label = egui::Label::new(text(c).underline())
+                                    .sense(egui::Sense::click());
+                                let cell = in_column(ui, column, label)
                                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                                 link(ui, n, &cell);
                                 continue;
@@ -194,7 +197,7 @@ fn table_linked(
                             } else {
                                 color::TEXT
                             };
-                            cell(ui, c, tint);
+                            in_column(ui, column, egui::Label::new(text(c).color(tint)));
                         }
                         ui.end_row();
                     }
@@ -202,6 +205,31 @@ fn table_linked(
                 .response
         })
         .inner
+}
+
+/// What a column of these texts asks of [`bf_ui_kit::tables::fit_columns`].
+fn widest<'a>(ui: &Ui, texts: impl Iterator<Item = &'a String>) -> (f32, f32) {
+    let font = sans(size::SMALL);
+    texts
+        .map(|t| bf_ui_kit::tables::word_widths(ui, t, &font))
+        .fold((0.0, 0.0), |a, b| (a.0.max(b.0), a.1.max(b.1)))
+}
+
+/// A cell of a table, whose column `asks` for a width and gets `width`: it wraps only in one that
+/// got less.
+pub(super) fn in_column(
+    ui: &mut Ui,
+    (asks, width): (f32, f32),
+    label: egui::Label,
+) -> egui::Response {
+    if width + 0.5 >= asks {
+        return ui.add(label.wrap_mode(egui::TextWrapMode::Extend));
+    }
+    ui.vertical(|ui| {
+        ui.set_max_width(width);
+        ui.add(label.wrap())
+    })
+    .inner
 }
 
 fn names(i18n: &I18n, tags: &[String]) -> String {
@@ -292,6 +320,7 @@ pub fn show(
                         out.commands.extend(o.commands);
                         out.gap |= o.gap;
                         out.frame = o.frame;
+                        out.peace = o.peace;
                     });
                 return;
             }
@@ -1618,55 +1647,58 @@ fn segments(ui: &mut Ui, i18n: &I18n, world: Option<&World>, v: &WarView, f: &Fr
     head.extend(supplied.then_some("war-seg-col-supply"));
     head.extend(taken.then_some("war-seg-col-taken"));
     bf_ui_kit::small(ui, &i18n.tr("war-segments-hint"));
+    let head: Vec<Cell> = head
+        .iter()
+        .map(|h| Cell {
+            tint: color::TEXT_MUTED,
+            ..Cell::new(i18n.tr(h), String::new())
+        })
+        .collect();
+    let rows = f.segments.iter().map(|s| {
+        let states = i18n.tr_args(
+            "war-segment",
+            &[
+                ("ours", arg(state_name(i18n, world, s.ours))),
+                ("theirs", arg(state_name(i18n, world, s.theirs))),
+            ],
+        );
+        let lost = [s.losses[0], s.losses[1]].map(|n| i18n.int(n as i64));
+        let mut row = vec![
+            Cell::new(states, String::new()),
+            segment_power(i18n, s),
+            Cell::new(us_them(i18n, lost), String::new()),
+            segment_advance(i18n, s),
+            segment_density(i18n, v, s),
+            segment_dug(i18n, v, s),
+        ];
+        row.extend(supplied.then(|| segment_route(i18n, world, s)));
+        row.extend(taken.then(|| segment_taken(i18n, s)));
+        row
+    });
+    let columns = head.len();
+    let cells: Vec<Vec<Cell>> = std::iter::once(head).chain(rows).collect();
+    let asks: Vec<(f32, f32)> = (0..columns)
+        .map(|i| widest(ui, cells.iter().map(|r| &r[i].text)))
+        .collect();
+    let (gap, widths) = bf_ui_kit::tables::fit_columns(&asks, ui.available_width());
     egui::ScrollArea::horizontal()
         .id_salt(("war-segments", &f.enemy))
         .auto_shrink([false, true])
         .show(ui, |ui| {
             egui::Grid::new(ui.scope_id().with(("war-segments", &f.enemy)))
-                .num_columns(head.len())
-                .spacing(vec2(space::MD, space::XS))
+                .num_columns(columns)
+                .spacing(vec2(gap, space::XS))
                 .min_row_height(0.0)
                 .striped(true)
                 .show(ui, |ui| {
-                    let cell = |ui: &mut Ui, c: Cell| {
-                        let text = RichText::new(c.text).font(sans(size::SMALL)).color(c.tint);
-                        let label = egui::Label::new(text).wrap_mode(egui::TextWrapMode::Extend);
-                        let shown = ui.add(label);
-                        if !c.tip.is_empty() {
-                            shown.on_hover_text(bf_ui_kit::tooltip_text(&c.tip));
-                        }
-                    };
-                    for h in &head {
-                        let tint = color::TEXT_MUTED;
-                        cell(
-                            ui,
-                            Cell {
-                                tint,
-                                ..Cell::new(i18n.tr(h), String::new())
-                            },
-                        );
-                    }
-                    ui.end_row();
-                    for s in &f.segments {
-                        let states = i18n.tr_args(
-                            "war-segment",
-                            &[
-                                ("ours", arg(state_name(i18n, world, s.ours))),
-                                ("theirs", arg(state_name(i18n, world, s.theirs))),
-                            ],
-                        );
-                        cell(ui, Cell::new(states, String::new()));
-                        cell(ui, segment_power(i18n, s));
-                        let lost = [s.losses[0], s.losses[1]].map(|n| i18n.int(n as i64));
-                        cell(ui, Cell::new(us_them(i18n, lost), String::new()));
-                        cell(ui, segment_advance(i18n, s));
-                        cell(ui, segment_density(i18n, v, s));
-                        cell(ui, segment_dug(i18n, v, s));
-                        if supplied {
-                            cell(ui, segment_route(i18n, world, s));
-                        }
-                        if taken {
-                            cell(ui, segment_taken(i18n, s));
+                    for row in cells {
+                        for (i, c) in row.into_iter().enumerate() {
+                            let text = RichText::new(c.text).font(sans(size::SMALL)).color(c.tint);
+                            let label = egui::Label::new(text);
+                            let shown = in_column(ui, (asks[i].0, widths[i]), label);
+                            if !c.tip.is_empty() {
+                                shown.on_hover_text(bf_ui_kit::tooltip_text(&c.tip));
+                            }
                         }
                         ui.end_row();
                     }

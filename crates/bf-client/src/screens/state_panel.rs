@@ -24,6 +24,8 @@ pub struct Response {
     pub close_state: Option<(u32, u16, u16)>,
     /// A production method fixed or handed back, or its technology to look at.
     pub method: Option<super::methods::Act>,
+    /// Where the section of the occupation leads.
+    pub occupation: Option<super::occupation::Act>,
 }
 
 fn pct(i18n: &I18n, x: f64) -> String {
@@ -67,9 +69,19 @@ pub fn show(
     year: i32,
     mine: bool,
     methods: Option<&crate::methods_view::MethodsView>,
+    occupation: Option<&super::occupation::Here<'_>>,
 ) -> Response {
     let mut out = Response::default();
     ui.spacing_mut().item_spacing.y = space::MD;
+    // Held by another country: before anything else of the state.
+    if let Some(h) = occupation {
+        out.occupation = super::occupation::section(ui, i18n, h);
+        // FN7: the resistance against the occupier here.
+        if let Some(r) = figures.and_then(|f| f.resistance.as_ref()) {
+            resistance(ui, i18n, r);
+        }
+        bf_ui_kit::divider(ui);
+    }
     let Some(f) = figures.filter(|f| f.known) else {
         bf_ui_kit::muted(ui, &i18n.tr("state-panel-none"));
         return out;
@@ -326,12 +338,6 @@ pub fn show(
     // N8 and N11: the fallout of a nuclear strike here, and the deaths it committed.
     if f.fallout > 0 || f.committed > 0 {
         fallout(ui, i18n, f);
-        bf_ui_kit::divider(ui);
-    }
-
-    // FN7: the resistance against the occupier here.
-    if let Some(r) = &f.resistance {
-        resistance(ui, i18n, r);
         bf_ui_kit::divider(ui);
     }
 

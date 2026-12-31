@@ -63,6 +63,9 @@ pub enum Kind {
     Slump,
     Fiscal,
     Ammunition,
+    StateLost,
+    GarrisonShort,
+    ResistanceGrowing,
     RivalMobilized,
     AgendaAgainst,
     PushAgainst,
@@ -75,6 +78,7 @@ pub enum Kind {
     Law,
     Character,
     SlumpOver,
+    StateTaken,
     Technology,
     LargeWork,
     CampaignEnded,
@@ -102,6 +106,9 @@ impl Kind {
             Kind::Slump => "slump",
             Kind::Fiscal => "fiscal",
             Kind::Ammunition => "ammunition",
+            Kind::StateLost => "state-lost",
+            Kind::GarrisonShort => "garrison-short",
+            Kind::ResistanceGrowing => "resistance-growing",
             Kind::RivalMobilized => "rival-mobilized",
             Kind::AgendaAgainst => "agenda-against",
             Kind::PushAgainst => "push-against",
@@ -114,6 +121,7 @@ impl Kind {
             Kind::Law => "law",
             Kind::Character => "character",
             Kind::SlumpOver => "slump-over",
+            Kind::StateTaken => "state-taken",
             Kind::Technology => "technology",
             Kind::LargeWork => "large-work",
             Kind::CampaignEnded => "campaign-ended",
@@ -161,6 +169,30 @@ pub enum What {
     SlumpOver(u32),
     /// The share of the ammunition asked for that the front gets.
     Ammunition(f64),
+    /// A state (map state id) that fell, and the country it was taken from.
+    StateTaken {
+        state: u16,
+        owner: String,
+    },
+    /// One of ours that fell, and who took it.
+    StateLost {
+        state: u16,
+        by: String,
+    },
+    /// The states whose garrison is short, the one that asks most first, and the men of all the
+    /// land held: kept, needed.
+    GarrisonShort {
+        states: Vec<u16>,
+        kept: u64,
+        need: u64,
+    },
+    /// The states where the resistance grows, the most hostile first, with its hostility per
+    /// mille and what a week adds.
+    ResistanceGrowing {
+        states: Vec<u16>,
+        level: i32,
+        trend: i32,
+    },
     RivalMobilized {
         rival: String,
         /// The country has forces or a reserve to mobilize.
@@ -193,6 +225,8 @@ pub enum What {
     LargeWork {
         building: String,
         state: u16,
+        /// Whose work: the player's country.
+        country: String,
     },
     /// Indices in the catalogue of laws.
     Law {
@@ -214,6 +248,10 @@ pub enum Goto {
     /// An entry of the Agendas, by its id.
     Entry(String),
     War,
+    /// The panel of a state (map state id), framed on the map.
+    State(u16),
+    /// The order of garrisons, with what is missing filled in.
+    Garrison,
     Supplies,
     Mobilize,
     Money,
@@ -346,6 +384,14 @@ pub struct Reader {
 struct Memory {
     stages: Option<Vec<Stage>>,
     works: Option<Works>,
+    held: Option<Held>,
+}
+
+/// The states occupied at one reading: those the player holds, and the player's others hold.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Held {
+    ours: Vec<u16>,
+    lost: Vec<u16>,
 }
 
 /// The largest public work in the queue at one reading of it.
@@ -660,6 +706,7 @@ fn read(snap: &Snapshot, proposals: bool, memory: &mut Memory) -> Reading {
     let mut out = Vec::new();
     if snap.player.is_some() {
         conflicts(snap, &mut out);
+        occupation(snap, memory, &mut out);
         entries(snap, &mut out);
         against(snap, &mut out);
         offers(snap, proposals, &mut out);
@@ -765,6 +812,95 @@ fn conflicts(snap: &Snapshot, out: &mut Vec<Event>) {
             Nature::Bad,
             What::Ammunition(a.share),
             Goto::Supplies,
+        ));
+    }
+}
+
+/// The hostility from which its growth is worth a notice, per mille.
+const HOSTILE: i32 = 150;
+
+/// The land that changed hands since the last look, and what the land the player holds lacks.
+fn occupation(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
+    let Some(me) = &snap.player else {
+        return;
+    };
+    let view = snap.occupation.as_deref();
+    let all = || view.iter().flat_map(|v| &v.states);
+    let now = Held {
+        ours: all().filter(|s| s.by == *me).map(|s| s.state).collect(),
+        lost: all().filter(|s| s.owner == *me).map(|s| s.state).collect(),
+    };
+    let on = snap.date;
+    if let Some(was) = &memory.held {
+        for s in all() {
+            let key = |what: &str| format!("{what}.{}.{}", s.state, on.to_days());
+            if s.by == *me && !was.ours.contains(&s.state) {
+                out.push(news(
+                    key("taken"),
+                    Kind::StateTaken,
+                    Nature::Good,
+                    What::StateTaken {
+                        state: s.state,
+                        owner: s.owner.clone(),
+                    },
+                    Goto::State(s.state),
+                    on,
+                ));
+            }
+            if s.owner == *me && !was.lost.contains(&s.state) {
+                out.push(news(
+                    key("lost"),
+                    Kind::StateLost,
+                    Nature::Bad,
+                    What::StateLost {
+                        state: s.state,
+                        by: s.by.clone(),
+                    },
+                    Goto::State(s.state),
+                    on,
+                ));
+            }
+        }
+    }
+    if memory.held.as_ref() != Some(&now) {
+        memory.held = Some(now);
+    }
+    let Some(view) = view else {
+        return;
+    };
+    let mut short: Vec<_> = view
+        .held_by(me)
+        .filter(|s| s.garrisoned().short())
+        .collect();
+    short.sort_by_key(|s| std::cmp::Reverse(s.need));
+    if !short.is_empty() {
+        out.push(situation(
+            "garrison".into(),
+            Kind::GarrisonShort,
+            Nature::Bad,
+            What::GarrisonShort {
+                kept: short.iter().map(|s| s.kept).sum(),
+                need: short.iter().map(|s| s.need).sum(),
+                states: short.iter().map(|s| s.state).collect(),
+            },
+            Goto::Garrison,
+        ));
+    }
+    let mut hostile: Vec<_> = (view.held_by(me))
+        .filter(|s| s.trend > 0 && (HOSTILE..1000).contains(&s.resistance))
+        .collect();
+    hostile.sort_by_key(|s| std::cmp::Reverse(s.resistance));
+    if let Some(worst) = hostile.first() {
+        out.push(situation(
+            "resistance".into(),
+            Kind::ResistanceGrowing,
+            Nature::Bad,
+            What::ResistanceGrowing {
+                states: hostile.iter().map(|s| s.state).collect(),
+                level: worst.resistance,
+                trend: worst.trend,
+            },
+            Goto::State(worst.state),
         ));
     }
 }
@@ -1158,6 +1294,7 @@ fn works(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
                 What::LargeWork {
                     building: l.building,
                     state: l.state,
+                    country: snap.player.clone().unwrap_or_default(),
                 },
                 Goto::Works,
                 d,

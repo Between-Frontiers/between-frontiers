@@ -323,6 +323,8 @@ pub struct World {
     pub live_blocs: Option<std::sync::Arc<crate::blocs_view::BlocsView>>,
     /// Live: who holds what in every war, for the "War" lens.
     pub live_control: Option<std::sync::Arc<crate::war_view::ControlView>>,
+    /// The occupied states, with their garrisons and resistance.
+    pub live_occupation: Option<std::sync::Arc<crate::occupation_view::OccupationView>>,
     /// Live: the player's drawn fronts, for the "Fronts" lens.
     pub live_fronts: Option<std::sync::Arc<crate::fronts_view::FrontsView>>,
     /// The front being drawn on the map (its id, or `None` for a new one) and its states.
@@ -502,6 +504,7 @@ impl World {
             live_influence: None,
             live_blocs: None,
             live_control: None,
+            live_occupation: None,
             live_fronts: None,
             live_front_draft: None,
             live_pick: None,
@@ -746,6 +749,7 @@ impl World {
         self.live_influence = None;
         self.live_blocs = None;
         self.live_control = None;
+        self.live_occupation = None;
         self.live_pick = None;
         self.live_build = None;
         self.live_trade = None;

@@ -260,8 +260,8 @@ fn goods(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         let (label, tip) = (i18n.tr("trade-lens-close"), i18n.tr("trade-lens-close-tip"));
         let b = bf_ui_kit::close_button(ui, &label, &tip);
         out.close |= b.clicked() || keys::single(ui, "trade.close", 'X', b.rect);
-        let table = Button::ghost(&i18n.tr("trade-lens-table"));
-        let b = table.size(ButtonSize::Small).show(ui);
+        let label = i18n.tr("trade-lens-table");
+        let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
         let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("trade-lens-table-tip")));
         out.to_table |= b.clicked() || keys::single(ui, "trade.table", 'T', b.rect);
     });
@@ -590,7 +590,8 @@ fn fact(ui: &mut Ui, what: &str, says: &str, tip: &str) {
         ui,
         |ui| bf_ui_kit::small(ui, what),
         |ui| {
-            let right = egui::Layout::right_to_left(egui::Align::Center);
+            // From the top: centred, the line would take the whole height left in the sheet.
+            let right = egui::Layout::top_down(egui::Align::Max);
             ui.with_layout(right, |ui| bf_ui_kit::body(ui, says)).inner
         },
     );
@@ -816,8 +817,8 @@ fn sheet(
         bf_ui_kit::small(ui, &line);
         // What the union covers is said once, each way it was granted.
         let covered = |v: &[bf_sim::treaty::TariffTerm]| super::trade::said(i18n, v).covered;
-        let (theirs, ours) = (covered(&c.terms_to_us), covered(&c.terms_to_it));
-        let ours_too = ours.filter(|o| theirs.as_ref() != Some(o));
+        let (theirs, given) = (covered(&c.terms_to_us), covered(&c.terms_to_it));
+        let ours_too = given.filter(|o| theirs.as_ref() != Some(o));
         for line in theirs.into_iter().chain(ours_too) {
             bf_ui_kit::small(ui, &line);
         }

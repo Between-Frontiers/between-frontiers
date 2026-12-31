@@ -103,12 +103,14 @@ fn open_page_id() -> egui::Id {
 }
 
 /// Where a link of another window leads the folder.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Opening {
     page: Page,
     step: Step,
     /// The whole queue open over the catalogue.
     queue: bool,
+    /// The sheet of a type, with the elements to order filled in.
+    order: Option<(String, u32)>,
     /// The page keeps the way back to the technology tree.
     from_research: bool,
 }
@@ -151,6 +153,18 @@ pub fn open_orders(ctx: &egui::Context) {
     );
 }
 
+/// [`open_orders`] on the sheet of `unit`, with `count` elements asked for and nothing ordered.
+pub fn open_order(ctx: &egui::Context, unit: String, count: u32) {
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            order: Some((unit, count)),
+            ..Default::default()
+        },
+    );
+}
+
 /// [`open_orders`] with the whole queue open over the catalogue.
 pub fn open_queue(ctx: &egui::Context) {
     open(
@@ -169,6 +183,9 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     if let Some(to) = ui.data_mut(|d| d.remove_temp::<Opening>(open_page_id())) {
         if to.step == Step::Orders {
             super::orders::enter(cx.orders);
+            if let Some((unit, count)) = &to.order {
+                super::orders::draft(cx.orders, unit, *count);
+            }
         }
         cx.orders.page = to.page;
         cx.orders.step = to.step;

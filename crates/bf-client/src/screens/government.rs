@@ -238,6 +238,8 @@ pub struct TabContext<'a> {
     pub open_technology: &'a mut Option<String>,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
+    /// The link to the orders of the fronts, in the "Fronts" tab of the war window, was pressed.
+    pub open_fronts: &'a mut bool,
     /// The link to the war's support, at the top of the war window, was pressed.
     pub open_war: &'a mut bool,
     /// A link to the entry of the forces in the Agendas was pressed.
@@ -266,6 +268,8 @@ pub struct GovernmentResponse {
     pub open_technology: Option<String>,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
+    /// Open the war window at its "Fronts" tab, where the orders are given.
+    pub open_fronts: bool,
     /// Open the war window at the top, on the support.
     pub open_war: bool,
     /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
@@ -288,7 +292,7 @@ pub(super) const SCROLL_GUTTER: f32 = 16.0;
 /// pointer.
 const WINDOW: Vec2 = FolderRoom::SIZE;
 
-/// The laws alone are wider, from the same corner: a table of alternatives stands between the list
+/// The laws alone are wider, with the same middle: a table of alternatives stands between the list
 /// and the groups.
 const WIDE_WINDOW: Vec2 = FolderRoom::WIDE;
 
@@ -435,6 +439,7 @@ pub fn show(
             open_research: &mut out.open_research,
             open_technology: &mut out.open_technology,
             open_routes: &mut out.open_routes,
+            open_fronts: &mut out.open_fronts,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,

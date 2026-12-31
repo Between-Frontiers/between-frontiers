@@ -238,33 +238,133 @@ fn escape_and_the_key_of_the_government_close() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// All from one corner, and from where the player left the last one moved.
+/// The folders that ask for less width, and those that ask for more or for all there is.
+const NARROW: [&str; 3] = ["Budget", "Economy", "Defence"];
+const WIDER: [&str; 2] = ["Laws", "Research"];
+
+/// The middle of the top.
+fn top(r: Rect) -> Pos2 {
+    Pos2::new(r.center().x, r.top())
+}
+
+/// What the folders may lie over: all the screen but the rack and its margin.
+fn free(h: &Harness<'_, App>) -> Rect {
+    let margin = bf_ui_kit::tokens::space::LG;
+    let screen = h.ctx.content_rect();
+    let left = rack(h).expect("the rack").right() + margin;
+    Rect::from_min_max(
+        Pos2::new(left, screen.top()),
+        screen.max - vec2(margin, 0.0),
+    )
+}
+
+fn mark(h: &Harness<'_, App>) -> Pos2 {
+    let all = nodes(h);
+    let mark = all.iter().find(|n| n.label == HANDLE);
+    mark.expect("a mark").rect.center()
+}
+
+/// All with one middle, that of the room beside the rack; and with the one the player left the
+/// last folder with, whatever their width: the wide ones are pushed into the screen, and the next
+/// narrow one is back where the player left it.
 #[test]
-fn every_folder_opens_at_the_same_corner() {
+fn every_folder_opens_with_the_same_middle() {
     for size in [vec2(1280.0, 720.0), vec2(1920.0, 1080.0)] {
-        let (mut h, user) = opened(&format!("corner-{}", size.x), size);
-        let mut corner = None;
-        for moved in [false, true] {
-            if moved {
-                let layout = &mut h.state_mut().shared.hud.layout;
-                let place = WindowPlace {
-                    offset: [40.0, 20.0],
-                    size: None,
-                };
-                layout.set_folder(FOLDER, place);
-                h.run_steps(2);
-                corner = corner.map(|c: Pos2| c + vec2(40.0, 20.0));
+        let (mut h, user) = opened(&format!("middle-{}", size.x), size);
+        let mut out = Vec::new();
+        let room = free(&h);
+        click(&mut h, NARROW[0]);
+        let narrow = drawn(&h)[0].1;
+        press(&mut h, ESCAPE);
+        // How far a narrow one goes with its edge on that of the screen.
+        let edge = room.right() - narrow.right();
+        let home = Pos2::new(room.center().x, narrow.top());
+        assert!(
+            (top(narrow) - home).length() < 1.0,
+            "{narrow:?} in {room:?}"
+        );
+        for by in [
+            vec2(0.0, 0.0),
+            vec2(-20.0, 12.0),
+            vec2(edge - 4.0, 30.0),
+            vec2(4.0 - edge, 30.0),
+            vec2(edge + 90.0, 40.0),
+        ] {
+            if by != vec2(0.0, 0.0) {
+                click(&mut h, NARROW[0]);
+                let at = mark(&h);
+                pen_case::drag(&mut h, &[at, at + by * 0.5, at + by]);
+                press(&mut h, ESCAPE);
             }
-            for (icon, ..) in RACK {
-                click(&mut h, icon);
-                let at = drawn(&h)[0].1.min;
-                let want = *corner.get_or_insert(at);
-                assert!((at - want).length() < 1.0, "{icon} at {at:?}, not {want:?}");
+            let want = home + by;
+            for wide in WIDER {
+                for first in NARROW {
+                    click(&mut h, first);
+                    let r = drawn(&h)[0].1;
+                    if (top(r) - want).length() > 1.5 {
+                        out.push(format!("{size} {by:?}: {first} at {r:?}, not {want:?}"));
+                    }
+                }
+                click(&mut h, wide);
+                let r = drawn(&h)[0].1;
+                // Whole on the screen, but for as much as the player left the narrow one out.
+                let (low, high) = (room.left(), room.right() + (by.x - edge).max(0.0));
+                let x = want
+                    .x
+                    .min(high - r.width() / 2.0)
+                    .max(low + r.width() / 2.0);
+                if (top(r) - Pos2::new(x, want.y)).length() > 1.5 {
+                    out.push(format!(
+                        "{size} {by:?}: {wide} at {r:?}, not {x} {}",
+                        want.y
+                    ));
+                }
+                if r.left() < low - 0.5 {
+                    out.push(format!("{size} {by:?}: {wide} over the rack, {r:?}"));
+                }
             }
             press(&mut h, ESCAPE);
+            h.state_mut()
+                .shared
+                .hud
+                .layout
+                .set_folder(FOLDER, WindowPlace::default());
+            h.run_steps(2);
         }
+        for (icon, ..) in RACK {
+            click(&mut h, icon);
+            let at = top(drawn(&h)[0].1);
+            if (at - home).length() > 1.0 {
+                out.push(format!("{size} {icon} at {at:?}, not {home:?}"));
+            }
+        }
+        assert!(out.is_empty(), "{}", out.join("\n"));
         let _ = std::fs::remove_dir_all(&user);
     }
+}
+
+/// Made larger or smaller by its corner, a folder keeps its left and its top under the hand, and
+/// the next one opens with the middle it was left with.
+#[test]
+fn a_folder_resized_keeps_its_left() {
+    let (mut h, user) = opened("resized", vec2(1920.0, 1080.0));
+    click(&mut h, "Economy");
+    let mut was = drawn(&h)[0].1;
+    for by in [vec2(-120.0, -60.0), vec2(90.0, 30.0), vec2(0.0, -20.0)] {
+        let grip = was.max - vec2(6.0, 6.0);
+        pen_case::drag(&mut h, &[grip, grip + by * 0.5, grip + by]);
+        let now = drawn(&h)[0].1;
+        assert!((now.min - was.min).length() < 1.0, "{was:?} to {now:?}");
+        assert!(
+            (now.max - was.max - by).length() < 2.0,
+            "{was:?} to {now:?}"
+        );
+        was = now;
+    }
+    click(&mut h, "Defence");
+    let next = drawn(&h)[0].1;
+    assert!((top(next) - top(was)).length() < 1.0, "{next:?}, {was:?}");
+    let _ = std::fs::remove_dir_all(&user);
 }
 
 /// A demand half written comes back after another folder took its place, and after a link opened
@@ -363,6 +463,10 @@ fn a_folder_moves_by_all_but_its_controls() {
     let by = vec2(60.0, 40.0);
     for size in [vec2(1280.0, 720.0), vec2(1920.0, 1080.0)] {
         let (mut h, user) = opened(&format!("move-{}", size.x), size);
+        // A step of the harness takes a quarter of a second: two clicks are a second and a half
+        // apart.
+        h.ctx
+            .options_mut(|o| o.input_options.max_double_click_delay = 2.0);
         let mut out = Vec::new();
         let mut tabs = 0;
         for (icon, ..) in RACK {

@@ -516,6 +516,7 @@ pub struct Button<'a> {
     align_left: bool,
     icon: Option<Icon>,
     menu: Option<bool>,
+    fold: Option<bool>,
     end: Option<&'a str>,
     faint: bool,
     held: bool,
@@ -533,6 +534,7 @@ impl<'a> Button<'a> {
             align_left: false,
             icon: None,
             menu: None,
+            fold: None,
             end: None,
             faint: false,
             held: false,
@@ -599,6 +601,12 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// The title of what folds under it, `open` now or not: the mark comes before the label.
+    pub fn folds(mut self, open: bool) -> Self {
+        self.fold = Some(open);
+        self
+    }
+
     /// A short value at the right edge, quieter than the label: the year of a row in a list.
     pub fn end(mut self, end: Option<&'a str>) -> Self {
         self.end = end;
@@ -640,7 +648,9 @@ impl<'a> Button<'a> {
 
         const ICON: f32 = 16.0;
         const MENU: f32 = 8.0;
-        let before = self.icon.map_or(0.0, |_| ICON + space::SM);
+        const FOLD: f32 = 8.0;
+        let folds = self.fold.map_or(0.0, |_| FOLD + space::SM);
+        let before = folds + self.icon.map_or(0.0, |_| ICON + space::SM);
         let end = self.end.map(|e| {
             ui.painter()
                 .layout_no_wrap(e.to_owned(), sans(size::SMALL), Color32::PLACEHOLDER)
@@ -774,8 +784,12 @@ impl<'a> Button<'a> {
         let label_h = label.size().y;
         let left = x_of(label_w + before + after);
         let middle = top + label_h / 2.0;
+        if let Some(open) = self.fold {
+            let at = egui::pos2(left + FOLD / 2.0, middle);
+            crate::icons::fold_mark(ui.painter(), at, open, text);
+        }
         if let Some(icon) = self.icon {
-            let at = egui::pos2(left + ICON / 2.0, middle);
+            let at = egui::pos2(left + folds + ICON / 2.0, middle);
             crate::icons::paint_icon(
                 ui,
                 icon,

@@ -14,6 +14,7 @@ mod shots;
 mod union_case;
 
 use bf_client::trade_lens::Way;
+use egui_kittest::kittest::Queryable;
 use pick_case::{H, game, game_mut, until};
 use shots::{click_containing, click_label, harness, root, shot, write_campaign};
 
@@ -60,8 +61,16 @@ fn walk(h: &mut H, end: &str) {
     assert!(until(h, weighed), "no offers");
     settle(h);
     shot(h, THEME, &format!("c-country-{end}"));
-    let _ = click_label(h, "+") && click_label(h, "+");
+    for _ in 0..2 {
+        let more = egui_kittest::kittest::by().label("+");
+        let more = h.query_all(more).last().expect("the step of the tariff");
+        more.scroll_to_me();
+        h.run_steps(8);
+        assert!(click_label(h, "+"), "the step went away");
+    }
     settle(h);
+    let apply = egui_kittest::kittest::by().label("Aplicar");
+    assert!(h.query_all(apply).next().is_some(), "nothing to apply");
     shot(h, THEME, &format!("d-tariff-{end}"));
     game_mut(h).trade_lens().unwrap().way = Way::Buy;
     game_mut(h).trade_lens().unwrap().back();

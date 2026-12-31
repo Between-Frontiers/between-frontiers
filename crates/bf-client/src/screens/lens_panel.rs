@@ -714,6 +714,9 @@ fn legend(
         // The one mark of the political map that no name on it explains.
         let glow = bf_ui_kit::palette::map::trade_glow(255).to_array();
         swatch(ui, glow, false, &i18n.tr("legend-trade-zone"));
+        if world.live_occupation.is_some() {
+            occupation_legend(ui, i18n);
+        }
         return None;
     }
     if current == Lens::Sea {
@@ -1736,6 +1739,21 @@ fn influence_tip(
 
 /// The bloc under the pointer, and the others of the kind it is in.
 /// The war lens: what the colours say.
+/// The occupied land on the political map, and the colours of its garrisons.
+fn occupation_legend(ui: &mut Ui, i18n: &I18n) {
+    use crate::occupation_view::Garrisoned;
+    let c = map_colors::ANY_COUNTRY;
+    swatch(ui, [c.0, c.1, c.2, 255], true, &i18n.tr("legend-occupied"));
+    for (of, key) in [
+        (Garrisoned::Whole, "legend-garrison-whole"),
+        (Garrisoned::Short, "legend-garrison-short"),
+        (Garrisoned::VeryShort, "legend-garrison-very-short"),
+    ] {
+        let colour = crate::map::garrison_marks::colour(of).to_array();
+        swatch(ui, colour, false, &i18n.tr(key));
+    }
+}
+
 fn war_legend(ui: &mut Ui, i18n: &I18n, world: &World) {
     let Some(v) = world.live_control.as_deref() else {
         bf_ui_kit::small(ui, &i18n.tr("legend-war-none"));

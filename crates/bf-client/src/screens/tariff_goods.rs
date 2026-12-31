@@ -825,7 +825,7 @@ fn line(
             // Not in the frame of the Enter that found it, which would close the field again.
             if found && st.edit && !ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 st.edit = false;
-                gov_ui::open_typed(ui, &id, &value);
+                gov_ui::open_typed(ui, &id, row, &value);
             }
             let out = stepper_typed(
                 ui,
