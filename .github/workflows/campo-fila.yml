@@ -15,33 +15,20 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: sale
-            sha: '16537812adabbac37e4c2c02b497f52455e3bacc'
+          - branch: sale2
+            sha: '2eb54867f7531c410ade6f28ed4ea61094277b60'
             part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test state_sales --test treasury_builds_own --test state_industry --test command_order --test wiki_reference --test profiles --test last_plant --test world_schema'
-          - branch: sale
-            sha: '16537812adabbac37e4c2c02b497f52455e3bacc'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test state_levels_obey --test state_sales --test treasury_builds_own --test state_industry --test command_order --test wiki_reference --test profiles --test last_plant --test world_schema --test farms_and_trades'
+          - branch: sale2
+            sha: '2eb54867f7531c410ade6f28ed4ea61094277b60'
             part: clippy
             args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: sale
-            sha: '16537812adabbac37e4c2c02b497f52455e3bacc'
+          - branch: sale2
+            sha: '2eb54867f7531c410ade6f28ed4ea61094277b60'
             part: client
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test player_commands --test i18n_keys'
-          - branch: sale
-            sha: '16537812adabbac37e4c2c02b497f52455e3bacc'
-            part: rd1-10
-            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
-          - branch: supply
-            sha: '3d023e8b3dcb3fb8c9fbeed6a539020fc529885c'
-            part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test supply_contracts --test trade_money --test trade_by_pair --test wiki_reference --test profiles --test blockade --test world_schema'
-          - branch: supply
-            sha: '3d023e8b3dcb3fb8c9fbeed6a539020fc529885c'
-            part: clippy
-            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-bench --tests -- -D warnings'
-          - branch: supply
-            sha: '3d023e8b3dcb3fb8c9fbeed6a539020fc529885c'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --lib --test player_commands --test i18n_keys --test state_sale_layout --test state_panel_layout --test drawing_ratchet --test style_tokens --test governing_layout --test refused_order_notice'
+          - branch: sale2
+            sha: '2eb54867f7531c410ade6f28ed4ea61094277b60'
             part: rd1-10
             args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
