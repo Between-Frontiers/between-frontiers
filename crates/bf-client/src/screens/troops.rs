@@ -808,7 +808,11 @@ fn panel(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, hovered: &mut Option<Spot>
     if let Some(alike) = lens.alike.clone() {
         if let Some(g) = here.iter().find(|g| g.alike == alike) {
             title(ui, i18n, lens, Some(vec![f.name(&at), kind(f, g)]), out);
-            return one_by_one(ui, f, lens, &at, g, out);
+            // On a short screen the orders at the foot go under the edge: the page rolls.
+            let bottom = ui.max_rect().bottom();
+            return dossier::scroll(ui, ("troops-one", at.clone()), |ui| {
+                one_by_one(ui, f, lens, (&at, bottom), g, out);
+            });
         }
         lens.alike = None;
     }
@@ -1480,9 +1484,25 @@ fn theatre_page(
     }
 }
 
+/// The height a list of the fewest rows takes with the orders under it.
+const ORDERS_FIT: f32 = 460.0;
+
 /// A group one by one: a page of rows that fits the panel, and the orders over those chosen.
-fn one_by_one(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, at: &Spot, g: &Group, out: &mut Shut) {
+fn one_by_one(
+    ui: &mut Ui,
+    f: &Frame<'_>,
+    lens: &mut Lens,
+    (at, bottom): (&Spot, f32),
+    g: &Group,
+    out: &mut Shut,
+) {
     let i18n = f.src.i18n;
+    // The orders at the foot keep their room: the page is what is left of the panel.
+    let foot = lens.chosen.iter().any(|id| g.ids.contains(id));
+    if foot && bottom - ui.cursor().top() < ORDERS_FIT {
+        // The bar's room: it would lie over the men.
+        ui.set_max_width(ui.available_width() - space::MD);
+    }
     let asked = folded(lens.search.trim());
     let mut list: Vec<&Unit<'_>> = (g.ids.iter())
         .filter_map(|id| f.units.iter().find(|u| u.row.id == *id))
@@ -1499,8 +1519,6 @@ fn one_by_one(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, at: &Spot, g: &Group,
         Order::Number => list.sort_by_key(|u| u.row.id),
     }
     let ids: Vec<u32> = list.iter().map(|u| u.row.id).collect();
-    // The orders at the foot keep their room: the page is what is left of the panel.
-    let foot = lens.chosen.iter().any(|id| g.ids.contains(id));
     let below = control::HEIGHT_SM + space::SM + if foot { 190.0 } else { 0.0 };
     if g.ids.len() > 1 {
         let field = bf_ui_kit::text_field(ui, &mut lens.search, ui.available_width() - 28.0);
@@ -1528,7 +1546,7 @@ fn one_by_one(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, at: &Spot, g: &Group,
     let heads = ["number", "cohesion", "men"].map(|k| f.tr(&format!("troops-order-{k}")));
     ui.spacing_mut().item_spacing.y = 0.0;
     UnitRow::heads(ui, heads.each_ref().map(String::as_str));
-    let room = ui.max_rect().bottom() - ui.cursor().top() - below;
+    let room = bottom - ui.cursor().top() - below;
     let fits = ((room / UnitRow::HEIGHT).floor().max(4.0)) as usize;
     let pages = list.len().div_ceil(fits).max(1);
     lens.page = lens.page.min(pages - 1);
