@@ -87,6 +87,8 @@ fn a_front_against_a_coalition() {
             settle(&mut h);
             shot(&mut h, THEME, &format!("{n}-{what}-{me}"));
         }
+        // The lens has the tab's name: the click below is for the tab.
+        h.state_mut().shared.map_view.as_mut().unwrap().lens = Lens::Political;
         h.key_press(egui::Key::K);
         settle(&mut h);
         shot(&mut h, THEME, &format!("604-war-window-{me}"));
