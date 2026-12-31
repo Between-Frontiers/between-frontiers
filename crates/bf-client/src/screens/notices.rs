@@ -19,6 +19,7 @@ use crate::keys::{self, id};
 use crate::notices::{Event, Goto, Kind, Nature, Notice, Reader, Told, What};
 use crate::sim::Snapshot;
 use crate::text::{country_article, country_name, date_long, pct_text};
+use crate::treaty_view::Request;
 use crate::world::World;
 
 /// Notices in sight on a narrow screen and on a wide one.
@@ -235,7 +236,7 @@ fn icon(kind: Kind) -> Icon {
         Kind::Revolt | Kind::PushAgainst | Kind::Character => Icon::People,
         Kind::Slump | Kind::SlumpOver => Icon::Chart,
         Kind::Fiscal | Kind::PayrollLate | Kind::PayrollPaid => Icon::Coins,
-        Kind::Ammunition => Icon::Shield,
+        Kind::Ammunition | Kind::IdleFleet => Icon::Shield,
         Kind::StateTaken | Kind::StateLost => Icon::Map,
         Kind::GarrisonShort => Icon::Helmet,
         Kind::ResistanceGrowing => Icon::People,
@@ -266,6 +267,7 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::War => "notices-go-war",
         Goto::State(_) => "notices-go-state",
         Goto::Garrison => "notices-go-garrison",
+        Goto::Fleet => "notices-go-fleet",
         Goto::Supplies => "notices-go-supplies",
         Goto::Mobilize => "notices-go-mobilize",
         Goto::Money => "notices-go-money",
@@ -300,6 +302,11 @@ fn button(i18n: &I18n, n: &Notice) -> Option<String> {
 fn wait(i18n: &I18n, n: &Notice) -> Option<String> {
     let left = n.deadline().filter(|_| n.pressing())?.left;
     let (key, count) = match n.events.first().map(|e| &e.what) {
+        // It stays while its maker wants out: no day to answer by.
+        Some(What::PeaceOffer {
+            request: Some(Request::Stays),
+            ..
+        }) => return None,
         Some(What::PeaceOffer { days, .. }) => ("notices-left-days", *days as f64),
         _ => ("notices-left-weeks", f64::from(left)),
     };
@@ -405,7 +412,12 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             from,
             kinds,
             weeks: left,
+            guarantee,
         } => {
+            if let Some((key, to)) = guarantee {
+                let title = super::treaty_table::guarantee_text(i18n, key, from, to);
+                return (title, vec![weeks(*left as f64)]);
+            }
             let kinds: Vec<String> = kinds
                 .iter()
                 .map(|k| i18n.tr(&format!("clause-{k}")))
@@ -422,6 +434,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             offer,
             by,
             days,
+            request,
         } => {
             use crate::treaty_view::EnemyOffer;
             let (title, line) = match offer {
@@ -434,12 +447,17 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 ("date", arg(date_long(i18n, *by))),
                 ("days", Arg::Num(*days as f64)),
             ];
+            let (title, wait) = match request {
+                None => (title, i18n.tr_args("notices-answer-by", &until)),
+                Some(Request::Stays) => (title, i18n.tr("outliner-peace-stays")),
+                Some(Request::Doubts(_)) => (
+                    "outliner-peace-doubts",
+                    i18n.tr_args("outliner-peace-until", &until),
+                ),
+            };
             (
                 i18n.tr_args(title, &country),
-                vec![
-                    i18n.tr_args(line, &country),
-                    i18n.tr_args("notices-answer-by", &until),
-                ],
+                vec![i18n.tr_args(line, &country), wait],
             )
         }
         What::FolderOffer(o) => (
@@ -532,6 +550,22 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 ],
             )
         }
+        What::IdleFleet {
+            first,
+            count,
+            coast,
+        } => {
+            let n = [
+                ("n", arg(first.to_string())),
+                ("count", Arg::Num(*count as f64)),
+            ];
+            let line = if *coast {
+                "outliner-fleet-line"
+            } else {
+                "outliner-fleet-no-coast"
+            };
+            (i18n.tr_args("outliner-fleet", &n), vec![i18n.tr(line)])
+        }
         What::RivalMobilized { rival, can } => (
             i18n.tr_args("outliner-rival-mobilized", &named(i18n, "rival", rival)),
             vec![i18n.tr(if *can {
@@ -581,6 +615,11 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             (title, vec![why])
         }
         What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
+        What::PeaceGone(w) => {
+            let country = ("country", arg(country_name(i18n, &w.from)));
+            let (title, line) = super::treaty_table::withdrawn_texts(i18n, w, country);
+            (title, vec![line])
+        }
         What::TableAnswer(l) => table_answer(i18n, src.world, l),
         What::TradeDeal { deal, year, later } => trade_deal(i18n, deal, *year, *later),
         What::PartnerLeft { agreement, by } => {

@@ -9,6 +9,8 @@ mod rules_env;
 mod sea_case;
 #[path = "common/shots.rs"]
 mod shots;
+#[path = "common/war_case.rs"]
+mod war_case;
 
 use egui_kittest::kittest::{NodeT, Queryable};
 use laplace_schelling::calendar::Date;
@@ -103,6 +105,51 @@ fn navy_tab() {
         );
         assert!(press(&mut h, italy, zone), "{locale}: no enemy to pick");
         shot(&mut h, "fleet", &format!("251-fleet-draft-{name}"));
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The player's own game: Brazil, its battleships sent against Uruguay, at peace for a week and at
+/// war again, with Uruguay and with Paraguay, which has no coast.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn a_new_war_finds_them_in_port() {
+    use bf_sim::game::GameCommand;
+    let env = rules_env::rules_env();
+    let user = std::env::temp_dir().join(format!("bf-shots-idle-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let data = war_case::played(&root());
+    let names = bf_sim::data::GameData::profile(&root().join("data"), "play").expect("play");
+    env.set(&names);
+    for (enemy, size, name) in [
+        ("URY", egui::vec2(1600.0, 900.0), "ury-1600"),
+        ("PRY", egui::vec2(1280.0, 720.0), "pry-1280"),
+    ] {
+        let mut s = war_case::brazil_at_war(&data);
+        s.submit(GameCommand::SetFleetMission {
+            tag: "BRA".into(),
+            force: 1,
+            share: vec![("battleship".into(), 1000)],
+            mission: bf_sim::war::sea::FleetOrder::Blockade {
+                enemy: "URY".into(),
+            },
+        });
+        for _ in 0..21 {
+            s.sim.step();
+        }
+        sea_case::again(&mut s, enemy);
+        let home = user.join(name);
+        let save = write_campaign(&home, &s, "Porto", "BRA");
+        let mut h = harness(home.clone(), "pt-BR", size);
+        open(&mut h, save);
+        h.run_steps(8);
+        shot(&mut h, "fleet", &format!("252-idle-{name}"));
+        assert!(
+            click_containing(&mut h, "Força-tarefa 1 está no porto"),
+            "{enemy}: no notice"
+        );
+        h.run_steps(8);
+        shot(&mut h, "fleet", &format!("253-idle-navy-{name}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }

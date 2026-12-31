@@ -6,6 +6,7 @@ use laplace_schelling::Fixed;
 use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
 use rayon::prelude::*;
 
+use super::arrival::PlanPrices;
 use super::catalogue::Catalogue;
 use super::prof::{self, P};
 use super::refusal::WorkRefusal;
@@ -891,7 +892,7 @@ fn market_method(
         kind,
         unlocks,
         q.region as usize,
-        &m.price,
+        &m.plan_prices(),
         &m.buy_ratio,
         tfp,
         wage,
@@ -912,7 +913,17 @@ fn market_method(
     if let Some(me) = most {
         return Some(me as u8);
     }
-    best_method(cat, kind, unlocks, mi, &m.price, &m.buy_ratio, tfp, wage).map(|(me, _)| me)
+    best_method(
+        cat,
+        kind,
+        unlocks,
+        mi,
+        &m.plan_prices(),
+        &m.buy_ratio,
+        tfp,
+        wage,
+    )
+    .map(|(me, _)| me)
 }
 
 #[derive(Clone)]
@@ -964,7 +975,7 @@ pub struct InvestmentChanges {
 /// Value added per level per week at base prices of a method (used for capital cost).
 pub(crate) fn base_value_added(cat: &Catalogue, kind: usize, method: usize) -> Fixed {
     cat.buildings[kind].methods[method]
-        .value_added(|g| cat.goods[g].base_price)
+        .value_added_at_base(&cat.goods)
         .max(Fixed::ZERO)
 }
 
@@ -1200,7 +1211,7 @@ pub fn fixed_method(
     kind: usize,
     unlocks: &Unlocks<'_>,
     ri: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1227,7 +1238,7 @@ pub fn best_method(
     kind: usize,
     unlocks: &Unlocks<'_>,
     country: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1244,7 +1255,7 @@ pub fn best_method_with_family(
     kind: usize,
     unlocks: &Unlocks<'_>,
     country: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1271,7 +1282,7 @@ fn best_method_among(
     kind: usize,
     unlocks: &Unlocks<'_>,
     country: usize,
-    price: &[Fixed],
+    price: &PlanPrices<'_>,
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
@@ -1697,7 +1708,7 @@ impl System<GameWorld> for Investment {
                         }
                         _ => &unlocks,
                     };
-                    let price = view.plan_price(b);
+                    let price = view.plan_price();
                     let fixed = fixed_method(
                         cat,
                         world,

@@ -263,14 +263,17 @@ pub fn combat_power(mil: &Military, war: &WarState, country: usize) -> Fixed {
         .iter()
         .filter(|f| mil.types[f.unit as usize].domain == Domain::Land && f.elements.is_positive())
         .collect();
-    let equipment: Vec<(u16, Fixed)> = land.iter().flat_map(|f| f.equipment.clone()).collect();
+    let mut fire = super::calc::ArmyFire::default();
+    for f in &land {
+        fire.add(mil, f.unit, super::state::men(mil, f), &f.equipment);
+    }
     let elements: Fixed = land.iter().map(|f| f.elements).sum();
     let training = if elements.is_positive() {
         land.iter().map(|f| f.training * f.elements).sum::<Fixed>() / elements
     } else {
         Fixed::ZERO
     };
-    mil.land_fire(&equipment) * training
+    fire.total(mil) * training
 }
 
 /// A country's navy in tonnes.

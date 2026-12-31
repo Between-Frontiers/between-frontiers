@@ -5,6 +5,7 @@ use bf_ui_kit::figures::{NONE, Stat, summary};
 use bf_ui_kit::tokens::space;
 use bf_ui_kit::{Flow, ink};
 use egui::Ui;
+use laplace_schelling::calendar::Date;
 
 use crate::budget_weeks::{BudgetWeeks, SHOWN, Week};
 use crate::text::{date_short, money, money_short};
@@ -25,7 +26,7 @@ pub fn signed_short(i18n: &I18n, value: f64) -> String {
     signed(value, |v| money_short(i18n, v))
 }
 
-fn on(i18n: &I18n, key: &str, day: laplace_schelling::calendar::Date) -> String {
+fn on(i18n: &I18n, key: &str, day: Date) -> String {
     i18n.tr_args(key, &[("date", Arg::String(date_short(i18n, day)))])
 }
 
@@ -127,16 +128,19 @@ pub fn section(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks) {
         bf_ui_kit::small(ui, &i18n.tr("primary-none"));
         return;
     };
+    let closed = if weeks.foreseen() {
+        "primary-foreseen"
+    } else {
+        "primary-closed"
+    };
+    // What the caption with the date may come to say this year: its height must not change with
+    // the day, or the levers under it move from below the pointer.
+    let captions: Vec<String> = (1..=12)
+        .map(|month| Date::new(w.day.year, month, 28))
+        .map(|day| on(i18n, closed, day))
+        .collect();
     let labels = [
-        on(
-            i18n,
-            if weeks.foreseen() {
-                "primary-foreseen"
-            } else {
-                "primary-closed"
-            },
-            w.day,
-        ),
+        on(i18n, closed, w.day),
         i18n.tr("primary-interest"),
         i18n.tr("primary-after"),
         year_label(i18n, weeks),
@@ -161,7 +165,11 @@ pub fn section(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks) {
         .enumerate()
         .map(|(k, (label, value))| {
             let stat = Stat::new(label, value);
-            if k == 2 { stat.tip(&governments) } else { stat }
+            match k {
+                0 => stat.steady(&captions),
+                2 => stat.tip(&governments),
+                _ => stat,
+            }
         })
         .collect();
     summary(ui, &stats);

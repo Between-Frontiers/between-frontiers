@@ -158,6 +158,14 @@ outliner-proposal-line = { $count ->
     [one] Answer within { $weeks } week. Click to see it.
    *[other] Answer within { $weeks } weeks. Click to see it.
 }
+outliner-peace-stays = The request stands while they want out of the war.
+outliner-peace-doubts = { ART($country, caps: 1) } may take back the request for peace
+outliner-peace-until = No longer wants out of the war. Accept before { $date }.
+outliner-peace-gone = { ART($country, caps: 1) } took back the request for peace
+outliner-peace-gone-line = No longer wants out of the war: { $support }% support for it.
+outliner-peace-gone-plain = No longer wants out of the war.
+outliner-peace-changed = { ART($country, caps: 1) } changed the terms of the request for peace
+outliner-peace-changed-line = The new request replaces the old one.
 outliner-journal = Agendas →
 outliner-works = Works
 outliner-works-count = { $public } public · { $private } private
@@ -249,6 +257,14 @@ outliner-character-died = { $name } died
 outliner-character-line = { $country }. { $role }
 outliner-character-movement = Movement: { $name }
 outliner-character-group = Group: { $name }
+
+# A new war that finds the task force in port.
+outliner-fleet = { $count ->
+    [one] Task force { $n } is in port
+   *[other] { $count } task forces are in port
+}
+outliner-fleet-line = No mission since the last peace.
+outliner-fleet-no-coast = The enemy has no coast: only trade to protect.
 
 # The front's ammunition rationed (MU1).
 outliner-ammo = Ammunition rationed

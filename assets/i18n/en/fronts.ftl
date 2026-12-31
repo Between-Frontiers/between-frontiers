@@ -23,8 +23,8 @@ fronts-confirm-delete = Deleting the front leaves { $km } km of line uncovered, 
     [contingents] contingents
    *[other] divisions
 } are sent nowhere (they neither fight nor reinforce). Delete?
-fronts-confirm-strand = Another front loses all its states: its { $men } men have no line to defend until you send them here. Save it so?
-fronts-no-line = A front with no territory: the { $men } men on it defend no line.
+fronts-confirm-strand = Another front loses all its states: its { $men } men have no line, and go to the reserve when the week turns unless you send them here. Save it so?
+fronts-no-line = A front with no territory: the { $men } men on it go to the reserve when the week turns.
 fronts-no-line-send = Send them all to the one with the territory: { $order }
 fronts-confirm-yes = Confirm
 fronts-confirm-no = Keep as it is

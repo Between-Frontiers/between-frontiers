@@ -68,6 +68,7 @@ pub enum Kind {
     StateLost,
     GarrisonShort,
     ResistanceGrowing,
+    IdleFleet,
     RivalMobilized,
     AgendaAgainst,
     PushAgainst,
@@ -115,6 +116,7 @@ impl Kind {
             Kind::StateLost => "state-lost",
             Kind::GarrisonShort => "garrison-short",
             Kind::ResistanceGrowing => "resistance-growing",
+            Kind::IdleFleet => "idle-fleet",
             Kind::RivalMobilized => "rival-mobilized",
             Kind::AgendaAgainst => "agenda-against",
             Kind::PushAgainst => "push-against",
@@ -154,6 +156,8 @@ pub enum What {
         /// The clauses' kinds (`clause-<key>`), each once.
         kinds: Vec<&'static str>,
         weeks: i64,
+        /// A guarantee alone: the sentence that says who guarantees whom, and the country asked.
+        guarantee: Option<(&'static str, String)>,
     },
     /// The enemy offers the peace: what it gives, and until when it waits.
     PeaceOffer {
@@ -161,7 +165,11 @@ pub enum What {
         offer: crate::treaty_view::EnemyOffer,
         by: Date,
         days: i64,
+        /// Whether it stays on the table, or is about to leave it.
+        request: Option<crate::treaty_view::Request>,
     },
+    /// The enemy took its request of peace back, or changed its terms.
+    PeaceGone(crate::treaty_view::Withdrawn),
     FolderOffer(OfferLine),
     War {
         theirs: Vec<String>,
@@ -204,6 +212,13 @@ pub enum What {
         states: Vec<u16>,
         level: i32,
         trend: i32,
+    },
+    /// Task forces a new war finds in port, where the last peace sent them: the first one's
+    /// number, how many, and whether some enemy has a coast.
+    IdleFleet {
+        first: u16,
+        count: usize,
+        coast: bool,
     },
     RivalMobilized {
         rival: String,
@@ -270,6 +285,8 @@ pub enum Goto {
     State(u16),
     /// The order of garrisons, with what is missing filled in.
     Garrison,
+    /// The War window on the navy.
+    Fleet,
     Supplies,
     Mobilize,
     Money,
@@ -832,6 +849,24 @@ fn conflicts(snap: &Snapshot, out: &mut Vec<Event>) {
             });
         }
     }
+    if let Some(v) = snap.fleet.as_deref()
+        && let idle = v.idle()
+        && let Some(&first) = idle.first()
+    {
+        let what = What::IdleFleet {
+            first,
+            count: idle.len(),
+            coast: !v.out_of_reach(),
+        };
+        let kind = Kind::IdleFleet;
+        out.push(situation(
+            "idle-fleet".into(),
+            kind,
+            Nature::Bad,
+            what,
+            Goto::Fleet,
+        ));
+    }
     let ammunition = snap.war.as_deref().and_then(|v| v.ammunition.as_ref());
     if let Some(a) = ammunition.filter(|a| a.rationed) {
         out.push(situation(
@@ -1102,7 +1137,12 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
             }
         }
         let weeks = |days: i64| (days.max(0) + 6) / 7;
-        let left = weeks(l.deadline.to_days() - snap.date.to_days());
+        // A request about to be taken back waits until that day.
+        let by = match l.request {
+            Some(crate::treaty_view::Request::Doubts(day)) => day,
+            _ => l.deadline,
+        };
+        let left = weeks(by.to_days() - snap.date.to_days());
         let total = weeks(l.deadline.to_days() - l.sent.to_days());
         let offer = table.and_then(|t| l.peace(&t.me));
         let (kind, what) = match offer {
@@ -1111,8 +1151,9 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                 What::PeaceOffer {
                     from: l.from.clone(),
                     offer,
-                    by: l.deadline,
-                    days: (l.deadline.to_days() - snap.date.to_days()).max(0),
+                    by,
+                    days: (by.to_days() - snap.date.to_days()).max(0),
+                    request: l.request,
                 },
             ),
             None => (
@@ -1121,6 +1162,8 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                     from: l.from.clone(),
                     kinds,
                     weeks: left,
+                    guarantee: crate::screens::treaty_table::guarantee_key(l)
+                        .map(|(key, _)| (key, l.to.clone())),
                 },
             ),
         };
@@ -1133,6 +1176,20 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
             }),
             ..situation(format!("proposal.{}", l.id), kind, Nature::Asks, what, goto)
         });
+    }
+    for w in table.iter().flat_map(|t| &t.withdrawn) {
+        let nature = match w.instead {
+            Some(_) => Nature::Own,
+            None => Nature::Bad,
+        };
+        out.push(news(
+            format!("peace-gone.{}.{}", w.from, w.date.to_days()),
+            Kind::TableAnswer,
+            nature,
+            What::PeaceGone(w.clone()),
+            Goto::Entry(agendas::TABLE.to_owned()),
+            w.date,
+        ));
     }
     // How the player's own ended; a counterproposal comes as a proposal received.
     use bf_sim::treaty_table::Outcome;

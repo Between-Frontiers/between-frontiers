@@ -94,6 +94,10 @@ pub struct SupportRules {
     /// read from the file.
     #[serde(skip)]
     pub first_ask_wait: bool,
+    /// `Switches::peace_request_stays`: a request of peace to the player stays on the table while
+    /// who made it wants out ([`Request`]). Set at load, never read from the file.
+    #[serde(skip)]
+    pub request_stays: bool,
     /// IA14 (`Switches::ai_peace`): the AI also wants out when the combat power of its side over
     /// the enemy's falls below this, per mille. 0 off.
     #[serde(default)]
@@ -386,6 +390,18 @@ impl Conduct {
     }
 }
 
+/// `Switches::peace_request_stays`: what the country that asked the player for peace does with its
+/// request in a week.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// It wants out on the same terms: the request stays.
+    Stays,
+    /// It wants out on other terms.
+    Changes(Proposal),
+    /// It no longer wants out: it leaves the table a week after the first week of this.
+    Doubts,
+}
+
 /// What the support step decides in a week.
 #[derive(Clone, Debug, Default)]
 pub struct SupportOut {
@@ -393,6 +409,8 @@ pub struct SupportOut {
     pub falls: Vec<(u16, Fall)>,
     /// (from, to, proposal): peace asked for at the treaties' table.
     pub proposals: Vec<(u16, u16, Proposal)>,
+    /// `Switches::peace_request_stays`: (id on the table, what its maker does with it this week).
+    pub requests: Vec<(u32, Request)>,
     /// Wars the side that declared gave up: they end as they began.
     pub withdrawn: Vec<u32>,
     /// Colonial wars the new country lost (G6): the metropole's demand, the union, is carried
@@ -856,6 +874,37 @@ pub fn support_week(
             out.withdrawn.push(w.id);
             continue;
         }
+        // The peace of the whole war, or what is left to ask of a government that stands.
+        let terms = || {
+            let mut proposal = if sb.fallen.is_some() {
+                w.demand.clone()
+            } else {
+                part_of(&w.demand)
+            };
+            // FN9: the peace of the whole sides.
+            if r.end_years > 0 {
+                proposal = coalition(&proposal, w, &tag);
+            }
+            proposal
+        };
+        if r.request_stays
+            && player == Some(a)
+            && let (Some(from), Some(to)) = (tag(b), tag(a))
+            && let Some(p) = crate::treaty_table::request(world, &from, &to)
+        {
+            let what = if !wants_out(&sb, b) {
+                Request::Doubts
+            } else {
+                let now = terms();
+                if now == p.proposal {
+                    Request::Stays
+                } else {
+                    Request::Changes(now)
+                }
+            };
+            out.requests.push((p.id, what));
+            continue;
+        }
         if wants_out(&sb, b) && sb.asked >= r.ask_weeks {
             if player != Some(a) && world.war.colonial.iter().any(|k| k.war == w.id) {
                 out.surrendered.push(w.id);
@@ -873,16 +922,7 @@ pub fn support_week(
             if open {
                 continue;
             }
-            let mut proposal = if sb.fallen.is_some() {
-                w.demand.clone()
-            } else {
-                part_of(&w.demand)
-            };
-            // FN9: the peace of the whole sides.
-            if r.end_years > 0 {
-                proposal = coalition(&proposal, w, &tag);
-            }
-            out.proposals.push((b, a, proposal));
+            out.proposals.push((b, a, terms()));
             if let Ok(i) = f.support.binary_search_by_key(&b, |s| s.country) {
                 f.support[i].asked = 0;
             }

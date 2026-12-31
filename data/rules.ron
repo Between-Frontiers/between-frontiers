@@ -199,6 +199,15 @@
     // colonial war (data/military/war.ron, colonial.civil). Needs `war`. Off: the movement only
     // pushes its law.
     civil_war: false,
+    // The civil war in any country (docs/war.pt-BR.md, "Guerra civil em qualquer país"): for the
+    // form of government or for the land, the government free to refuse the law, with a ceiling of
+    // men and losses (data/military/war.ron, colonial.civil.any). Needs `civil_war`. Off: only the
+    // listed pairs, for the form of government.
+    civil_war_any: false,
+    // The tension of each state (docs/politics.pt-BR.md, "Tensão por estado";
+    // data/politics/tension.ron): how near its people are to a revolt and why, every month. Only a
+    // reading. Off: nothing is reckoned.
+    state_tension: false,
     // War item 5 (docs/war.pt-BR.md, the China–Japan loop): IA13's claim on states moves a demand
     // only while the target holds one of them. Read with `ai_crisis`. Off: the claim's dates
     // alone, and a claim already won is demanded again every `cooldown_months`.
@@ -254,6 +263,12 @@
     // wars, nobody proposes to it and it is nobody's enemy. An old save takes it up when opened. Off:
     // an annexed country goes on proposing and being an enemy.
     gone_countries_leave: false,
+    // A pact is made by who can keep it (`pact_reach`, docs/ai.pt-BR.md, "Alcance nos pactos"),
+    // with `ai_alliance`: a force that counts must arrive at whoever is defended, the common enemy
+    // must arrive too, and whoever promises must have an interest there; a country neutral by
+    // tradition signs neither alliance nor guarantee. Off: a common enemy is enough, at any
+    // distance.
+    pact_by_reach: false,
     // Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
     // `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
     // government that wants out. Declared on and holding none of the enemy's land, it signs a peace
@@ -364,6 +379,12 @@
     // lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`. Off: at
     // −1000 the fund opens nothing.
     fear_leaves_some_works: false,
+    // The first year's trade in diplomacy (`docs/trade.pt-BR.md`, "O primeiro ano"): while no
+    // year has closed, the dependence the AI's tariffs read, the hostility's trade, the influence's
+    // trade channel, the neutrals' grievance and the price of a tariff clause read the year so far,
+    // against the output of the same weeks. Off: until 1 January 1926 some of them see no
+    // trade at all, and the others weigh some weeks of trade against a whole year's output.
+    first_year_trade: false,
     // Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     // (`econ::week`, docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found
     // of the whole basket, so that a shortage of banking or of services kills as hunger does.
@@ -822,6 +843,10 @@
     // month and voted at the end. The form of government and the countries without a player stay as
     // they are. Needs `who_governs`. Off: a law is in force the next day.
     law_takes_time: false,
+    // The metropole's legitimacy counts only the movements of its own people
+    // (docs/politics.pt-BR.md, "Legitimidade em casa"). Off: what the colonies mobilize counts per
+    // mille by per mille with what the metropole does, whatever their people.
+    legitimacy_at_home: false,
     // Against an open crisis (docs/confidence.pt-BR.md, "Obra contra o desemprego"): the player may
     // order public works beyond the rule, up to 2 % of GDP a year on the debt, and hold January's tax
     // rise; both end with the crisis. Needs `economic_crisis`. Off: the orders do nothing.
@@ -881,6 +906,23 @@
     // fix; the contingents already count so. Off: each division's share is rounded to a thousandth
     // first, so the fronts do not add up to the army and a force under half a thousandth is none.
     exact_front_share: false,
+    // Every aircraft of a country flies over one segment of its fronts. Needs `war`. A defect's
+    // fix. Off: the division among the segments drops the remainder, so a country with fewer
+    // aircraft of a kind than segments has none of them in the air.
+    exact_air_share: false,
+    // The guns and the tanks need a line in front of them (`data/military/rules.ron`, cover): a
+    // thousand men of the line cover 500 behind it, and those nobody covers fight with their light
+    // arms alone. Needs `war`. Off: an army's fire is the sum of what each holds, and an army of
+    // artillery alone has 5.7 times the fire of one of infantry.
+    infantry_cover: false,
+    // The road to the line (`war::opening`): a war starts with the part of each army raised in the
+    // states that touch the enemy; the others come at `fronts.rail_km_per_week` (war.ron). Both
+    // sides. Off: the whole army of peace is on the line on the first day.
+    march_to_the_line: false,
+    // The battles of a front (`war::battles`): a stretch attacked opens one to four, and the week's
+    // losses fall on the player's divisions in their lines, the same total. Off: every division
+    // of the front loses the same share.
+    battles: false,
     // 3b, the refill by the class (`data/military/peace.ron`, by_class): with
     // peace_army_by_class, the men a January brings in are at most the share of the class the
     // law takes, the class that leaves first. Off: 1a's step bounds the net change only.
@@ -892,9 +934,22 @@
     // 2a, the first peace waits (`data/military/war.ron`, ask_weeks): a country entering a war
     // waits the weeks between two proposals before its first. Off: it may ask at once.
     peace_ask_wait: false,
+    // The enemy's request of peace to the player stays on the table while the enemy wants out of
+    // the war, and warns a week before it is taken back. Off: it lapses in four weeks.
+    peace_request_stays: false,
     // Private debt as a stock (C2, `data/economy/private_debt.ron`): what the banks lend the
     // investment fund is a loan with interest and a term, paid back to the savers. Off: a flow.
     private_debt: false,
+    // The exchange rate moves trade, with trade_by_pair (docs/trade.pt-BR.md, "O câmbio e o
+    // comércio"; data/economy/exchange.ron): a cheap currency sells more abroad. Off: the exchange rate changes no trade.
+    exchange_moves_trade: false,
+    // The tariff and the exchange rate enter the price of what crosses the border, with
+    // trade_by_pair (docs/trade.pt-BR.md, "O preço de chegada"). Off: the importers' fund pays the
+    // duty and no price reads it.
+    arrival_price: false,
+    // The external balance moves a floating currency, with payments_settle and gold_standard
+    // (same section). Off: a floating currency reads only the risk premium.
+    balance_moves_exchange: false,
     // Radium (U4, the owner, 2026-11-19; `docs/war.pt-BR.md`, "Passo 3"): before the bomb the
     // uranium mines work for radium, which the hospitals take, and the uranium is a by-product
     // (with `market_stock` it piles up). Off: the good and its place in the methods are left out
@@ -966,6 +1021,11 @@
     // with the unit's literacy (`self_rule_per_literacy` in data/borders/independence.ron). Read
     // only with `independence`. Off: the bound of movements.ron.
     self_rule_literacy: false,
+    // The pace of the colonies (docs/borders.pt-BR.md, "Ritmo das colônias"): with
+    // self_rule_literacy, self-rule slows a movement and does not freeze it; and the refused units
+    // past the mark of the revolt break away one a week for each metropole. Off: one per mille a
+    // year under self-rule, and every revolt of a year on 2 January.
+    colony_pace: false,
     // The strategic AI's crisis and war in shadow: every month the countries without a player
     // weigh demands, answers and declarations and only record them; the world is untouched.
     shadow_ai: false,

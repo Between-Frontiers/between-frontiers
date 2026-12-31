@@ -161,14 +161,8 @@ pub fn country_wide(
             book[g as usize].paid += v;
         }
         for (g, sale) in book.iter_mut().enumerate() {
-            // As `week::trade_balances`: what goes back to the pool for what crossed the border.
-            let n = m.net_import[g];
-            let share = if n > Fixed::ZERO {
-                m.sell_ratio[g]
-            } else {
-                m.buy_ratio[g]
-            };
-            sale.paid -= n * share * m.price[g];
+            // What goes back to the pool for what crossed the border.
+            sale.paid -= super::week::trade_back(m, g);
         }
         for &(g, v) in stocks.get(mi).into_iter().flatten() {
             book[g].got += v;

@@ -23,8 +23,8 @@ fronts-confirm-delete = Apagar a frente deixa { $km } km de linha descobertos, e
     [contingents] os contingentes
    *[other] as divisões
 } dela ficam sem frente (não lutam nem reforçam). Apagar?
-fronts-confirm-strand = Outra frente perde todos os estados: os { $men } homens dela ficam sem linha para defender até você mandá-los para cá. Salvar assim?
-fronts-no-line = Frente sem território: os { $men } homens daqui não defendem linha nenhuma.
+fronts-confirm-strand = Outra frente perde todos os estados: os { $men } homens dela ficam sem linha e vão para a reserva na virada da semana, se você não os mandar para cá. Salvar assim?
+fronts-no-line = Frente sem território: os { $men } homens daqui vão para a reserva na virada da semana.
 fronts-no-line-send = Mandar todos à que tem o território: { $order }
 fronts-confirm-yes = Confirmar
 fronts-confirm-no = Manter como está

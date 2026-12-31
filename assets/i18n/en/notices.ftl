@@ -48,6 +48,7 @@ notices-answer-by = { $days ->
    *[other] Answer by { $date } ({ $days } days).
 }
 notices-go-war = Open the War window
+notices-go-fleet = Open the Navy
 notices-go-supplies = See the supplies
 notices-go-mobilize = See the mobilization
 notices-go-money = See Money

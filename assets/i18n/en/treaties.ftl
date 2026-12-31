@@ -135,6 +135,15 @@ idle-minorities = Laws do not look at the protected community yet.
 idle-troops_quota = Troops do not pass to another country's command yet.
 idle-tariff = Treaty tariffs are off in this campaign.
 idle-war = It only counts with war on in this campaign.
+empty-union = The customs union in force already took the tariff between the two to zero.
+empty-union-here = The customs union in this proposal already takes the tariff between the two to zero.
+empty-tariff = The tariff between the two is already { $rate }: this clause does not lower it.
+empty-tariff-none = The tariff between the two is already zero.
+empty-until = An agreement in force already says the same until { $year }. A term past that extends it.
+empty-in-force = An agreement in force already says the same, with no end.
+empty-twice = Another clause of this proposal already says the same.
+empty-stills = While the union lasts, the tariff preference or cap already in force between the two has no effect.
+empty-dropped = The tariff preference or cap left the proposal: the customs union already takes the tariff to zero.
 
 ## Terms of each side's account
 term-money = Money (present value)
@@ -232,6 +241,7 @@ table-meter-line = 0: acceptance starts here
 table-states-none = pick the states
 table-states-more = { $first } and { $n } more
 table-meter-cash = { ART($country, caps: 1) } cannot pay this at sight.
+table-meter-loan = { ART($country, caps: 1) } will not lend: the debtor is out of the market or already owes too much.
 table-meter-member = Another member on the side of { ART($country) } refuses its part.
 table-meter-victory = { ART($country, caps: 1) } { V($country, "accepts", "accept") }: this is what the war was for.
 table-term-war-end = End of the war
@@ -243,6 +253,7 @@ table-drawer-politics = Politics
 table-deadline = { ART($country, caps: 1) } has { N($weeks, "week", "weeks") } to answer; its government answers the next Monday.
 table-refusal-empty = Add a clause to propose.
 table-refusal-recognition = Remove the marked clauses: without mutual recognition, only recognition and one-off exchanges may be signed.
+table-refusal-nothing = Remove the marked clause: it changes nothing between the two.
 table-refusal-limits = Adjust the marked parameters: they are outside the catalogue's limits.
 table-refusal-at-sight = Lower the marked payment or move the rest to a debt.
 table-refusal-cannot = Remove or change the clause that cannot be carried out.
@@ -264,6 +275,8 @@ table-peace-what = { ART($country, caps: 1) } { V($country, "proposes", "propose
 table-surrender-refuse = If you refuse, the war goes on, and { ART($country) } will not repeat this surrender for { $months } months.
 table-peace-refuse = If you refuse, the war goes on, and { ART($country) } will not repeat this proposal for { $months } months.
 table-round = Round { $round } of 3.
+table-peace-stays = The request stands while its maker wants out of the war. Refused, the same request may only come back in six months.
+table-peace-doubts = Its maker no longer wants out of the war and takes the request back on { $date }. Accept before that.
 table-answer-by = Answer by { $date }; without an answer the proposal lapses as refused.
 table-accept = Accept
 table-refuse = Refuse
@@ -278,6 +291,24 @@ table-received = { ART($country, caps: 1) } proposes an agreement ({ $count ->
     [one] { $weeks } week
    *[other] { $weeks } weeks
 })
+table-asks-guarantee = { ART($country, caps: 1) } asks { ART($me) } to guarantee its border
+table-gives-guarantee = { ART($country, caps: 1) } offers to guarantee our border
+table-received-asks-guarantee = { ART($country, caps: 1) } asks for our guarantee ({ $count ->
+    [one] { $weeks } week
+   *[other] { $weeks } weeks
+})
+table-received-gives-guarantee = { ART($country, caps: 1) } offers a guarantee ({ $count ->
+    [one] { $weeks } week
+   *[other] { $weeks } weeks
+})
+table-pact-why-enemy = Why: { ART($enemy) } is the main enemy of both countries.
+table-pact-why-free = Why: the other side's main enemy is { ART($enemy) }, and the pact avoids a second front with us.
+table-pact-why-gone = The reason for the proposal no longer holds: the main enemies of the two sides have changed.
+table-pact-sends = What we can send today
+table-pact-receives = What the other side can send us today
+table-pact-by-land = { $men } men, by land
+table-pact-by-sea = { $men } men, by sea
+table-pact-nothing = Nothing: no way by land, and no port and navy
 table-land-received-buy = { ART($country, caps: 1) } wants to buy land ({ $count ->
     [one] { $weeks } week
    *[other] { $weeks } weeks
@@ -313,6 +344,9 @@ table-why-gone = { ART($country) } no longer { V($country, "exists", "exist") } 
 table-why-exists = the country the agreement would create already exists
 table-why-whole = { ART($country) } would be left with no state; for that, propose the union
 table-why-limits = one of the amounts in the agreement is past what is allowed
+table-why-union = the customs union already took the tariff between the two to zero
+table-why-tariff = one of the clauses does not lower the tariff of today
+table-why-agreed = an agreement in force already says the same as one of the clauses
 table-why-no-state = the states are still to be chosen
 table-why-other = one of the clauses cannot be carried out
 table-takes-whole = It takes the whole country: { ART($country) } { V($country, "ceases", "cease") } to exist and { V($country, "becomes", "become") } part of { ART($into) }.
@@ -455,6 +489,7 @@ sheet-veto-land = Not for sale: { $land }
 sheet-veto-other = No price
 sheet-off-limits = out of limits
 sheet-unrecognised = not recognised
+sheet-nothing = changes nothing
 sheet-no-cash = not enough cash
 sheet-swap = Hand to { ART($country) }
 sheet-remove = Remove
@@ -489,6 +524,10 @@ sheet-idle-minorities = No effect: laws ignore it
 sheet-idle-troops_quota = No effect: moves no troops
 sheet-idle-tariff = No effect: tariffs are off
 sheet-idle-war = No effect: war is off
+sheet-shut-union = No effect: the union zeroed it
+sheet-shut-tariff = No effect: tariff is zero
+sheet-shut-agreed = No effect: already in force
+sheet-shut-open = Click to open the agreement.
 
 sheet-at-sight = At sight: { $money }
 sheet-at-sight-cash = At sight: { $money } · cash { $limit }
@@ -520,6 +559,18 @@ out-weighing = Weighing…
 out-cash-mine = Over your cash by { $money }
 out-cash-theirs = { ART($country, caps: 1) } cannot pay { $money } at sight
 out-cash-line = Cash: { $money }
+out-no-loan = { ART($country, caps: 1) } will not lend
+out-loan-excluded = You defaulted lately: nobody lends to you until { $year }. Only if the agreement lowers the service of the debts of today
+out-loan-service = Your debt service takes { $share } of the revenue, above { $limit }. Only if the agreement lowers it
+out-loan-interest = Your interest takes { $share } of the revenue, above { $limit }. Only if the agreement lowers the debt service
+out-loan-tip = Renegotiate a debt with this same country in the ledger of debts and ask for the loan in the same agreement: it holds if, with the new payments, you pay less a year than today.
+out-loan-history = With your history of defaults, it asks { $rate } a year
+out-loan-rate = For its own rate and the risk, it asks { $rate } a year
+out-loan-at-most = It would pay up to { $rate } a year: the market asks about as much of it
+out-loan-past = . That is more than the table allows: offer something else in return
+out-loan-never = No rate pays for the risk: ask for less, or offer something else in return
+out-loan-no-need = Even without interest this loan does not suit it
+out-loan-use = Use { $rate }
 out-cannot = The proposal cannot be signed
 out-again = The same proposal was refused
 out-again-line = It may go again on { $back }. Changing any value, term or clause frees it now
@@ -552,6 +603,21 @@ out-see = See the clause
 out-recognise = Swap for mutual recognition
 out-weighs = weighs most: { $term }
 out-gains-nothing = The agreement brings { ART($country) } no gain at all. Offer something
+out-will-fights = Still wants the war: signs only if it gains something
+out-will-holds = Signs a peace at no loss, but does not pay for one
+out-will-land = { ART($country, caps: 1) } { V($country, "refuses", "refuse") } to give land while { V($country, "it wants", "they want") } the war
+out-will-land-line = Remove the clause, or fight on until the government wants out
+out-will-weighs = What weighs most against the agreement: { $term }.
+out-will-declared = { ART($country, caps: 1) } started this war and will not sign a peace without a gain.
+out-will-occupies = { ART($country, caps: 1) } { V($country, "holds", "hold") } land of the enemy and will not sign a peace without a gain.
+out-will-demand = { V($country, "It also signs", "They also sign") } for what { V($country, "it", "they") } went to war for.
+out-will-still = { $weeks ->
+    [one] After { $weeks } week with no advance by either side, { V($country, "it accepts", "they accept") } a peace at no loss.
+   *[other] After { $weeks } weeks with no advance by either side, { V($country, "it accepts", "they accept") } a peace at no loss.
+}
+out-will-support = { V($country, "It wants", "They want") } out with support for the war below { $floor } (now { $support }).
+out-will-power = Or with combat power below { $floor } of the enemy's (now { $power }).
+out-will-power-above = Or with combat power below { $floor } of the enemy's (now above it).
 out-falls-support = The government falls with support for the war below { $floor } (now { $support }).
 out-falls-land = Or with { $threshold } of the people under occupation (now { $share }).
 out-falls-countdown = { $weeks ->
@@ -569,6 +635,9 @@ peace-truce-open = Neither attacks the other until one of them denounces the agr
 peace-offer = Offer { $money } more
 peace-drop = Take off { $clause }
 out-remove = Remove the clause
+out-nothing = { $clause }: changes nothing between the two
+out-extend = Extend to { $year }
+out-agreement = See the agreement
 out-remove-land = { $count ->
     [one] Take the cession back
    *[other] Take back the cession of { $n } states

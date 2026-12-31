@@ -102,17 +102,25 @@ fn due() -> Date {
     Date::from_days(arrival().to_days() + weeks * 7)
 }
 
-/// The campaign of Brazil with `what` put in it on [`arrival`], opened on `until`.
-fn opened(what: fn(&mut GameWorld), until: Date) -> SimHandle {
+/// The campaign of Brazil with `what` put in it on [`arrival`], on `until`. `stays`:
+/// `Switches::peace_request_stays`, without which a request keeps its four weeks.
+fn campaign(what: fn(&mut GameWorld), until: Date, stays: bool) -> (Session, GameData) {
     let root: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let play = GameData::profile(&root.join("data"), "play").unwrap();
-    let data = GameData::load_with(&root, &play).unwrap();
+    let mut data = GameData::load_with(&root, &play).unwrap();
+    data.switches.peace_request_stays = stays;
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
     s.submit(GameCommand::ChoosePlayer { tag: ME.into() });
     s.sim.run_until(arrival());
     what(s.sim.world_mut());
     s.sim.run_until(until);
+    (s, data)
+}
+
+/// [`campaign`], in the interface.
+fn opened(what: fn(&mut GameWorld), until: Date, stays: bool) -> SimHandle {
+    let (s, data) = campaign(what, until, stays);
     SimHandle::start(s, Some(data.rules()), Default::default(), || {})
 }
 
@@ -140,7 +148,7 @@ fn run(sim: &SimHandle) {
 
 #[test]
 fn the_clock_stops_once_with_seven_days_left() {
-    let (sim, due) = (opened(surrender, arrival()), due());
+    let (sim, due) = (opened(surrender, arrival(), false), due());
     run(&sim);
     let s = wait(&sim, |s| s.paused);
     assert_eq!(due.to_days() - s.date.to_days(), urgent::DAYS);
@@ -157,11 +165,43 @@ fn the_clock_stops_once_with_seven_days_left() {
     assert!(!s.paused && s.stopped.is_empty(), "{:?}", s.stopped);
 }
 
+/// A request of peace in doubt is taken back before the table's deadline: the clock stops with the
+/// week that is left, and says how many days those are.
+#[test]
+fn it_stops_a_week_before_a_request_in_doubt_is_taken_back() {
+    let (mut s, _) = campaign(surrender, arrival(), true);
+    let id = s.world().treaties.table.open[0].id;
+    let there = |s: &Session| s.world().treaties.table.open.iter().any(|p| p.id == id);
+    let key = format!("proposal.{id}");
+    let mut first = None;
+    while there(&s) && s.clock().date <= due() {
+        let now = urgent::waiting(s.world(), ME, s.clock().date, true);
+        if first.is_none()
+            && let Some(u) = now.into_iter().find(|u| u.key == key)
+        {
+            first = Some((s.clock().date.to_days(), u.days.unwrap()));
+        }
+        s.sim.step();
+    }
+    assert!(!there(&s) && s.clock().date < due(), "not taken back");
+    let (day, left) = first.expect("no warning");
+    println!("on {day}, {left} days left, gone by {:?}", s.clock().date);
+    assert!((6..=urgent::DAYS).contains(&left), "{left}");
+    // The day it goes is the one told: the clock is on that day, or on the next, once it ran.
+    let gone = s.clock().date.to_days() - (day + left);
+    assert!((0..=1).contains(&gone), "told {left} days, {gone} off");
+
+    let sim = opened(surrender, arrival(), true);
+    run(&sim);
+    let s = wait(&sim, |s| s.paused);
+    assert_eq!((s.date.to_days(), s.stopped[0].days), (day, Some(left)));
+}
+
 #[test]
 fn a_save_that_opens_with_it_does_not_stop_nor_does_the_option_off() {
     let late = Date::new(1925, 2, 27);
     for (until, off) in [(late, false), (arrival(), true)] {
-        let (sim, due) = (opened(surrender, until), due());
+        let (sim, due) = (opened(surrender, until, false), due());
         if off {
             sim.send(Command::PauseUrgent(false));
         }
@@ -180,7 +220,7 @@ fn a_demand_and_the_call_of_an_ally_stop_it_in_their_last_week() {
         (demand as fn(&mut GameWorld), Kind::Answer),
         (call, Kind::Call),
     ] {
-        let sim = opened(what, arrival());
+        let sim = opened(what, arrival(), true);
         run(&sim);
         let s = wait(&sim, |s| s.paused);
         let ran = s.date.to_days() - arrival().to_days();
@@ -206,7 +246,7 @@ fn a_demand_and_the_call_of_an_ally_stop_it_in_their_last_week() {
 
 #[test]
 fn a_common_proposal_does_not_stop_it() {
-    let sim = opened(proposal, arrival());
+    let sim = opened(proposal, arrival(), true);
     run(&sim);
     let s = wait(&sim, |s| s.date > due());
     assert!(!s.paused && s.stopped.is_empty(), "{:?}", s.stopped);

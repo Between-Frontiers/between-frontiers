@@ -94,7 +94,13 @@ fn three_enemies() {
         assert!(click(&mut h, "Mandar para…"));
         shot(&mut h, "D-where");
         assert!(click(&mut h, "Todos"));
-        while click(&mut h, "Escolher ") || click(&mut h, "Mais ") {}
+        // "Mais" alone is the speed of the clock too.
+        for _ in 0..8 {
+            let more = ('1'..='9').any(|n| click(&mut h, &format!("Mais {n}")));
+            if !more && !('1'..='9').any(|n| click(&mut h, &format!("Escolher {n}"))) {
+                break;
+            }
+        }
         if !h
             .query_all(by().label_contains("Fechar destinos"))
             .any(|_| true)

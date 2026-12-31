@@ -4,11 +4,10 @@
 //! buyers that are not in any state (the state's own purchases, upkeep). A state short of
 //! transport pays more for it, and its farms, mines and factories reach the market only in part.
 
-use std::borrow::Cow;
-
 use laplace_schelling::Fixed;
 
-use super::catalogue::{Building, Catalogue, GoodIx};
+use super::arrival::PlanPrices;
+use super::catalogue::{Catalogue, GoodIx};
 use super::state::{Economy, LocalGood, Market, Region};
 use super::{PriceBand, fill, milli};
 use crate::research::{ResearchState, Stage, TechTree};
@@ -64,8 +63,11 @@ pub struct View {
     pub price: Vec<Fixed>,
     pub buy: Vec<Fixed>,
     pub sell: Vec<Fixed>,
-    /// What the state's sellers get for each good (`econ::sales`); empty where it is `price`.
+    /// What the state's sellers get for each good (`econ::sales`, `econ::arrival`); empty where
+    /// it is `price`.
     pub got: Vec<Fixed>,
+    /// The week keeps the book of the sales (`econ::sales`).
+    pub book: bool,
 }
 
 impl View {
@@ -76,7 +78,11 @@ impl View {
             price: m.price.clone(),
             buy: m.buy_ratio.clone(),
             sell: m.sell_ratio.clone(),
-            got: Vec::new(),
+            got: match m.arrival.is_empty() {
+                true => Vec::new(),
+                false => (0..m.price.len()).map(|g| m.seller_price(g)).collect(),
+            },
+            book: false,
         };
         for (li, (&g, l)) in cat.local.iter().zip(local).enumerate() {
             if national.get(li).copied().unwrap_or(false) {
@@ -84,6 +90,9 @@ impl View {
             }
             let g = g as usize;
             v.price[g] = l.price;
+            if let Some(got) = v.got.get_mut(g) {
+                *got = l.price;
+            }
             v.buy[g] = l.buy;
             v.sell[g] = l.sell;
         }
@@ -104,6 +113,9 @@ impl View {
             }
             let g = g as usize;
             self.price[g] = l.price;
+            if let Some(got) = self.got.get_mut(g) {
+                *got = l.price;
+            }
             self.buy[g] = l.buy;
             self.sell[g] = l.sell;
         }
@@ -116,7 +128,10 @@ impl View {
         if received.is_empty() {
             return self;
         }
-        self.got.clone_from(&self.price);
+        self.book = true;
+        if self.got.is_empty() {
+            self.got.clone_from(&self.price);
+        }
         for (&g, &p) in cat.local.iter().chain(&cat.split).zip(received) {
             if p.is_positive() {
                 self.got[g as usize] = p;
@@ -130,20 +145,10 @@ impl View {
         self.got.get(g).copied().unwrap_or(self.price[g])
     }
 
-    /// The prices building `b` plans with: what it pays for its inputs, what it gets for what it
-    /// makes. No building buys the good it sells among those that clear apart.
-    pub fn plan_price(&self, b: &Building) -> Cow<'_, [Fixed]> {
-        let mut price = Cow::Borrowed(self.price.as_slice());
-        if self.got.is_empty() {
-            return price;
-        }
-        for (g, _) in b.methods.iter().flat_map(|m| &m.outputs) {
-            let g = *g as usize;
-            if price[g] != self.got[g] {
-                price.to_mut()[g] = self.got[g];
-            }
-        }
-        price
+    /// The prices the state's plants plan with: what they pay for their inputs, what they get for
+    /// what they make.
+    pub fn plan_price(&self) -> PlanPrices<'_> {
+        PlanPrices::of_view(&self.price, &self.got)
     }
 }
 
