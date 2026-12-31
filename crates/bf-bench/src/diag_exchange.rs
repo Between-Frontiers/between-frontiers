@@ -44,6 +44,22 @@ fn goods(data: &GameData, m: &Market) -> (f64, f64, f64) {
     t
 }
 
+/// DIAG: the goods without foreign trade, at the base price: made, or bought.
+fn local(data: &GameData, m: &Market, bought: bool) -> f64 {
+    let goods = data.catalogue.goods.iter().enumerate();
+    goods
+        .filter(|(_, g)| !g.tradable)
+        .map(|(gi, g)| {
+            let q = if bought {
+                f(m.demand[gi]).max(0.0) * f(m.buy_ratio[gi]).clamp(0.0, 1.0)
+            } else {
+                f(m.supply[gi]).max(0.0)
+            };
+            q * f(g.base_price)
+        })
+        .sum()
+}
+
 pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
     let (tags, years) = spec.split_once(':').unwrap_or((spec, "9"));
     let years: i32 = years.parse().map_err(|_| "BF_DIAG_EXCHANGE: bad years")?;
@@ -177,7 +193,7 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
             let regime = (w.gold.countries.get(*i))
                 .map_or_else(|| "-".into(), |c| format!("{:?}", c.regime));
             println!(
-                "week,{},{},{},{t},{regime},{:.2},{:.2},{:.2},{:.3}",
+                "week,{},{},{},{t},{regime},{:.2},{:.2},{:.2},{:.3},{:.4},{},{:.3},{:.4},{:.6e},{:.6e},{:.6e},{:.6e}",
                 d.year,
                 d.month,
                 d.day,
@@ -187,6 +203,17 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                 f(m.money.real_exchange()),
                 f(m.pool) / f(m.gdp_last_year).max(1.0) * 100.0,
                 capital(*i) / f(m.gdp_last_year).max(1.0) * 100.0,
+                // DIAG: cover, weeks short of the legal one, the bank's rate, the money it
+                // issued (% of GDP); then, in money: GDP so far this year, the week's payroll,
+                // and the goods without foreign trade made and bought, at the base price.
+                (w.gold.countries.get(*i)).map_or(0.0, |c| f(c.cover)),
+                (w.gold.countries.get(*i)).map_or(0, |c| c.weeks_short),
+                f(m.money.policy_rate),
+                f(m.money.credit + m.money.debt_bank) / f(m.gdp_last_year).max(1.0) * 100.0,
+                f(m.gdp_running),
+                f(m.budget.payroll),
+                local(data, m, false),
+                local(data, m, true),
             );
         }
         for (_, i) in &idx {
