@@ -5278,6 +5278,7 @@ impl Switches {
     }
 }
 
+use crate::access::Typed;
 pub use crate::foreign_capital::CapitalDiag;
 
 pub fn schedule(threads: usize, rules: Option<Rules>) -> Schedule<GameWorld> {
@@ -5439,7 +5440,7 @@ pub fn schedule_with_diag(
         }
         // FN8: the memory of war.
         if let Some(rules) = war_memory {
-            s.add(crate::war::memory::MemoryMonth { rules });
+            s.add(Typed(crate::war::memory::MemoryMonth { rules }));
         }
         // IA13: the AI demands, escalates and declares (`Switches::ai_crisis`).
         if let Some(setup) = ai_crisis {
