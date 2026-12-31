@@ -3218,6 +3218,38 @@ mod tests {
         });
     }
 
+    /// `Switches::land_price_in_war`: the refusal names the state, that it is not occupied and the
+    /// support for the war; the counterproposal says the same of what it leaves out.
+    #[test]
+    fn land_kept_in_a_peace_says_why() {
+        let mut w = weighed(vec![(cession(), false)], -1.0e9, Likely::Refuse(None));
+        w.kept = Some(KeptLand {
+            clause: 0,
+            states: vec!["FRA-LYON".into()],
+            support: 600,
+            occupied: 40,
+        });
+        let o = read(&w, 1, false);
+        assert_eq!(o.mark, Mark::No);
+        assert!(o.title.contains("FRA-LYON"), "{}", o.title);
+        assert!(
+            o.line.contains("ocupado") && o.line.contains("60"),
+            "{}",
+            o.line
+        );
+        assert!(matches!(o.acts[..], [(_, Act::Open(0))]));
+        w.likely = Some(Likely::Counter(w.proposal.clone()));
+        let o = read(&w, 1, false);
+        assert_eq!(o.mark, Mark::Counter);
+        assert!(
+            o.line.contains("FRA-LYON") && o.line.contains("60"),
+            "{}",
+            o.line
+        );
+        // At the last round what would be a counterproposal is a refusal.
+        assert_eq!(read(&w, ROUNDS, false).mark, Mark::No);
+    }
+
     /// `Switches::war_will`: the refusal of a peace says what the other side would sign, and
     /// under the pointer what makes it want out, with the numbers of the rule and of today.
     #[test]
