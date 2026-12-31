@@ -135,6 +135,10 @@ pub struct Market {
     pub sell_ratio: Vec<Fixed>,
     /// Imports (positive) or exports (negative) last week.
     pub net_import: Vec<Fixed>,
+    /// Of it, what left and what came under supply contracts, by good (`econ::supply`); empty
+    /// without one.
+    #[serde(default)]
+    pub contracted: Vec<super::supply::Contracted>,
     /// Savings waiting to be invested.
     pub pool: Fixed,
     pub treasury: Fixed,
@@ -343,6 +347,7 @@ impl Market {
             buy_ratio: zeros.clone(),
             sell_ratio: zeros.clone(),
             net_import: zeros.clone(),
+            contracted: Vec::new(),
             pool: Fixed::ZERO,
             treasury: Fixed::ZERO,
             tfp: Fixed::ONE,
@@ -695,6 +700,11 @@ impl HashState for Market {
         // Markets without politics keep their old hash, and old saves load.
         if self.laws.effects.iter().any(|e| !e.is_neutral()) {
             self.laws.effects.hash_state(h);
+        }
+        // Without contracts the market keeps its hash.
+        if !self.contracted.is_empty() {
+            h.section("contracted");
+            self.contracted.hash_state(h);
         }
         self.money.hash_state(h);
     }

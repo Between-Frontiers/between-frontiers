@@ -2583,6 +2583,16 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
+        if let Some(c) = state.economy.as_mut().and_then(|w| w.contract.take())
+            && let Some(me) = snap.player.clone()
+        {
+            state.economy = None;
+            state.show_journal(super::journal::Window {
+                picked: Some(super::journal::TABLE.to_owned()),
+                table: super::treaty_table::TableUi::supplying(&me, &c),
+                ..Default::default()
+            });
+        }
         if let Some(good) = state.economy.as_mut().and_then(|w| w.lens.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
         {

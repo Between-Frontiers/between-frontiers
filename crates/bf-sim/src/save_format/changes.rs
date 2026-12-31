@@ -46,6 +46,16 @@ const ADDED: &[Added] = &[
         field: "state_sales",
         why: "no treasury was paid for a level before the sales existed",
     },
+    Added {
+        ty: "GameWorld",
+        field: "supply",
+        why: "no supply contract was in force before they existed",
+    },
+    Added {
+        ty: "Market",
+        field: "contracted",
+        why: "no good left a market under contract before they existed",
+    },
 ];
 
 /// Fields that only earlier saves have.

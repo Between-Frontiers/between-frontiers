@@ -206,6 +206,7 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         raise_years: 0,
         tech_orders: false,
         paid_is_got: false,
+        supply_contracts: false,
         by_level: false,
         tractor: false,
         peace_dividend: false,

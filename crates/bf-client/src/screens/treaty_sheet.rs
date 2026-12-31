@@ -794,7 +794,7 @@ fn from_right() -> Layout {
     Layout::right_to_left(Align::Center)
 }
 
-fn width_of(ui: &Ui, text: &str, font: FontId) -> f32 {
+pub(super) fn width_of(ui: &Ui, text: &str, font: FontId) -> f32 {
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, color::TEXT)
         .size()
@@ -1623,6 +1623,12 @@ pub(super) fn figure(i18n: &I18n, world: Option<&World>, kind: &ClauseKind) -> S
         AssumeDebt { share } => rate(*share),
         TariffCap { rate: Some(r) } => rate(*r),
         TariffPreference { margin } => rate(*margin),
+        Supply { good, .. } if good.is_empty() => String::new(),
+        Supply { good, quantity, .. } => format!(
+            "{} · {}",
+            i18n.tr(&format!("good-{good}")),
+            i18n.compact(f(*quantity))
+        ),
         _ => match states_of(kind) {
             Some([]) => i18n.tr("sheet-states-none"),
             Some(states) => named_states(i18n, world, states),
@@ -1643,6 +1649,7 @@ fn phrase(c: &Cast<'_>, cl: &Clause, mine: bool, open: bool) -> (String, String)
     let value = figure(c.i18n, c.world, &cl.kind);
     let key = match &cl.kind {
         ClauseKind::Recognition { border: true } => format!("{key}-border"),
+        ClauseKind::Supply { good, .. } if good.is_empty() => format!("{key}-pick"),
         ClauseKind::AssumeDebt { .. }
         | ClauseKind::TariffCap { .. }
         | ClauseKind::TariffPreference { .. }
@@ -2130,7 +2137,7 @@ fn clause(
 }
 
 /// One control of an open clause, kept whole when the row wraps: its name and its stepper.
-fn control<R>(ui: &mut Ui, label: &str, wide: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(super) fn control<R>(ui: &mut Ui, label: &str, wide: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     let font = sans(size::SMALL);
     let w = width_of(ui, label, font.clone()) + space::SM + wide;
     ui.allocate_ui_with_layout(vec2(w, control::HEIGHT_SM), row(), |ui| {
@@ -2157,10 +2164,15 @@ fn settings(
     let gdp = if mine { c.my_gdp } else { c.other_gdp };
     let n = (ci + 1).to_string();
     let def = c.cat.get(key);
+    let supply = matches!(cl.kind, ClauseKind::Supply { .. });
+    let note = known(c.weighed, p, ci).map(|(n, _)| n);
+    let contract = note.and_then(|n| n.supply.as_ref());
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(space::LG, space::XS);
+        super::supply_terms::controls(ui, c, cl, (ci, mine), contract, st, edit);
         for (row, (name, value)) in bf_sim::treaty::params(&cl.kind).into_iter().enumerate() {
-            let Some(l) = def.and_then(|d| d.limits.iter().find(|l| l.param == name)) else {
+            let limit = def.filter(|_| !supply);
+            let Some(l) = limit.and_then(|d| d.limits.iter().find(|l| l.param == name)) else {
                 continue;
             };
             let of_gdp = matches!(l.unit, LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly);
@@ -2250,7 +2262,8 @@ fn settings(
         }
     });
     revision_lines(ui, i18n, &cl.kind);
-    if let Some((note, _)) = known(c.weighed, p, ci) {
+    super::supply_terms::effects(ui, c, cl, (ci, mine), p.term_years, contract, edit);
+    if let Some(note) = note {
         if note.idle.is_some() || note.empty.is_some() || !note.stills.is_empty() {
             standing(ui, i18n, note, true);
         }
@@ -2264,7 +2277,8 @@ fn settings(
                 edit.agreement = Some(id);
             }
         }
-        for param in &note.limits {
+        // A contract says how far it can go, and how to go back.
+        for param in note.limits.iter().filter(|_| !supply) {
             let param = param_name(i18n, key, param);
             bf_ui_kit::warn(ui, &says(i18n, "table-out-of-limits", &[("param", param)]));
         }
@@ -2996,7 +3010,7 @@ fn carry(
     let released = ui.input(|i| i.pointer.any_released());
     st.preview = takes.filter(|_| !released).map(|_| {
         let mut p = p.clone();
-        landing(&carried, side).apply(&mut p, c.cat, c.my_gdp, c.other_gdp);
+        landing(&carried, side).apply(&mut p, c.cat, c.my_gdp, c.other_gdp, c.weighed);
         p
     });
     if released {
@@ -3050,6 +3064,7 @@ mod tests {
             notes: vec![ClauseNote::default(); clauses.len()],
             shut: Vec::new(),
             year: 1930,
+            goods: Default::default(),
             members: Vec::new(),
             war: None,
             standing: None,
@@ -3398,7 +3413,7 @@ mod tests {
                     };
                     let mut edit = Edit::default();
                     show(ui, &cast, p, st, &mut edit);
-                    edit.apply(p, &cat, 1.0e11, 1.0e11);
+                    edit.apply(p, &cat, 1.0e11, 1.0e11, None);
                 },
                 (draft, table),
             );

@@ -111,6 +111,7 @@ impl From<MarketBeforeResearch> for Market {
             buy_ratio: m.buy_ratio,
             sell_ratio: m.sell_ratio,
             net_import: m.net_import,
+            contracted: Vec::new(),
             pool: m.pool,
             treasury: m.treasury,
             tfp: m.tfp,

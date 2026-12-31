@@ -818,6 +818,130 @@ mostrariam a estimativa como dado.
 **O que fica de fora:** o país nascido durante a partida também passa até um ano sem último ano
 fechado, e a chave não o cobre.
 
+## 20. Contratos de fornecimento (chave `supply_contracts`, só no perfil `play`)
+
+O que um governo prometeu vender a outro sai do mercado dele toda semana, antes dos compradores de
+casa, e entra no mercado do outro. É a promessa dura da seção 5. A mercadoria anda em
+`econ::supply`; o que é devido, o dinheiro e as quebras ficam em `supply_deal`.
+
+**A cláusula** (`supply`, em `docs/treaties.pt-BR.md`, seção 4) tem um vendedor e um comprador,
+produto, quantidade por ano, preço e modo.
+
+- Preço: acertado, fixo até o fim do acordo, ou o mundial, até 50 % abaixo ou acima.
+- Modo: firme, que entrega e cobra; ou intenção, que é meta: nada garante a entrega, mas no comércio
+  livre o comprador prefere aquele vendedor 10 % mais.
+- Assina-se até metade do que o vendedor produz em um ano e até o que o mercado do comprador
+  procura, descontados os contratos que cada um já tem. Par em guerra ou com embargo não assina.
+- Bem militar não se promete a quem tem, por tratado em vigor, limite de armas daquele tipo: navio de
+  guerra (couraçado, porta-aviões ou submarino), blindado, avião militar e artilharia. Vale também para
+  a intenção.
+
+**O ano.** O contrato deve a quantidade do ano repartida pelas semanas que faltam, de modo que a
+semana fraca se recupera nas seguintes. O primeiro ano deve só a parte que resta dele. O que faltou
+num ano passa para o próximo, uma vez.
+
+**O dinheiro.** As empresas recebem em casa, na hora, o preço da casa. Na primeira semana de cada
+mês os dois Tesouros acertam a diferença: quantidade enviada × (preço acertado − preço mundial). Com
+preço acima do mundial paga o comprador; abaixo, ou com desconto, paga o vendedor.
+
+**A quebra e o fim.**
+
+| O que acontece | Quem quebra | O que segue |
+|---|---|---|
+| Dois anos seguidos com menos de 90 % do devido | o vendedor | o contrato continua, e a conta recomeça |
+| O Tesouro não tem caixa para o acerto | quem devia pagar, uma vez por ano | a dívida fica; se quem deve é o comprador, nada sai até ele pagar |
+| Embargo entre os dois | quem ordenou | a cláusula acaba |
+| Denúncia antes do prazo | quem denuncia, no valor de um ano a preço mundial | o acordo acaba |
+| Guerra entre os dois | ninguém | a cláusula acaba e nada fica devido |
+| Fim do prazo | ninguém | o acordo acaba, com o último acerto no mês seguinte |
+
+A semana em que o par está fechado por bloqueio ou por guerra de outro não conta como falta.
+
+**O que muda antes de assinar** (`supply_offer::View::preview`). O produto é fechado duas vezes, sem
+o contrato e com ele, com a produção e a procura da última semana e as mesmas funções da semana.
+Saem, para os dois países, o preço para onde o mercado vai, a parte da procura atendida, o que anda
+entre os dois e o acerto por ano. A conta supõe a produção de hoje: não prevê fábrica nova.
+
+**Quanto vale** (`supply_offer::lines`, na linha "comércio" da mesa), em valor presente pelo prazo:
+
+- Para quem compra: a falta que o contrato cobre × preço-base × 30 %, menos o acerto que paga.
+- Para quem vende: a venda a mais × preço-base × 30 %, mais o acerto, menos a falta que abre em casa.
+- Intenção: 10 % do mesmo contrato firme.
+- O ganho de cada lado cai com as promessas que o outro quebrou, na linha "confiança".
+
+Só conta o que muda em relação ao comércio livre. Os 30 % são os da preferência de tarifa
+(`preference.ron`); os 10 % são valor de desenho.
+
+**A IA propõe** (`supply_offer::offers`, com `negotiation`), em 7 de janeiro. Cada país olha o
+produto cuja falta lhe custa mais, se acha menos de 90 % do que procura. Pesa os três vendedores com
+mais sobra e escolhe o que mais ganha. Propõe contrato firme, 10 % acima do preço mundial, por cinco
+anos, se a conta dos dois for positiva. O ágio é valor de desenho: quem vende já coloca toda a sua
+sobra no comércio livre e, a preço mundial, nada ganharia por prometê-la. A pior falta é atendida primeiro. O jogador recebe no máximo duas
+cartas por ano, as de maior ganho para ele, e só de contrato que valha 1 % do que ele vendeu, ou
+comprou, no ano anterior. Se é ele quem tem a falta, a carta vem do vendedor.
+
+**Na mesa** (`screens::supply_terms`). O contrato é uma peça como as outras: entra pela bandeja e
+abre com um produto já escolhido, o que o vendedor mais tem de sobra e o comprador mais procura sem
+achar (`supply_offer::View::choices`), à quantidade que cobre os dois, firme, a preço mundial, por
+cinco anos. O jogador troca o produto numa lista que se pesquisa e se ordena, a quantidade, o preço e
+o modo. Embaixo ficam o valor por ano e no prazo, o acerto entre os Tesouros e, para os dois países,
+o preço e a parte da procura atendida antes → depois. Quantidade acima do que se pode prometer
+aparece com um botão que a baixa ao limite.
+
+**Pela lista de produtos.** A ficha de um produto mostra até três países para vender e três para
+comprar (`supply_offer::View::partners`): onde falta o que sobra em casa, e onde sobra o que falta.
+O botão abre a mesa com o contrato pronto para ajustar.
+
+**Em vigor.** A tela dos acordos do país diz, sob a cláusula, o produto, a quantidade por ano e o
+preço; quanto o ano em curso entregou do devido; o que veio atrasado do ano anterior; o que os
+Tesouros acertaram; e os anos já fechados. O acordo encerrado mostra o total entregue do devido.
+
+**Proposta recebida.** A primeira linha diz o motivo: quanto quem compra acha hoje do que procura
+daquele produto.
+
+**A mercadoria.**
+
+- A entrega sai da oferta do vendedor e entra na do comprador antes da conta de sobra e falta. O
+  comércio livre reparte só o resto.
+- Contratos do mesmo vendedor no mesmo produto dividem o que ele tem em proporção ao devido. Par
+  fechado (seção 11) não entrega.
+- O comprador não oferece lá fora mais do que ofereceria sem o contrato: o que passa da falta dele
+  fica em casa e baixa o preço.
+- O vendedor que fica com falta pode importar de terceiros, mas não de quem recebe a entrega.
+- A troca de variedades (seção 14) usa o que sobra ao vendedor depois da entrega e, no comprador, a
+  produção de casa.
+
+**A falta.** A entrega sai inteira, e a falta que ela abre fica com quem compra na casa do vendedor.
+O preço de lá vê a procura toda, como em qualquer exportação, e sobe. Repartir a falta por igual
+daria ao mercado interno uma parte do que já embarcou.
+
+**O saldo.** `Market::net_import` continua sendo o saldo da semana. `Market::contracted` guarda à
+parte o que saiu e o que chegou por contrato, porque quem entrega 10 e importa 8 mostra só −2 no
+saldo. `Market::crossing` separa as três partes: o que chegou, a exportação livre e a entrega.
+
+**O preço mundial** (`supply::free_price`) é a média dos preços internos de quem exportou o produto
+na semana, pesada pela quantidade. As entregas ficam fora, para a falta que o contrato abre no
+vendedor não mudar o acerto do próprio contrato. Em semana sem comércio livre vale a última média.
+
+**Medida (31/12).** Três pares de rodadas do `play` de 1925 a 1935, com e sem a chave (o mundo sem
+empurrão e os empurrões 4 e −4): 16 contratos no primeiro ano e de 66 a 92 por ano na década de 1930.
+Nenhuma quebra por falta de entrega; 7, 9 e 9 por falta de pagamento, todas de 1927 a 1930.
+
+| com a chave, contra o par sem ela | sem empurrão | 4 | −4 |
+|---|---|---|---|
+| comércio mundial em 1930 | +1,9 % | +2,0 % | +2,2 % |
+| comércio mundial em 1935 | −0,1 % | +0,2 % | +0,5 % |
+| PIB mundial em 1930 | +0,3 % | +0,5 % | +0,5 % |
+| PIB mundial em 1935 | −0,3 % | +0,4 % | +0,5 % |
+| calotes até 1935 | 15 → 16 | 17 → 16 | 17 → 16 |
+
+O comércio sobe cerca de 2 % em 1930 nos três e volta ao que era em 1935. Nos calotes e no PIB os três
+pares não concordam no sinal. A medida é de antes de o preço de chegada entrar no código; as chaves dele
+estão desligadas no `play`.
+
+Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs` (a
+mercadoria), `tests/supply_deal.rs` (o acordo) e `tests/supply_offer.rs` (a prévia, o valor e a IA).
+
 ## Fontes
 
 - Hooper, P., Johnson, K. e Marquez, J., "Trade Elasticities for G-7 Countries", Federal Reserve, International

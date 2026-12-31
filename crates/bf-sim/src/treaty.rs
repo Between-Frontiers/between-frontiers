@@ -184,6 +184,33 @@ pub enum ClauseKind {
     /// of the sight of the receiver's other treaties (the German-Soviet military cooperation after
     /// Rapallo: Lipetsk, 1925–1933; Kama, 1926–1933). Behind `Switches::arms_abroad`.
     MilitaryCooperation,
+    /// The giver sells the receiver `quantity` of `good` a year ([`crate::supply_deal`]). Both
+    /// sides owe something: the giver the goods, the receiver what the price is above the world's.
+    /// Behind `Switches::supply_contracts`.
+    Supply {
+        /// The good's key.
+        good: String,
+        quantity: Fixed,
+        price: SupplyPrice,
+        mode: SupplyMode,
+    },
+}
+
+/// What a supply contract is settled at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SupplyPrice {
+    /// The same price for the whole term.
+    Agreed { price: Fixed },
+    /// The world price of the week, less a fraction of it.
+    World { discount: Fixed },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SupplyMode {
+    /// Must be delivered, ahead of the giver's own buyers.
+    Firm,
+    /// A goal: nothing is delivered for it and nothing breaks.
+    Intention,
 }
 
 /// Terms of a debt between states, in reference units (the economy's 2011 dollars at 1925 base
@@ -273,11 +300,12 @@ impl ClauseKind {
             Offence { .. } => "offence",
             Neutrality => "neutrality",
             MilitaryCooperation => "military_cooperation",
+            Supply { .. } => "supply",
         }
     }
 
     /// Every catalogue key, in declaration order.
-    pub const KEYS: [&'static str; 33] = [
+    pub const KEYS: [&'static str; 34] = [
         "cede_states",
         "release_country",
         "union",
@@ -311,6 +339,7 @@ impl ClauseKind {
         "offence",
         "neutrality",
         "military_cooperation",
+        "supply",
     ];
 }
 
@@ -463,6 +492,11 @@ pub struct ClauseCatalogue {
     /// ([`crate::alliance::security`]). `None` off. Set with the rules, not read from the file.
     #[serde(skip)]
     pub security: Option<std::sync::Arc<crate::alliance::AllianceSetup>>,
+    /// `Switches::supply_contracts`: what a supply contract is read and priced with
+    /// ([`crate::supply_deal`], [`crate::supply_offer`]). `None` off: such a clause changes nothing. Set with the rules, not
+    /// read from the file.
+    #[serde(skip)]
+    pub supply: Option<std::sync::Arc<crate::supply_offer::SupplyRules>>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).
@@ -565,6 +599,15 @@ pub fn params(kind: &ClauseKind) -> Vec<(&'static str, Fixed)> {
         ClauseKind::AssumeDebt { share } => vec![("share", *share)],
         ClauseKind::TariffCap { rate: Some(r) } => vec![("rate", *r)],
         ClauseKind::TariffPreference { margin } => vec![("margin", *margin)],
+        ClauseKind::Supply {
+            quantity, price, ..
+        } => {
+            let price = match price {
+                SupplyPrice::Agreed { price } => ("price", *price),
+                SupplyPrice::World { discount } => ("discount", *discount),
+            };
+            vec![("quantity", *quantity), price]
+        }
         _ => Vec::new(),
     }
 }
@@ -707,6 +750,7 @@ impl ClauseCatalogue {
             "tariff_cap" | "tariff_preference" | "customs_union" if !self.tariffs_live => "tariff",
             "arms_limit" if self.caps_live => return None,
             "military_cooperation" if self.cooperation_live => return None,
+            "supply" if self.supply.is_none() => "supply",
             "non_aggression"
             | "defence"
             | "border_guarantee"
@@ -2142,7 +2186,7 @@ impl TreatyState {
     /// `date`, worth `value` (reference units: what the harmed parties lose by it). Records the
     /// breach (9.1) and gives each party the clause was owed to a cause against `by`, the value
     /// shared among them (9.3). `None`, and nothing recorded, when the agreement is not in
-    /// force, the clause does not exist, `by` does not give it, or nobody else receives it. A
+    /// force, the clause does not exist, `by` owes nothing by it, or nobody else receives it. A
     /// breach of a clause already suspended for `by` ([`TreatyState::suspended`]) is not a
     /// breach: ask first. Reputation (9.4) reads these breaches once the owner decides its form.
     pub fn record_breach(
@@ -2156,12 +2200,16 @@ impl TreatyState {
     ) -> Option<u32> {
         let a = self.in_force(agreement)?;
         let c = a.kept.get(clause)?;
-        if !a.side(&c.giver).contains(&by) {
+        if !a.owes(c, by) {
             return None;
         }
         let security = is_security(&c.kind);
+        let owed = match a.side(&c.giver).contains(&by) {
+            true => &c.receiver,
+            false => &c.giver,
+        };
         let harmed: Vec<Tag> = a
-            .side(&c.receiver)
+            .side(owed)
             .into_iter()
             .filter(|t| *t != by)
             .map(str::to_owned)
@@ -2430,6 +2478,9 @@ pub enum BreachCause {
     Attacked { war: u32 },
     /// The agreement denounced without the notice it asks for (`treaty_table`).
     Denounced,
+    /// The goods of a supply contract not delivered: two years short, or the pair closed by an
+    /// embargo (`supply_deal`).
+    Undelivered,
 }
 
 /// A cause one party holds against another for a breach (9.3).
@@ -2481,6 +2532,7 @@ impl HashState for Breach {
             BreachCause::Repudiated => (3, 0),
             BreachCause::Attacked { war } => (4, war),
             BreachCause::Denounced => (5, 0),
+            BreachCause::Undelivered => (6, 0),
         };
         h.write_u8(k);
         h.write_u32(w);
@@ -2734,6 +2786,13 @@ impl Agreement {
             .filter(|t| t.signed <= *start && t.in_force > *start)
             .filter_map(|t| Some((t.in_force.clone(), Self::of_treaty(t, cat, terms)?)))
             .collect()
+    }
+
+    /// Whether `tag` owes something by clause `c`: who gives it, and in a supply contract also who
+    /// receives, that pays.
+    pub fn owes(&self, c: &Clause, tag: &str) -> bool {
+        self.side(&c.giver).contains(&tag)
+            || matches!(c.kind, ClauseKind::Supply { .. }) && self.side(&c.receiver).contains(&tag)
     }
 
     /// The parties a side names in this agreement (`Senior` is side A, `Junior` side B).
