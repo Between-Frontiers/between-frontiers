@@ -1466,12 +1466,9 @@ pub struct Extras {
     /// What the player looks at in the lens of works, and the lots that can be taken back.
     pub build: Option<crate::build_lens::Ask>,
     pub built: usize,
-<<<<<<< HEAD
     pub method: Option<crate::method_ahead_view::Ask>,
-=======
     /// The contingents chosen on the troops' screen.
     pub troops: Option<crate::troops_plan::Ask>,
->>>>>>> ui/troops
     /// What the relations' measures need, with the switch `relations`: the setup and the
     /// communities' table.
     pub relations: Option<RelationsInput>,

@@ -175,11 +175,8 @@ pub fn prepare(
         build: None,
         trade: None,
         built: 0,
-<<<<<<< HEAD
         method: None,
-=======
         troops: None,
->>>>>>> ui/troops
         forecast,
         watched,
         relations: rules

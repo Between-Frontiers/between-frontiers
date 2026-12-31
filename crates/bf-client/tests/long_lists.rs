@@ -165,18 +165,17 @@ const PAGES: &[Page] = &[
     ),
     page("liberate.rs", 2, &[("liberate", Tools)]),
     page(
-<<<<<<< HEAD
         "loans.rs",
         0,
         &[("loan-lend", Tools), ("loan-borrow", Tools)],
-=======
+    ),
+    page(
         "method_sheet.rs",
         1,
         &[(
             "goods of the method",
             Short("what one building takes and makes"),
         )],
->>>>>>> ui/payroll-method
     ),
     page("monuments.rs", 0, &[("monuments", Tools)]),
     page(
