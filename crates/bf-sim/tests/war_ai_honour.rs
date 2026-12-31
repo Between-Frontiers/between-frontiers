@@ -22,8 +22,8 @@ fn index(w: &GameWorld, tag: &str) -> u16 {
     w.countries.iter().position(|(_, c)| c.tag == tag).unwrap() as u16
 }
 
-/// `by`, played, demands `target` whole, hears the refusal and declares; a week passes.
-fn declare(d: &GameData, by: &str, target: &str) -> Session {
+/// `by`, played, demands `target` whole and hears the refusal.
+fn refused(d: &GameData, by: &str, target: &str) -> Session {
     let mut s = Session::new(
         d.new_world(),
         1925,
@@ -52,14 +52,47 @@ fn declare(d: &GameData, by: &str, target: &str) -> Session {
         weeks: None,
     });
     s.sim.run_until(Date::new(1925, 3, 20));
+    s
+}
+
+/// The player declares the war of the first crisis.
+fn go_to_war(s: &mut Session, by: &str) {
     let id = s.world().war.conflicts.crises[0].id;
     s.submit(GameCommand::Declare {
         tag: by.into(),
         crisis: id,
         war: true,
     });
+}
+
+/// `by`, played, demands `target` whole, hears the refusal and declares; a week passes.
+fn declare(d: &GameData, by: &str, target: &str) -> Session {
+    let mut s = refused(d, by, target);
+    go_to_war(&mut s, by);
     s.sim.run_until(Date::new(1925, 4, 7));
     s
+}
+
+/// The same declaration, in the same session and in one opened from its save, calls the same
+/// allies the same way, before the forces' next week.
+#[test]
+fn a_declaration_after_reopening_is_the_same() {
+    let d = data(true);
+    let mut on = refused(&d, "HUN", "CZE");
+    let bytes = on.save("test", "refused").unwrap();
+    let mut again = Session::load(&bytes, 2, Some(d.rules())).unwrap();
+    for s in [&mut on, &mut again] {
+        go_to_war(s, "HUN");
+        s.sim.step();
+    }
+    let calls = |s: &Session| s.world().war.conflicts.calls.len();
+    assert!(calls(&on) > 0, "no ally weighs the call");
+    assert_eq!(calls(&on), calls(&again));
+    assert_eq!(on.state_hash(), again.state_hash());
+    for s in [&mut on, &mut again] {
+        s.sim.run_until(Date::new(1925, 4, 7));
+    }
+    assert_eq!(on.state_hash(), again.state_hash());
 }
 
 /// Off, the AI honours every call at once, as before; on, it answers by the account, and against
