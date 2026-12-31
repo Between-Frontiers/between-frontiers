@@ -1,7 +1,7 @@
 # Wiki do Between Frontiers
 
 Between Frontiers (Entre Fronteiras) é um simulador de grande estratégia de 1925 a 2025, gratuito e
-de código aberto. A economia, a população, a política, a pesquisa, a diplomacia e a guerra são
+de código-fonte público. A economia, a população, a política, a pesquisa, a diplomacia e a guerra são
 simuladas com causa visível e sem sorteio onde ele não é preciso. Sem o jogador tocar em nada, o
 século deve andar parecido com o que andou; quando o jogador mexe, a história desvia.
 
