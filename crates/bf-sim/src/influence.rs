@@ -1419,9 +1419,93 @@ pub struct PairReading {
     pub worth: [Fixed; Issue::COUNT],
 }
 
-/// The influence of `a` over `b` (country indices) channel by channel, issue by issue, with the
-/// goodwill held in the world and the given `year` (the date's). The window reads this; the
-/// parts of each issue add up to its influence, a share of B's GDP.
+/// The influence of one moment of the world, pair by pair: what every pair reads of the whole world
+/// (the main cultures, the trade and the foreign capital of the year) is worked out once.
+pub struct Readings<'a> {
+    world: &'a GameWorld,
+    setup: &'a InfluenceSetup,
+    cultures: Vec<Option<u16>>,
+    ties: Ties,
+    year: i32,
+}
+
+impl<'a> Readings<'a> {
+    /// The influence held in the world, with the given `year` (the date's).
+    pub fn new(world: &'a GameWorld, setup: &'a InfluenceSetup, year: i32) -> Self {
+        Self {
+            world,
+            setup,
+            cultures: (setup.table.as_deref())
+                .map(|t| main_cultures(world, t))
+                .unwrap_or_default(),
+            ties: Ties::under(setup, world, year),
+            year,
+        }
+    }
+
+    /// The pairs the lenses read ([`live_pairs`]).
+    pub fn pairs(&self) -> BTreeSet<(u16, u16)> {
+        live_pairs(self.world, self.setup, &self.ties)
+    }
+
+    /// The interest of `a` (country index) in `b`.
+    fn interest(&self, a: usize, b: usize) -> Interest {
+        let (world, rules) = (self.world, &self.setup.rules);
+        interest(
+            dependence(world, rules, &self.ties, a, b, self.year),
+            (world.influence.goodwill.get(&(a as u16, b as u16)))
+                .copied()
+                .unwrap_or_default(),
+            affinity(
+                world,
+                rules,
+                self.setup.table.as_deref(),
+                &self.cultures,
+                &self.setup.colonial,
+                a,
+                b,
+            ),
+        )
+    }
+
+    /// The influence of `a` over `b` (country indices) channel by channel, issue by issue. The
+    /// window reads this; the parts of each issue add up to its influence, a share of B's GDP.
+    pub fn pair(&self, a: usize, b: usize) -> PairReading {
+        let i = self.interest(a, b);
+        let d = i.dependence;
+        let f = i.affinity.factor;
+        let issues = std::array::from_fn(|k| {
+            let issue = Issue::ALL[k];
+            let w = self.setup.rules.weights(issue);
+            let line = |kind, channel: Channel, weight: u32| ChannelLine {
+                kind,
+                channel,
+                weight,
+                part: channel.value() * milli(weight) * f,
+            };
+            IssueReading {
+                issue,
+                channels: [
+                    line(ChannelKind::Credit, d.credit, w.credit),
+                    line(ChannelKind::Investment, d.investment, w.investment),
+                    line(ChannelKind::Trade, d.trade, w.trade),
+                    line(ChannelKind::Protection, d.protection, w.protection),
+                ],
+                goodwill: i.goodwill.0 * f,
+                influence: i.influence[k],
+            }
+        });
+        PairReading {
+            interest: i,
+            issues,
+            worth: (self.world.influence.map.get(&(a as u16, b as u16)))
+                .copied()
+                .unwrap_or([Fixed::ZERO; Issue::COUNT]),
+        }
+    }
+}
+
+/// [`Readings::pair`] for one pair alone. For several, build the [`Readings`] once.
 pub fn channels(
     world: &GameWorld,
     setup: &InfluenceSetup,
@@ -1429,97 +1513,7 @@ pub fn channels(
     b: usize,
     year: i32,
 ) -> PairReading {
-    let rules = &setup.rules;
-    let cultures = setup
-        .table
-        .as_deref()
-        .map(|t| main_cultures(world, t))
-        .unwrap_or_default();
-    let key = (a as u16, b as u16);
-    let ties = Ties::under(setup, world, year);
-    let i = interest(
-        dependence(world, rules, &ties, a, b, year),
-        world
-            .influence
-            .goodwill
-            .get(&key)
-            .copied()
-            .unwrap_or_default(),
-        affinity(
-            world,
-            rules,
-            setup.table.as_deref(),
-            &cultures,
-            &setup.colonial,
-            a,
-            b,
-        ),
-    );
-    let d = i.dependence;
-    let f = i.affinity.factor;
-    let issues = std::array::from_fn(|k| {
-        let issue = Issue::ALL[k];
-        let w = rules.weights(issue);
-        let line = |kind, channel: Channel, weight: u32| ChannelLine {
-            kind,
-            channel,
-            weight,
-            part: channel.value() * milli(weight) * f,
-        };
-        IssueReading {
-            issue,
-            channels: [
-                line(ChannelKind::Credit, d.credit, w.credit),
-                line(ChannelKind::Investment, d.investment, w.investment),
-                line(ChannelKind::Trade, d.trade, w.trade),
-                line(ChannelKind::Protection, d.protection, w.protection),
-            ],
-            goodwill: i.goodwill.0 * f,
-            influence: i.influence[k],
-        }
-    });
-    PairReading {
-        interest: i,
-        issues,
-        worth: world
-            .influence
-            .map
-            .get(&key)
-            .copied()
-            .unwrap_or([Fixed::ZERO; Issue::COUNT]),
-    }
-}
-
-/// Influence of `a` over `b` in each issue, share of B's GDP, with the cultures computed once.
-fn influence_pair(
-    world: &GameWorld,
-    setup: &InfluenceSetup,
-    cultures: &[Option<u16>],
-    ties: &Ties,
-    a: usize,
-    b: usize,
-    year: i32,
-) -> [Fixed; Issue::COUNT] {
-    let rules = &setup.rules;
-    interest(
-        dependence(world, rules, ties, a, b, year),
-        world
-            .influence
-            .goodwill
-            .get(&(a as u16, b as u16))
-            .copied()
-            .unwrap_or_default(),
-        affinity(
-            world,
-            rules,
-            setup.table.as_deref(),
-            cultures,
-            &setup.colonial,
-            a,
-            b,
-        ),
-    )
-    .influence
+    Readings::new(world, setup, year).pair(a, b)
 }
 
 /// The pairs the lenses read: a creditor over its debtor in the ledger, every pair with goodwill
@@ -1549,29 +1543,18 @@ fn live_pairs(world: &GameWorld, setup: &InfluenceSetup, ties: &Ties) -> BTreeSe
 }
 
 /// For the "Influence" lens: the influence of `a` over every country that holds any, by issue,
-/// share of each one's GDP. Countries left out are zero. One pass for the whole map (the cultures
-/// once), so a monthly call costs about one `channels`.
+/// share of each one's GDP. Countries left out are zero.
 pub fn influence_over(
     world: &GameWorld,
     setup: &InfluenceSetup,
     a: usize,
     year: i32,
 ) -> Vec<(u16, [Fixed; Issue::COUNT])> {
-    let cultures = setup
-        .table
-        .as_deref()
-        .map(|t| main_cultures(world, t))
-        .unwrap_or_default();
-    let ties = Ties::under(setup, world, year);
-    live_pairs(world, setup, &ties)
-        .into_iter()
+    let all = Readings::new(world, setup, year);
+    let pairs = all.pairs().into_iter();
+    pairs
         .filter(|(x, _)| usize::from(*x) == a)
-        .map(|(_, b)| {
-            (
-                b,
-                influence_pair(world, setup, &cultures, &ties, a, usize::from(b), year),
-            )
-        })
+        .map(|(_, b)| (b, all.interest(a, usize::from(b)).influence))
         .collect()
 }
 
@@ -1582,21 +1565,11 @@ pub fn influence_on(
     b: usize,
     year: i32,
 ) -> Vec<(u16, [Fixed; Issue::COUNT])> {
-    let cultures = setup
-        .table
-        .as_deref()
-        .map(|t| main_cultures(world, t))
-        .unwrap_or_default();
-    let ties = Ties::under(setup, world, year);
-    live_pairs(world, setup, &ties)
-        .into_iter()
+    let all = Readings::new(world, setup, year);
+    let pairs = all.pairs().into_iter();
+    pairs
         .filter(|(_, y)| usize::from(*y) == b)
-        .map(|(a, _)| {
-            (
-                a,
-                influence_pair(world, setup, &cultures, &ties, usize::from(a), b, year),
-            )
-        })
+        .map(|(a, _)| (a, all.interest(usize::from(a), b).influence))
         .collect()
 }
 
