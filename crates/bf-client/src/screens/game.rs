@@ -2423,15 +2423,21 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if let Some(id) = res.open_agreement {
             state.show_journal(agreement(id));
         }
-        // "Renegotiate" in the debts tab: the negotiation table, in the Agendas, with the
-        // revision on it.
+        // "Renegotiate" and the loans of the debt folder: the negotiation table, in the Agendas,
+        // with the draft on it.
         if let Some(draft) = res.renegotiate.clone() {
+            let revises = (draft.1.clauses.iter())
+                .any(|c| matches!(c.kind, bf_sim::treaty::ClauseKind::ReviseDebt { .. }));
             state.show_journal(super::journal::Window {
                 picked: Some(super::journal::TABLE.to_owned()),
                 table: super::treaty_table::TableUi {
                     draft: Some(draft),
                     fixed: true,
-                    title: Some("table-renegotiate-title"),
+                    title: Some(if revises {
+                        "table-renegotiate-title"
+                    } else {
+                        "table-loan-title"
+                    }),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -2952,6 +2958,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.open(match screen {
                 crate::journal::Screen::Budget => Folder::Government(Tab::Budget),
                 crate::journal::Screen::Money => Folder::Government(Tab::Money),
+                crate::journal::Screen::Debt => Folder::Government(Tab::Ledger),
                 crate::journal::Screen::Laws => Folder::Government(Tab::Laws),
                 crate::journal::Screen::Forces => Folder::Government(Tab::Forces),
                 crate::journal::Screen::Works => Folder::Government(Tab::Works),
@@ -3713,6 +3720,7 @@ fn open_from_tile(state: &mut State, player: Option<usize>, open: super::tiles::
         Open::Budget => state.open(budget(Tab::Budget)),
         Open::Works => state.open(budget(Tab::Works)),
         Open::Money => state.open(budget(Tab::Money)),
+        Open::Debt => state.open(budget(Tab::Ledger)),
         Open::Governing => state.open(budget(Tab::Governing)),
         Open::Research => state.open(Folder::Research),
         // Its panel is over the map, clear of folders.
@@ -4332,6 +4340,7 @@ fn follow(
         // IU3: the forces' agenda with the mobilization asked; the click there confirms it.
         Goto::Mobilize => entry(state, "forces".into(), Some("forces".into())),
         Goto::Money => folder(state, Tab::Money),
+        Goto::Debt => folder(state, Tab::Ledger),
         Goto::Budget => folder(state, Tab::Budget),
         Goto::Works => folder(state, Tab::Works),
         Goto::Line(a, b) => {

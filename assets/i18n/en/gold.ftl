@@ -1,4 +1,4 @@
-# The gold standard: exchange, reserves and capital (Money and debt tab)
+# The gold standard: exchange, reserves and capital (Money folder)
 points-reason-exchange = Before changing the exchange regime or capital controls
 gold-points = { $value } { $n ->
     [one] percentage point

@@ -29,7 +29,8 @@ pub enum Tab {
     Laws,
     /// Who governs, and what the consent to it is made of.
     Governing,
-    /// Debts between governments.
+    /// The debt: what is owed, what it costs, what may still be issued, and the debts between
+    /// governments.
     Ledger,
     Forces,
     /// The public works' queue (D8).
@@ -226,7 +227,7 @@ pub struct TabContext<'a> {
     pub tariffs: &'a mut super::tariffs::TariffUi,
     /// The principal each 1925 debt was signed with.
     pub signed: &'a crate::ledger_view::Signed,
-    /// The debts tab asked to renegotiate a debt: the other party and the proposal to put on
+    /// The debt folder asked to renegotiate a debt or to lend: the other party and the proposal to put on
     /// the negotiation table.
     pub renegotiate: &'a mut Option<(String, bf_sim::treaty::Proposal)>,
     /// A link to another tab was pressed.
@@ -451,10 +452,6 @@ pub fn show(
             Tab::Budget => super::budget::head(ui, &mut cx),
             Tab::Governing => super::governing::head(ui, &mut cx),
             Tab::Forces => super::forces::head(ui, &mut cx),
-            Tab::Ledger => {
-                super::ledger::show(ui, &mut cx);
-                return;
-            }
             _ => {}
         }
         // Each tab keeps its own place.
@@ -493,7 +490,7 @@ pub fn show(
                 Tab::Money => super::money::show(ui, &mut cx),
                 Tab::Laws => super::laws::show(ui, &mut cx),
                 Tab::Governing => super::governing::show(ui, &mut cx),
-                Tab::Ledger => {}
+                Tab::Ledger => super::debt::show(ui, &mut cx),
                 Tab::Forces => super::forces::show(ui, &mut cx),
                 Tab::Works => super::works::show(ui, &mut cx),
                 Tab::Trade => super::tariffs::show(ui, &mut cx),

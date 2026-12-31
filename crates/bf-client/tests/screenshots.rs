@@ -407,7 +407,7 @@ fn walk_through_the_screens() {
     hover(&mut h, "Compras");
     shot(&mut h, "06r2-governo-compras-tooltip");
     h.hover_at(egui::pos2(800.0, 880.0));
-    h.get_by_label("Moeda e dívida").click();
+    h.get_by_label("Moeda").click();
     h.run_steps(4);
     shot(&mut h, "06v-governo-moeda");
     hover(&mut h, "Taxa básica");
@@ -503,7 +503,7 @@ fn walk_through_the_screens() {
     en.key_press(egui::Key::G);
     en.run_steps(4);
     shot(&mut en, "10-government-budget-en");
-    en.get_by_label("Money and debt").click();
+    en.get_by_label("Money").click();
     en.run_steps(4);
     shot(&mut en, "11-government-money-en");
 
@@ -2512,11 +2512,7 @@ fn debts_tab() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(3);
-        let tab = if locale == "en" {
-            "Debts between governments"
-        } else {
-            "Dívidas entre governos"
-        };
+        let tab = if locale == "en" { "Debt" } else { "Dívida" };
         h.get_all(egui_kittest::kittest::by().label(tab))
             .next()
             .expect("debts tab")
@@ -3456,14 +3452,10 @@ fn renegotiate_debt() {
         wait(&mut h);
         h.key_press(egui::Key::G);
         wait(&mut h);
-        h.get_all(egui_kittest::kittest::by().label(if en {
-            "Debts between governments"
-        } else {
-            "Dívidas entre governos"
-        }))
-        .next()
-        .expect("debts tab")
-        .click();
+        h.get_all(egui_kittest::kittest::by().label(if en { "Debt" } else { "Dívida" }))
+            .next()
+            .expect("debts tab")
+            .click();
         wait(&mut h);
         press(
             &mut h,
@@ -4818,12 +4810,7 @@ fn issuance() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
-        h.get_by_label(if en {
-            "Money and debt"
-        } else {
-            "Moeda e dívida"
-        })
-        .click();
+        h.get_by_label(if en { "Money" } else { "Moeda" }).click();
         h.run_steps(4);
         h.get_by_label(if en {
             "Sold abroad, in dollars"
