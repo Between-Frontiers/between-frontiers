@@ -4110,6 +4110,12 @@ pub struct Switches {
     /// machines, and the owners' levels stay the owners'. Needs `fixed_methods`, `switch_by_level`
     /// and `gradual_switches`. Off: under laissez-faire no order holds, and the fund pays all.
     pub state_levels_obey: bool,
+    /// What the treasury pays for is the state's (docs/economy.pt-BR.md, "O que o Tesouro paga é do
+    /// Estado"): the railways, roads, power plants and urban housing the rule builds become state
+    /// levels as the works the government orders do, their profit and wear are the treasury's,
+    /// and only a country nobody plays closes them for their losses. Needs `state_industry` and
+    /// `state_levels_obey`. Off: they are private levels.
+    pub treasury_builds_own: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4407,6 +4413,11 @@ impl Switches {
             && self.gradual_switches
     }
 
+    /// `treasury_builds_own` with the rules it stands on: levels the state may own, which obey it.
+    pub fn treasury_builds_on(&self) -> bool {
+        self.treasury_builds_own && self.state_industry && self.state_levels_on()
+    }
+
     /// Rules switched on in `data/rules.ron` by a PR of their own, judged by the world's
     /// aggregates against the reshuffle band of main (`docs/wiki/principios.md`); every other
     /// rule ships off.
@@ -4647,6 +4658,7 @@ impl Switches {
         "laws_take_hold",
         "orders_on_monday",
         "state_levels_obey",
+        "treasury_builds_own",
         "law_needs_tech",
         "practice_path",
         "tech_orders",
@@ -4941,6 +4953,7 @@ impl Switches {
             "laws_take_hold" => self.laws_take_hold = true,
             "orders_on_monday" => self.orders_on_monday = true,
             "state_levels_obey" => self.state_levels_obey = true,
+            "treasury_builds_own" => self.treasury_builds_own = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "practice_path" => self.practice_path = true,
             "tech_orders" => self.tech_orders = true,
@@ -5359,6 +5372,7 @@ pub fn schedule_with_diag(
             basics_by_own_goods: switches.basics_by_own_goods,
             state_firm_profit_once: switches.state_firm_profit_once,
             state_levels_obey: switches.state_levels_on(),
+            treasury_builds_own: switches.treasury_builds_on(),
             orders_trade: switches.market_orders_trade,
             forces_trade: switches.forces_orders_trade && switches.trade_by_pair,
             gold: gold.filter(|_| switches.gold_standard && switches.payments_settle),
@@ -5443,6 +5457,7 @@ pub fn schedule_with_diag(
             put_back: switches.farm_levels_put_back,
             hand_farms: switches.hand_farms_last,
             state_levels: switches.state_levels_on(),
+            treasury_builds_own: switches.treasury_builds_on(),
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             cat: Arc::clone(&cat),

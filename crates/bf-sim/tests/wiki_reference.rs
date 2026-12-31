@@ -889,6 +889,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O governo manda no método dos níveis que são do Estado, sob qualquer lei de propriedade: a ordem vale para tantos níveis quantos o Estado tem no lugar, também no laissez-faire, o Tesouro paga as máquinas deles pela regra de caixa das obras públicas, e os níveis privados seguem com os donos. O que o caixa não paga numa semana é pedido de novo na seguinte. Sem nível do Estado, a ordem é recusada com o motivo. Precisa do método fixado pelo governo, da troca nível a nível e da troca espalhada pelo ano. Desligada, nenhuma ordem vale no laissez-faire e o fundo de investimento paga todas as trocas.",
     ),
     (
+        "treasury_builds_own",
+        "O que o Tesouro paga é do Estado: ferrovia, transporte rodoviário, usina elétrica e moradia urbana que o governo ergue por falta delas viram níveis do Estado quando ficam prontas, como as obras que ele encomenda. O lucro e o prejuízo vão inteiros para o Tesouro, que paga também o desgaste de cada mês. No país de quem joga, nível do Estado não fecha sozinho por dar prejuízo; nos outros fecha pela regra de sempre, depois dos privados. Precisa da fábrica do Estado e dos níveis do Estado que obedecem ao governo. Desligada, essas obras ficam com os donos privados.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),

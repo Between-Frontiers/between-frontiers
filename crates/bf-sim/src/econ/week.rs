@@ -169,6 +169,8 @@ pub struct Week {
     pub state_firm_profit_once: bool,
     /// `Switches::state_levels_obey`: under an order the state's levels are those that run it.
     pub state_levels_obey: bool,
+    /// `Switches::treasury_builds_own`: every productive level the treasury paid for is the state's.
+    pub treasury_builds_own: bool,
     /// Capital crosses borders (`game::Switches::foreign_flow`); off, the week runs as before
     /// it: no foreign owner is read, no profit is remitted, no work becomes a stake.
     pub foreign_flow: bool,
@@ -3035,8 +3037,14 @@ impl System<GameWorld> for Week {
             r.open_level(p.kind, p.method, self.by_level || tractors.covers(p.kind));
             // A productive level the state paid for is the state's (`econ::industry`, E0).
             // Only the works the government ordered: the rule's railways, roads and housing
-            // stay private levels.
-            if self.state_industry && p.public && world.industry.take_order(p.region, p.kind) {
+            // stay private levels, unless all that the treasury pays for is the state's
+            // (`treasury_builds_own`). An occupier's level is the land's, so its state's.
+            let ordered =
+                self.state_industry && p.public && world.industry.take_order(p.region, p.kind);
+            let paid = self.treasury_builds_own
+                && p.public
+                && super::industry::state_builds(&cat.buildings[usize::from(p.kind)]);
+            if ordered || paid {
                 world.industry.add_state_level(p.region as usize, p.kind, 1);
             }
             if self.foreign_flow && !p.public {

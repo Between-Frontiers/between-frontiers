@@ -809,6 +809,9 @@ pub struct Investment {
     pub hand_farms: bool,
     /// `Switches::state_levels_obey`: a losing plant closes only what is not the state's.
     pub state_levels: bool,
+    /// `Switches::treasury_builds_own`: the treasury makes good the wear of the state's levels, and
+    /// a country nobody plays closes them for their losses as the owners' are closed.
+    pub treasury_builds_own: bool,
 }
 
 /// GT5: the levels a farm puts up in a month when its open land is `short` of so many: a twelfth
@@ -826,6 +829,17 @@ pub fn family_at_hand(b: &super::catalogue::Building, idle_peasants: i64) -> i64
 }
 
 impl Investment {
+    /// The state's levels of `kind` in region `ri` of market `mi` that a loss does not close:
+    /// all of them, but none where nobody plays (`Switches::treasury_builds_own`), for no
+    /// government there would ever close one.
+    fn kept_by_state(&self, world: &GameWorld, mi: usize, ri: usize, kind: u16) -> i64 {
+        let played = world.player.is_some_and(|c| c.index() == mi);
+        if self.treasury_builds_own && !played {
+            return 0;
+        }
+        world.industry.state_level(ri, kind)
+    }
+
     /// The state's factories (`Switches::state_industry`), with what picks their method.
     fn state_rule(&self) -> Option<StateRule> {
         self.state_industry.then_some(StateRule {
@@ -1527,7 +1541,8 @@ impl System<GameWorld> for Investment {
                 // Nor are the state's levels of a common plant (`econ::industry`, E2): only
                 // the private ones close.
                 if p.levels > 0
-                    && r.levels_of(p.kind) > world.industry.state_level(ri, p.kind)
+                    && r.levels_of(p.kind)
+                        > self.kept_by_state(world, usize::from(r.market), ri, p.kind)
                     && p.losing_weeks >= LOSING_WEEKS_TO_CLOSE
                     && !cat.buildings[p.kind as usize].state_firm
                 {
@@ -1938,7 +1953,16 @@ impl System<GameWorld> for Investment {
         let mended = (cat.replaced_wear)
             .map(|rate| {
                 let month = i64::from(ctx.date.month);
-                super::last_plant::mend(cat, world, rate, month, self.hand_farms)
+                // What each treasury has this month for its own levels' wear.
+                let own = self.treasury_builds_own.then(|| {
+                    (0..econ.markets.len())
+                        .map(|mi| {
+                            let weeks = Fixed::from_ratio(52, 12);
+                            super::public::machines_cash(cat, world, mi, self.loop_fix, weeks)
+                        })
+                        .collect::<Vec<_>>()
+                });
+                super::last_plant::mend(cat, world, rate, month, self.hand_farms, own.as_deref())
             })
             .unwrap_or_default();
         for (mi, mut list) in by_market.into_iter().enumerate() {
@@ -2145,6 +2169,13 @@ impl System<GameWorld> for Investment {
     fn apply(&self, ctx: &TickCtx, changes: InvestmentChanges, world: &mut GameWorld) {
         world.tractors.spend(&changes.crossed);
         let by_hand = super::tractor::Methods::new(&self.cat, self.tractor);
+        // Read before anything closes: which closing plants keep their state's levels.
+        let kept: Vec<i64> = (changes.closes.iter())
+            .map(|&(ri, kind, _)| {
+                let mi = usize::from(world.econ.regions[ri].market);
+                self.kept_by_state(world, mi, ri, kind)
+            })
+            .collect();
         let econ = &mut world.econ;
         changes.mended.apply(econ);
         let foreign = &mut world.foreign;
@@ -2157,12 +2188,12 @@ impl System<GameWorld> for Investment {
                 0
             }
         ];
-        for (ri, kind, method) in changes.closes {
+        for ((ri, kind, method), kept) in changes.closes.into_iter().zip(kept) {
             let market = usize::from(econ.regions[ri].market);
             // A tenth of a losing plant closes each month, at least one level.
             let r = &mut econ.regions[ri];
             let before = r.levels_of(kind);
-            let private = before - world.industry.state_level(ri, kind);
+            let private = before - kept;
             let theirs = match super::industry::state_order_in(
                 &world.industry,
                 &world.state_methods,
@@ -2170,8 +2201,8 @@ impl System<GameWorld> for Investment {
                 ri,
                 kind,
             ) {
-                Some(to) if self.state_levels => {
-                    let own = world.industry.state_level(ri, kind);
+                Some(to) if self.state_levels && kept > 0 => {
+                    let own = kept;
                     let split =
                         super::industry::state_split(&r.plants, kind, own, to, |p| p.levels);
                     let here = split.iter().find(|&&(i, _)| r.plants[i].method == method);
@@ -2200,6 +2231,11 @@ impl System<GameWorld> for Investment {
                 *c += shut;
             }
             foreign.plant_shrank(ri as u32, kind, before, before - shut);
+            // The owners' levels go first; what is left of the plant bounds the state's.
+            let over = world.industry.state_level(ri, kind) - (before - shut);
+            if self.treasury_builds_own && over > 0 {
+                world.industry.add_state_level(ri, kind, -over);
+            }
             world
                 .confidence_series
                 .closed(econ.regions[ri].market, shut);

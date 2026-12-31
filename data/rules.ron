@@ -852,6 +852,11 @@
     // owners'. Needs `fixed_methods`, `switch_by_level` and `gradual_switches`. Off: under
     // laissez-faire no order holds, and the fund pays every switch.
     state_levels_obey: false,
+    // What the treasury pays for is the state's (docs/economy.pt-BR.md, "O que o Tesouro paga é do
+    // Estado"): the railways, roads, power plants and urban housing the rule builds become state
+    // levels, with their profit, their loss and their wear. Needs `state_industry` and
+    // `state_levels_obey`. Off: they are private levels.
+    treasury_builds_own: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

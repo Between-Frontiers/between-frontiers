@@ -524,6 +524,28 @@ O lucro dos níveis do Estado era contado duas vezes quando um tipo de prédio r
 mesmo estado: cada planta pagava ao Tesouro até o número todo de níveis dele. Isso foi consertado sem
 chave (`industry::state_part`).
 
+## O que o Tesouro paga é do Estado (chave `treasury_builds_own`, desligada)
+
+O Tesouro paga as obras que o governo encomenda e também a ferrovia, o transporte rodoviário, a usina
+elétrica e a moradia urbana que a regra de obras públicas ergue quando faltam. Sem a chave, só as
+encomendadas viram níveis do Estado; as outras ficam com os donos privados, que recebem o lucro.
+
+- **Obra pronta:** todo nível produtivo pago pelo Tesouro é do Estado (`industry::state_builds`), a
+  partir do dia em que a chave está ligada, inclusive o que já estava na fila. Escola, hospital e
+  laboratório já eram prédio público. O que um ocupante ergue é da terra, então do Estado dono dela.
+- **Lucro e prejuízo:** inteiros do Tesouro (`industry::state_part`).
+- **Desgaste, com `upkeep_replaces_wear`:** o de cada mês se reparte pelos níveis de cada dono. O
+  fundo repõe a parte privada da planta que dá lucro; o Tesouro repõe a do Estado, com lucro ou não,
+  até o caixa das obras públicas (`public::machines_cash`). O dinheiro passa ao fundo, que compra os
+  bens. Sem a chave, um só nível do Estado deixava a planta inteira sem reposição mensal. O que
+  ninguém paga vira desgaste da planta e, em janeiro, sai em proporção dos dois donos.
+- **Prejuízo prolongado:** no país de quem joga, o nível do Estado não fecha sozinho. Nos outros
+  não há quem o feche, e a planta encolhe pela regra de sempre, primeiro nos níveis privados.
+- **Só com** `state_industry` e `state_levels_obey`. Não muda o save.
+
+`Aberto`: a chave entra no perfil `play` depois do par de rodadas de 1925 a 1935, com receita, dívida
+e calotes por país.
+
 ## Ordem de trabalho do mercado
 
 1. Preço por estado e por mercado nacional: oferta e demanda fecham semanalmente, com preço sensível à escassez.
