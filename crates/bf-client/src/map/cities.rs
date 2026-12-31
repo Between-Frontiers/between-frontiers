@@ -1347,6 +1347,68 @@ mod tests {
         assert!(wet.len() >= 10, "{wet:?}");
     }
 
+    #[test]
+    #[ignore = "diagnosis"]
+    fn diag_century() {
+        let profile = std::env::var("PROFILE").unwrap();
+        let years: u32 = std::env::var("YEARS").unwrap().parse().unwrap();
+        let (cities, map, mut world) = of_1925_with(&profile);
+        let site = Around {
+            map: &map,
+            rivers: &cities.rivers,
+        };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let rules = bf_sim::data::GameData::profile(&root.join("data"), &profile).unwrap();
+        let data = bf_sim::data::GameData::load_with(&root, &rules).unwrap();
+        let start = laplace_schelling::calendar::Date::new(1925, 1, 1);
+        let mut s =
+            bf_sim::game::Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
+        let mut seen: HashMap<String, Plan> = HashMap::new();
+        let (mut built, mut near, mut wet) = (0, 0, 0);
+        let mut least_of: HashMap<String, f32> = HashMap::new();
+        let begun = std::time::Instant::now();
+        for quarter in 0..=years * 4 {
+            let date = laplace_schelling::calendar::Date::new(
+                (1925 + quarter / 4).try_into().unwrap(),
+                (quarter % 4 * 3 + 1) as u8,
+                2,
+            );
+            s.sim.run_until(date);
+            let figures = crate::state_view::read(s.world(), &data.catalogue, date, &data.switches);
+            world.live_states = figures.map(Arc::new);
+            for c in &cities.list {
+                let Some(plan) = cities.plan(c, &world, date.year) else {
+                    continue;
+                };
+                if seen.get(&c.seed) == Some(&plan) {
+                    continue;
+                }
+                seen.insert(c.seed.clone(), plan.clone());
+                let (radius, industry) = (plan.radius, plan.industry);
+                let least = to_water(plan, &site, &site, &cities.models);
+                built += 1;
+                near += usize::from(least < 1.0);
+                let low = least_of.entry(c.name.en.clone()).or_insert(f32::MAX);
+                *low = low.min(least);
+                if least < 0.0 {
+                    wet += 1;
+                    println!("WET {date} {} {radius} {industry} {least}", c.name.en);
+                }
+            }
+            if quarter % 4 == 0 {
+                let t = begun.elapsed().as_secs();
+                println!("YEAR {date} built {built} near {near} wet {wet} after {t} s");
+            }
+        }
+        let mut lows: Vec<_> = least_of.into_iter().collect();
+        lows.sort_by(|a, b| a.1.total_cmp(&b.1));
+        for (name, least) in lows.iter().take(12) {
+            println!("LEAST {name} {least}");
+        }
+        println!("PERM {:?}", lows.iter().find(|(n, _)| n == "Perm"));
+        println!("CENTURY {profile} {years} built {built} near {near} wet {wet}");
+    }
+
     /// With `--nocapture` it lists the states by what they trade, from which `FLEETS` was set.
     #[test]
     fn ships_lie_on_the_sea_and_only_there() {
