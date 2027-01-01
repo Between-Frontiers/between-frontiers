@@ -9,13 +9,13 @@ env:
   RUSTUP_TOOLCHAIN: 1.100.0
 jobs:
   colonies:
-    name: what the lands stop making
+    name: the Raj without a preference
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: e4e9b7f46aa2705da698a4fa280326b57cef2278
+        ref: b69254f0048aae5822c4ab61fed50ddf410789bb
         persist-credentials: false
     - uses: dtolnay/rust-toolchain@1.100.0
     - uses: Swatinem/rust-cache@v2
@@ -28,15 +28,15 @@ jobs:
 
         mkdir out
 
-        cargo test --release --locked -p bf-sim --test part_probe --no-run 2>&1 | tee built.txt
+        cargo test --release --locked -p bf-sim --test keep_probe --no-run 2>&1 | tee built.txt
 
         export EXE=$(sed -n ''s/.*Executable.*(\(.*\))$/\1/p'' built.txt); test -x "$EXE"
 
-        go() { BF_CASE=$1 BF_PERTURB_PERMILLE=$2 BF_NO_HOLD=$3 BF_TIRED=$4 $EXE --ignored --nocapture > out/$5.p$2.txt 2> out/$5.p$2.err; }
+        go() { BF_CASE=$1 BF_PERTURB_PERMILLE=$2 BF_NO_HOLD=$3 BF_TIRED=0 BF_WITH=$4 $EXE --ignored --nocapture > out/$5.p$2.txt 2> out/$5.p$2.err; }
 
         export -f go
 
-        { echo ''go B 0 0 0 B''; echo ''go B 0 1 0 Boff''; } > jobs.txt
+        { echo ''go B 0 0 holding_costs_troops off''; echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade on''; echo ''go B 4 0 holding_costs_troops off''; echo ''go B 4 0 holding_costs_troops,own_market_keeps_trade on''; echo ''go B -4 0 holding_costs_troops off''; echo ''go B -4 0 holding_costs_troops,own_market_keeps_trade on''; } > jobs.txt
 
         tr ''\n'' ''\0'' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
 
@@ -49,6 +49,30 @@ jobs:
         name: wake
         path: out
         retention-days: 7
+  tests:
+    name: tests of the switch
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        ref: 882c945d1bafc70bfcf35228b70137684e8bf776
+        persist-credentials: false
+    - uses: dtolnay/rust-toolchain@1.100.0
+      with:
+        components: clippy, rustfmt
+    - uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: tests
+        save-if: 'false'
+    - name: Format
+      run: cargo fmt --all -- --check
+    - name: Tests
+      if: always()
+      run: cargo test --locked -p bf-sim --no-fail-fast --test own_market_keeps_trade --test holding_costs_troops --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs --test foreign_flow --test foreign_contract
+    - name: Clippy
+      if: always()
+      run: cargo clippy --locked -p bf-sim --all-targets -- -D warnings
 'on':
   push:
     branches:
