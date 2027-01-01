@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::{Rule, view};
 use crate::demography::DemographyState;
 use crate::econ::Economy;
+use crate::game::GameWorld;
 
 use super::state::WarState;
 
@@ -37,7 +38,7 @@ pub struct MemoryRules {
     /// The dead of a war per million of the country's people that give a whole memory of
     /// losses.
     pub killed_full: u32,
-    /// `Switches::peace_memory`: each country's state when it leaves a war is kept.
+    /// `Switches::peace_memory`: each country's state when a war of its ends is kept.
     #[serde(default)]
     pub keeps_peace: bool,
     /// Keeps who broke away from whom ([`WarMemory::apart`]); written by `GameData::rules_with`
@@ -64,8 +65,9 @@ impl Memory {
     }
 }
 
-/// How `country` stood when the peace took it out of its last war against `against`: a record of
-/// that day, which does not fade.
+/// How `country` stood on the day its last war against `against` ended, whether or not it was still
+/// in another: a record of that day, which does not fade. The support, the weeks and the dead are
+/// the country's, not the war's: with two wars at once, the dead of both are in both records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeaceMemory {
     pub country: u16,
@@ -74,9 +76,9 @@ pub struct PeaceMemory {
     pub until: Date,
     /// Its war support, per mille.
     pub support: i32,
-    /// Weeks at war.
+    /// Weeks at war, since it entered the first of the wars it had not left.
     pub weeks: u32,
-    /// Its dead of the war, per million of its people.
+    /// Its dead over those weeks, per million of its people.
     pub killed_per_million: u64,
 }
 
@@ -278,9 +280,9 @@ pub fn month(rules: &MemoryRules, world: MemoryReads<'_>) -> WarMemory {
     }
 }
 
-/// `Switches::peace_memory`: writes how each country of the wars `over` stands, for those that
-/// `fights` says are in no other war. Called before the peace drops their support.
-pub fn at_peace(world: &mut GameWorld, over: &[War], fights: &dyn Fn(u16) -> bool, until: Date) {
+/// `Switches::peace_memory`: writes how each country of the wars `over` stands, also of one that
+/// still fights another war. Called before the peace drops the support of those that fight none.
+pub fn at_peace(world: &mut GameWorld, over: &[War], until: Date) {
     if world.war_memory.peaces.is_none() {
         return;
     }
@@ -298,7 +300,7 @@ pub fn at_peace(world: &mut GameWorld, over: &[War], fights: &dyn Fn(u16) -> boo
             let Some(&against) = other.first() else {
                 continue;
             };
-            for &country in side.iter().filter(|&&c| !fights(c)) {
+            for &country in side {
                 let Some(s) = world.war.fighting.support_of(country) else {
                     continue;
                 };

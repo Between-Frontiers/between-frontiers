@@ -172,12 +172,11 @@ fn a_colonial_war_left_open_does_not_erase_the_tiredness_of_the_first_peace() {
         asked: 0,
     };
     w.war.fighting.support = vec![support(375)];
-    let still = |c: u16| c == gbr || c == colony;
-    at_peace(&mut w, &[war(1, ger)], &still, Date::new(1925, 1, 1));
+    at_peace(&mut w, &[war(1, ger)], Date::new(1925, 1, 1));
     let first = cost(&w, "RAJ", 1926);
     assert!(first > Fixed::ZERO, "the peace between states is kept");
     w.war.fighting.support = vec![support(900)];
-    at_peace(&mut w, &[war(2, colony)], &|_| false, Date::new(1926, 1, 1));
+    at_peace(&mut w, &[war(2, colony)], Date::new(1926, 1, 1));
     w.war.colonial.clear();
     assert_eq!(cost(&w, "RAJ", 1926), first);
 }

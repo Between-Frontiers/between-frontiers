@@ -2751,7 +2751,7 @@ fn leave_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
         wars.iter()
             .any(|w| w.side_a.contains(&c) || w.side_b.contains(&c))
     };
-    super::memory::at_peace(world, &over, &fights, date);
+    super::memory::at_peace(world, &over, date);
     let war = &mut world.war;
     if wars.is_empty() {
         war.fighting.last_week.clear();
