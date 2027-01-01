@@ -15,7 +15,7 @@ jobs:
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: 23e415e01325970f1bd438e324b52b695ef4d44c
+        ref: ff578a3c888f0ed035532b903179aba30a7c53fe
         persist-credentials: false
         fetch-depth: 0
     - uses: dtolnay/rust-toolchain@1.100.0
@@ -57,7 +57,7 @@ jobs:
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: 23e415e01325970f1bd438e324b52b695ef4d44c
+        ref: ff578a3c888f0ed035532b903179aba30a7c53fe
         persist-credentials: false
         fetch-depth: 0
     - uses: dtolnay/rust-toolchain@1.100.0
