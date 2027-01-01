@@ -238,20 +238,6 @@ rules! {
         /// that runs short no longer stops every new work, the maker's own included. Off: as before.
         Settled construction_loop_fix = false,
             "Quando falta um bem de construção, o dinheiro já prometido às obras é contado a preço-base, e a fábrica que faz o bem em falta pode ser ampliada mesmo assim: a falta de um bem não para mais todas as obras novas.";
-        /// Large works paid month by month (`econ::parts`, `docs/economy.pt-BR.md`, "Obra grande em
-        /// parcelas"): a private work too large for the month's free money of the fund starts with a
-        /// part of it, over 6 to 36 months; the parts under way come before new works and take at most
-        /// half of the free money, and one left without money slows down. Off: a work starts only in a
-        /// month whose money pays all of it, and a power plant never does in a small country.
-        Experiment works_in_parts = false,
-            "A obra privada grande demais para o caixa de um mês começa pagando uma parte por mês, em seis meses a três anos. As parcelas vêm antes das obras novas e tomam no máximo metade do dinheiro livre do fundo; se faltar dinheiro, a obra anda mais devagar. Desligada, a obra só começa no mês em que o caixa paga o custo inteiro.";
-        /// A state with less than half the power it asks also asks for a plant (`econ::yearly`,
-        /// `docs/economy.pt-BR.md`, "A falta funda de luz"): the factories that would move to an
-        /// electric method with all the power count as waiting for it, and so in the return of a new
-        /// power plant. Needs `power_lines`. Off: under half, no factory looks at an electric method, so
-        /// where power is shortest nobody asks for it.
-        Experiment deep_power_lack_asks = false,
-            "Onde o estado atende menos da metade da luz pedida, a fábrica que passaria a usar luz também conta como pedido, e isso melhora o retorno de uma usina nova ali. Desligada, com menos da metade ninguém conta, e o lugar onde mais falta luz é onde a usina parece render menos.";
         /// The debtors' panic weighs by the creditor's loans (`econ::confidence::links`,
         /// `docs/confidence.pt-BR.md`, "O contágio pelo tamanho do empréstimo"): each debtor pulls its
         /// creditor by its part of what the creditor lent, so all of them together pull as one whole
@@ -279,6 +265,13 @@ rules! {
         /// Needs `trade_by_pair`. Off: the tariff only weighs on the choice between sellers.
         Settled customs_duties = false,
             "O imposto de importação vai para o Tesouro e encarece o que vem de fora.";
+        /// A state with less than half the power it asks also asks for a plant (`econ::yearly`,
+        /// `docs/economy.pt-BR.md`, "A falta funda de luz"): the factories that would move to an
+        /// electric method with all the power count as waiting for it, and so in the return of a new
+        /// power plant. Needs `power_lines`. Off: under half, no factory looks at an electric method, so
+        /// where power is shortest nobody asks for it.
+        Experiment deep_power_lack_asks = false,
+            "Onde o estado atende menos da metade da luz pedida, a fábrica que passaria a usar luz também conta como pedido, e isso melhora o retorno de uma usina nova ali. Desligada, com menos da metade ninguém conta, e o lugar onde mais falta luz é onde a usina parece render menos.";
         /// A treasury in arrears defaults only when it owes abroad at least a tenth of a year's
         /// revenue (`econ::money::settle_week`, docs/state.pt-BR.md). Off: any debt abroad is
         /// enough, however small.
@@ -751,6 +744,13 @@ rules! {
         /// the wage is a fixed share of value added and a new plant hires only idle hands.
         Experiment wage_by_scarcity = false,
             "O salário sobe com a escassez de mãos: a parte das vagas braçais vazias do estado multiplica (1 + 10 × vaga, valor de desenho) a fatia do salário no valor adicionado, até 95 %; o investimento e a troca de método leem esse salário, e a fábrica nova pode tirar braços das outras enquanto a vaga do estado fica abaixo de 5 %.";
+        /// Large works paid month by month (`econ::parts`, `docs/economy.pt-BR.md`, "Obra grande em
+        /// parcelas"): a private work too large for the month's free money of the fund starts with a
+        /// part of it, over 6 to 36 months; the parts under way come before new works and take at most
+        /// half of the free money, and one left without money slows down. Off: a work starts only in a
+        /// month whose money pays all of it.
+        Experiment works_in_parts = false,
+            "A obra privada grande demais para o caixa de um mês começa pagando uma parte por mês, em seis meses a três anos. As parcelas vêm antes das obras novas e tomam no máximo metade do dinheiro livre do fundo; se faltar dinheiro, a obra anda mais devagar. Desligada, a obra só começa no mês em que o caixa paga o custo inteiro.";
     }
     Society {
         /// The movement against the war (`war::antiwar`, docs/war.pt-BR.md): it grows every week
