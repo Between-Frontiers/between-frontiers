@@ -1610,7 +1610,7 @@ impl Ledger {
             .sum()
     }
 
-    /// Before adding a line with grace, the old lines must age exactly once,
+    /// Before adding a new line, the old lines must age exactly once,
     /// even when the first service of this calendar year has yet to run.
     pub(crate) fn enter_year(&mut self, year: i32) {
         if self.year != 0 && year > self.year {

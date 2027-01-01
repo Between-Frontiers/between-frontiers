@@ -262,14 +262,11 @@ pub fn queue(
     year: i32,
 ) -> Result<Option<u32>, Why> {
     let ops = foresee(world, cat, s)?;
-    // The last operation carries every new debt. Borders dates its grace
-    // from the ledger year, which can still be zero or last year's.
+    // The last operation carries every new debt. Both grace and maturity
+    // start at signature, even before this year's first ledger service.
     if cat.debt_offer_terms
         && let Some(Operation::Terms { terms }) = ops.last()
-        && terms
-            .debt
-            .iter()
-            .any(|d| matches!(d, DebtTerm::Agreement { terms, .. } if terms.grace_years > 0))
+        && !terms.debt.is_empty()
     {
         world.econ.ledger.enter_year(year);
     }

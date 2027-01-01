@@ -475,6 +475,8 @@ fn both_loan_prices_observe_the_same_cap_even_when_interest_exceeds_it() {
     assert_eq!(account(&w, &old, &p, "USA").total, full);
     let limited = account(&w, &on, &p, "USA").total;
     assert!(limited < full);
+    // A higher contractual rate cannot raise the transfer above the cap.
+    assert_eq!(rate_wanted(&w, &on, &p, "USA", limited), None);
     assert_eq!(limited, -account(&w, &on, &p, "BRA").total);
     assert_eq!(
         limited,
@@ -614,7 +616,8 @@ fn signing_before_the_first_monday_ages_only_existing_debts_once() {
         "old".into(),
         &terms(Fixed::from_int(100), Fixed::ZERO, 7),
     ));
-    let s = bf_sim::treaty_exec::settle(&c, &indemnity(None, 5), "new").unwrap();
+    // An immediate first payment and a delayed one have the same maturity.
+    let s = bf_sim::treaty_exec::settle(&c, &indemnity(None, 0), "new").unwrap();
     bf_sim::treaty_exec::queue(&mut w, &c, &s, YEAR).unwrap();
     bf_sim::borders::op::run_pending(&mut w, &data().border_rules, DAY);
     let n = w.econ.markets.len();
