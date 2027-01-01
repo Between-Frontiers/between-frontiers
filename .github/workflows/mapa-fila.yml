@@ -8,78 +8,14 @@ env:
   CARGO_PROFILE_RELEASE_STRIP: debuginfo
   RUSTUP_TOOLCHAIN: 1.100.0
 jobs:
-  checks:
-    name: elo 5 R2, tests and hash
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    steps:
-    - uses: actions/checkout@v5
-      with:
-        ref: f3272f2d5854dfd0d3a17d0d7a5b900a3ffaed9a
-        persist-credentials: false
-        fetch-depth: 0
-    - uses: dtolnay/rust-toolchain@1.100.0
-      with:
-        components: clippy, rustfmt
-    - uses: Swatinem/rust-cache@v2
-      with:
-        shared-key: tests
-        save-if: 'false'
-    - name: Tests, clippy and the rd1 hash
-      shell: bash
-      run: 'set -uo pipefail
-
-        rm -rf /tmp/out; mkdir /tmp/out; bad=0
-
-        step() { n=$1; shift; if "$@" > /tmp/out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 /tmp/out/$n.txt; bad=1; fi; }
-
-        step fmt cargo fmt --all -- --check
-
-        BF_BLESS=1 cargo test --locked -p bf-sim --test world_schema > /tmp/out/bless.txt 2>&1 || true
-
-        BF_BLESS=1 cargo test --locked -p bf-sim --test wiki_reference >> /tmp/out/bless.txt 2>&1 || true
-
-        git diff > /tmp/out/bless.patch; git diff --stat
-
-        step lib cargo test --locked -p bf-sim --lib -- independence switches borders memory
-
-        step world cargo test --locked --no-fail-fast -p bf-sim --test holding_costs_troops --test war_wakes_colonies --test civil_war_any --test civil_war --test war_memory --test even_peace --test monuments --test subjects_break_away --test independence --test borders_ops --test regime_contrast --test plan_reinvests --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs -- --nocapture
-
-        grep -E ''^test |^test result'' /tmp/out/world.txt
-
-        step clippy cargo clippy --locked -p bf-sim -p bf-client --all-targets -- -D warnings
-
-        step hash cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4
-
-        grep ''final hash'' /tmp/out/hash.txt
-
-        git checkout -q -f e54c21bc672d6e89c61d342905b44c8550789270
-
-        step junta_fmt cargo fmt --all -- --check
-
-        step junta cargo test --locked --no-fail-fast -p bf-sim --test war_wakes_colonies --test civil_war_any --test civil_war --test war_memory --test even_peace --test monuments --test subjects_break_away --test independence --test borders_ops --test regime_contrast --test plan_reinvests --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs -- --nocapture
-
-        step junta_hash cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4
-
-        grep ''final hash'' /tmp/out/junta_hash.txt
-
-        exit $bad
-
-        '
-    - uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: checks
-        path: /tmp/out
-        retention-days: 7
   colonies:
-    name: the cost of holding, to 1961
+    name: who presses the metropoles, to 1961
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: 75b557c9bb0020f33b75d205e399df25c41e95e6
+        ref: 5323c6515dcf069225c114085007605239b56a41
         persist-credentials: false
     - uses: dtolnay/rust-toolchain@1.100.0
     - uses: Swatinem/rust-cache@v2
@@ -92,7 +28,7 @@ jobs:
 
         mkdir out
 
-        cargo test --release --locked -p bf-sim --test hold_probe --no-run 2>&1 | tee built.txt
+        cargo test --release --locked -p bf-sim --test press_probe --no-run 2>&1 | tee built.txt
 
         export EXE=$(sed -n ''s/.*Executable.*(\(.*\))$/\1/p'' built.txt); test -x "$EXE"
 
@@ -100,7 +36,7 @@ jobs:
 
         export -f go
 
-        { for p in 0 4 -4; do echo "go B $p 0 0 B"; echo "go B $p 1 0 Boff"; echo "go A $p 0 0 A"; echo "go A $p 1 0 Aoff"; done; echo ''go B 0 0 10 B10''; } > jobs.txt
+        { echo ''go B 0 0 0 B''; echo ''go B 0 1 0 Boff''; echo ''go B 0 0 10 B10''; } > jobs.txt
 
         tr ''\n'' ''\0'' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
 
