@@ -2920,6 +2920,8 @@ impl System<GameWorld> for Week {
             if let Some(cg) = construction_good {
                 let cg = cg as usize;
                 // The public works in the order the government fixed (D8).
+                let date = public::admission::date(mi);
+                let waiting = (date != 0).then(|| public::admission::pending(cat, m));
                 let d = if let Some(p) = plan {
                     p.deliver(m, m.buy_ratio[cg], m.price[cg])
                 } else {
@@ -2939,6 +2941,20 @@ impl System<GameWorld> for Week {
                 };
                 if let Some((_, sales)) = &mut book {
                     sales[mi][cg].paid += d.private_cost + d.public_cost;
+                }
+                if let Some(before) = waiting {
+                    use std::fmt::Write;
+                    let after = public::admission::pending(cat, m);
+                    let mut record = public::admission::WEEKS.lock().unwrap();
+                    for (area, (queued, remaining)) in before.into_iter().zip(after).enumerate() {
+                        writeln!(
+                            record,
+                            "{date},{area},{queued},{remaining},{},{}",
+                            queued - remaining,
+                            m.buy_ratio[cg].raw()
+                        )
+                        .unwrap();
+                    }
                 }
                 // The power lines take the same share of what they asked.
                 let (by_fund, by_state) = match (&mut changes.power_lines, &line_hands) {

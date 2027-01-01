@@ -878,9 +878,48 @@ pub(super) fn plans<'a>(
             }
         }
     }
-    for (m, p) in markets.iter().zip(&mut plans) {
+    for (mi, (m, p)) in markets.iter().zip(&mut plans).enumerate() {
         let price = cat.construction.map_or(Fixed::ONE, |g| m.price[g as usize]);
         p.allocate(m, price);
+        let date = public::admission::date(mi);
+        if date != 0 {
+            use std::fmt::Write;
+            let mut totals = [[0usize; 5]; 7];
+            let mut blocked = false;
+            // Inspect the ordered grants, after Works::fund and before delivery.
+            for w in p.works.public.iter().filter(|w| w.left == w.points) {
+                let c = match w.site {
+                    Site::Queue(i) => public::admission::area(cat, m.queue[i].kind),
+                    Site::Line(_) => 6,
+                };
+                let row = &mut totals[c];
+                row[0] += 1;
+                if w.want.is_positive() {
+                    row[1] += 1;
+                } else if !price.is_positive() {
+                    row[4] += 1;
+                } else if blocked {
+                    row[3] += 1;
+                } else {
+                    blocked = true;
+                    row[2] += 1;
+                }
+            }
+            let mut record = public::admission::GRANTS.lock().unwrap();
+            for (area, [asked, granted, denied, held, invalid]) in totals.into_iter().enumerate() {
+                writeln!(
+                    record,
+                    "{date},{area},{asked},{granted},{denied},{held},{invalid},{},{},{},{},{},{}",
+                    p.credit.raw(),
+                    p.account.room.raw(),
+                    p.account.starts.raw(),
+                    p.account.unused_starts.raw(),
+                    p.account.pay.raw(),
+                    p.account.discretionary.raw()
+                )
+                .unwrap();
+            }
+        }
     }
     plans
 }

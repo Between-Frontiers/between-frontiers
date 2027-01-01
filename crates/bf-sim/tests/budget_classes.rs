@@ -181,6 +181,12 @@ fn measure_budget_classes() {
         ["school", "hospital", "railway"].map(|name| data.catalogue.building(name).unwrap() as u16);
     while s.clock().date < end {
         let date = s.clock().date;
+        if (1940..=1950).contains(&date.year) {
+            public::admission::DATE.store(
+                date.year * 10000 + i32::from(date.month) * 100 + i32::from(date.day),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
         let before: Vec<_> = if !on && date.weekday() == Weekday::Monday {
             s.world()
                 .econ
@@ -226,6 +232,43 @@ fn measure_budget_classes() {
         }
     }
     out.flush().unwrap();
+    use public::admission::{GRANTS, MONTHS, WEEKS};
+    for (name, head, rows) in [
+        (
+            "months",
+            "date,area,sites,levels,asked,cap,tested,admitted,refused,unmet,on_account,first,kind,cost,purse,other_fits,spent,queued,waiting,budget,allocation,left,weight,total,legacy_credit,weekly_starts,cash_above,dividend",
+            &MONTHS,
+        ),
+        ("weeks", "date,area,queued,remaining,begun,fill", &WEEKS),
+        (
+            "grants",
+            "date,area,asked,granted,start_refused,blocked,invalid,credit,room,starts,unused,pay,discretionary",
+            &GRANTS,
+        ),
+    ] {
+        let mut file = std::fs::File::create_new(format!("out/{name}.csv")).unwrap();
+        writeln!(file, "{head}").unwrap();
+        file.write_all(rows.lock().unwrap().as_bytes()).unwrap();
+    }
+    let sov = s.world().econ.markets[26].gdp_running.raw();
+    let world: i128 = s
+        .world()
+        .econ
+        .markets
+        .iter()
+        .map(|m| i128::from(m.gdp_running.raw()))
+        .sum();
+    let hash = s.state_hash().to_string();
+    println!("final hash {hash} SOV {sov} world {world}");
+    assert_eq!(hash, var("BF_HASH").unwrap());
+    assert_eq!(sov.to_string(), var("BF_SOV").unwrap());
+    assert_eq!(world.to_string(), var("BF_WORLD").unwrap());
+    assert_eq!(MONTHS.lock().unwrap().lines().count(), 132 * 5);
+    assert_eq!(WEEKS.lock().unwrap().lines().count(), 574 * 6);
+    assert_eq!(
+        GRANTS.lock().unwrap().lines().count(),
+        if on { 574 * 7 } else { 0 }
+    );
     for system in s
         .sim
         .schedule()
