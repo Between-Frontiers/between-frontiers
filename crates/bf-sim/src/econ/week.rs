@@ -106,6 +106,9 @@ fn construction_this_week(left: Fixed) -> Fixed {
         .max(left.min(Fixed::ONE))
 }
 
+/// Probe: the regions whose orders are printed.
+pub static PROBE_LAND: std::sync::OnceLock<Vec<usize>> = std::sync::OnceLock::new();
+
 pub struct Week {
     /// `game::Switches::switch_by_level` (TM1): a new level runs the method it was built for.
     pub by_level: bool,
@@ -1869,13 +1872,19 @@ impl Week {
             .collect();
         let goods: Vec<GoodFlows> = goods.into_iter().flatten().collect();
         // The player's trade, for the screen: no rule reads it.
-        let of_player = world.player.map(|p| {
-            let mut mine = super::trade::PartnerWeek::new(p.index());
-            for f in &goods {
-                mine.take(f.gi, nm, &f.value);
+        // Probe: every pair of three goods, as seller * 256 + buyer.
+        assert!(nm <= 256);
+        let mut mine = super::trade::PartnerWeek::new(0);
+        for f in &goods {
+            if ["rice", "cotton", "cocoa", "fish", "dairy"].contains(&cat.goods[f.gi].key.as_str())
+            {
+                for &(pair, v) in &f.value {
+                    mine.bought
+                        .push((f.gi as u16, (pair / nm * 256 + pair % nm) as u16, v));
+                }
             }
-            Box::new(mine)
-        });
+        }
+        let of_player = Some(Box::new(mine));
         // The value by pair: one block of goods per thread adds its flows into a table of its own,
         // then the tables add up pair by pair, the pairs in parallel. The same exact sums as one
         // good after the other (integers far from the bounds).
@@ -2461,6 +2470,88 @@ impl System<GameWorld> for Week {
             None => (None, Vec::new()),
         };
         contracted.resize(econ.markets.len(), Vec::new());
+        // Probe: who asks for what on the land of `PROBE_LAND`.
+        let probed = PROBE_LAND.get().filter(|_| {
+            let d = &ctx.date;
+            (d.year == 1949 && d.month >= 11) || (d.year == 1950 && (d.month <= 4 || d.day <= 7))
+        });
+        if let Some(land) = probed {
+            let when = ctx.date.to_string();
+            let mut out = String::new();
+            let mut seen = std::collections::BTreeSet::new();
+            for &ri in land {
+                let (r, o) = (&econ.regions[ri], &orders[ri]);
+                let mi = usize::from(r.market);
+                seen.insert(mi);
+                let mut homes = vec![Fixed::ZERO; g];
+                for (gi, q) in &o.orders {
+                    homes[usize::from(*gi)] += *q;
+                }
+                let income: Fixed = r.pops.iter().map(|p| p.income).sum();
+                let savings: Fixed = r.pops.iter().map(|p| p.savings).sum();
+                out += &format!("LAND,{when},{ri},{mi},{},{}\n", income.raw(), savings.raw());
+                for gi in 0..g {
+                    if !cat.goods[gi].tradable {
+                        continue;
+                    }
+                    let (h, d, s) = (homes[gi], o.demand[gi], o.supply[gi]);
+                    if d != Fixed::ZERO || s != Fixed::ZERO {
+                        out += &format!(
+                            "ASK,{when},{ri},{mi},{},{},{},{}\n",
+                            cat.goods[gi].key,
+                            h.raw(),
+                            (d - h).raw(),
+                            s.raw()
+                        );
+                    }
+                }
+            }
+            for mi in seen {
+                let m = &econ.markets[mi];
+                for gi in 0..g {
+                    if !cat.goods[gi].tradable {
+                        continue;
+                    }
+                    let state: Fixed = (extras[mi].orders.iter())
+                        .filter(|(x, _)| usize::from(*x) == gi)
+                        .map(|(_, q)| *q)
+                        .sum();
+                    let up: Fixed = (upkeep[mi].iter())
+                        .filter(|(x, _)| usize::from(*x) == gi)
+                        .map(|(_, q)| *q)
+                        .sum();
+                    let made = made.as_ref().map_or(supply[mi][gi], |x| x[mi][gi]);
+                    out += &format!(
+                        "MARKET,{when},{mi},{},{},{},{},{},{},{},{},{},{},{}\n",
+                        cat.goods[gi].key,
+                        demand[mi][gi].raw(),
+                        state.raw(),
+                        up.raw(),
+                        (extras[mi].demand[gi] - state - up).raw(),
+                        made.raw(),
+                        (supply[mi][gi] - made).raw(),
+                        trade[mi][gi].raw(),
+                        m.price[gi].raw(),
+                        cat.goods[gi].base_price.raw(),
+                        m.sell_ratio[gi].raw()
+                    );
+                }
+            }
+            if let Some(p) = &of_player {
+                for &(good, pair, v) in &p.bought {
+                    if v != Fixed::ZERO {
+                        out += &format!(
+                            "PAIR,{when},{},{},{},{}\n",
+                            cat.goods[usize::from(good)].key,
+                            pair / 256,
+                            pair % 256,
+                            v.raw()
+                        );
+                    }
+                }
+            }
+            print!("{out}");
+        }
         let (mut markets, state_orders): (Vec<Market>, Vec<_>) = econ
             .markets
             .iter()
