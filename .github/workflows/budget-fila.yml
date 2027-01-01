@@ -1,0 +1,115 @@
+name: D3 basket
+on:
+  push:
+    branches: [diag/gpt-budget-fila]
+permissions:
+  contents: read
+concurrency:
+  group: gpt-budget-fila
+  cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_DEBUG: 'false'
+  CARGO_TERM_COLOR: never
+  CLEAN: 60b23b6840187280c4bc51c82c1a735c2b2bd3b4
+  ARM_A: 24e5c7d432af5c5b3daa3045b48682dd789ee984
+  ARM_AB: 10b918d536485d96fe5af827d3577a264055cfb4
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        arm: [A, AB]
+        proof: [rules, rd1]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 32
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arm }}-${{ matrix.proof }}
+          cache-on-failure: true
+      - name: Select the arm with the same save schema and frozen thresholds
+        run: |
+          echo 'aea43d9f1805d7395be0ae4a75f149b3472753c2306b1d4bdad540040b58f3fd  docs/orcamento-cestas.pt-BR.md' | sha256sum -c
+          git diff "$CLEAN" HEAD -- crates > "$RUNNER_TEMP/panel.patch"
+          git restore --source "$CLEAN" -- crates
+          if [[ '${{ matrix.arm }}' == A ]]; then
+            git diff "$ARM_AB" "$ARM_A" -- crates | git apply
+          fi
+          git diff --stat "$CLEAN" -- crates
+      - if: matrix.proof == 'rd1'
+        run: |
+          cargo build --locked --release -p bf-bench
+          target/release/bf-bench --game --profile rd1 --years 10 --threads 1 --out rd1.json > rd1.log
+          grep -Fx 'final hash 7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68' rd1.log | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: matrix.proof == 'rules'
+        run: |
+          cargo check --locked -p bf-sim -p bf-bench --all-targets
+          cargo clippy --locked -p bf-sim -p bf-bench --all-targets -- -D warnings
+          cargo test --release --locked -p bf-sim --lib -- econ::budget econ::money econ::public econ::construction war::budget game::tests::every_version_loads_with_its_hash
+          cargo test --release --locked -p bf-sim --test budget_classes --test world_schema --test profiles --test schools_on_account
+      - name: Compile the weekly recorder separately
+        if: matrix.proof == 'rules'
+        run: |
+          git apply "$RUNNER_TEMP/panel.patch"
+          cargo test --release --locked -p bf-sim --test budget_classes --no-run --message-format json > built.json
+          cp "$(jq -r 'select(.reason=="compiler-artifact" and .target.name=="budget_classes" and .executable!=null) | .executable' built.json)" measure-${{ matrix.arm }}
+          ./measure-${{ matrix.arm }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.proof == 'rules'
+        with:
+          name: measure-${{ matrix.arm }}
+          path: measure-${{ matrix.arm }}
+          retention-days: 7
+  play:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        push: ['0', '4', '-4', '8', '-8', '12', '-12', '16']
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: measure-*
+          merge-multiple: true
+      - name: Paired play campaigns and 1932 controls
+        env:
+          BF_PERTURB_PERMILLE: ${{ matrix.push }}
+        run: |
+          mkdir out
+          chmod +x measure-A measure-AB
+          sample() {
+            local name=$1 bin=$2
+            export BF_BUDGET_CSV="out/$name.csv" BF_BUILDS="out/$name-builds.csv"
+            ./measure-"$bin" --ignored --exact measure_budget_classes --nocapture | tee "out/$name.txt"
+            zstd -q --rm "$BF_BUDGET_CSV" "$BF_BUILDS"
+          }
+          export BF_YEARS=9
+          case "$BF_PERTURB_PERMILLE" in 0|4|-4) export BF_YEARS=26;; esac
+          BF_CLASSES=0 sample off A
+          case "$BF_PERTURB_PERMILLE" in
+            0|4|-4|8)
+              BF_CLASSES=1 sample A A
+              BF_CLASSES=1 sample AB AB
+              ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: basket-${{ matrix.push }}
+          path: out
+          retention-days: 30
