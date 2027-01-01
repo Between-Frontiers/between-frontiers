@@ -1568,7 +1568,7 @@ O efeito da guerra sobre quem pede depende do piso das comunidades: sem `communi
 parte das colônias pede mesmo sem guerra. A saída de um vizinho não gera cascata. Com a promessa sozinha o
 movimento para perto dos 80 por mil do pedido, e um empurrão pequeno muda quem o alcança.
 
-### Segurar custa (chave `holding_costs_troops`, 2026-12-31, ligada só no `play`)
+### Segurar custa (chave `holding_costs_troops`, 2026-12-31, desligada até a regra que divide o custo material)
 
 Sem esta regra, recusar não custa nenhum soldado, e a metrópole recusa todo ano até a ruptura. Com ela, a
 conta de cada unidade ganha um termo por ano, como parte do PIB da metrópole:
