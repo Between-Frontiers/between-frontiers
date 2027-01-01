@@ -365,3 +365,271 @@ fn a_new_debt_keeps_its_years_without_service() {
     assert_eq!(service(YEAR + 2), Fixed::ZERO);
     assert!(service(YEAR + 3) > Fixed::ZERO);
 }
+
+fn offers() -> ClauseCatalogue {
+    let switches = data().switches.with("debt_offer_terms").unwrap();
+    let table = data().rules_with(switches).treaties.unwrap();
+    table.clauses.as_deref().unwrap().clone()
+}
+
+fn indemnity(cap: Option<Fixed>, grace: u16) -> Proposal {
+    let mut t = terms(Fixed::from_int(1040), Fixed::ZERO, 10);
+    t.transfer_cap = cap;
+    t.grace_years = grace;
+    let mut p = loan(Fixed::ZERO, t);
+    p.clauses.remove(0);
+    p
+}
+
+fn payers() -> GameWorld {
+    let mut w = world(5, 5);
+    for (tag, weekly) in [("BRA", 10), ("ARG", 40)] {
+        let m = market(&mut w, tag);
+        m.budget.revenue_avg = Fixed::from_int(weekly);
+        m.money.parity = Fixed::from_int(100);
+        m.money.exchange_rate = m.money.parity;
+    }
+    w
+}
+
+#[test]
+fn an_indemnity_is_worth_the_same_transfers_to_both_parties() {
+    let mut w = payers();
+    let on = offers();
+    let full = indemnity(None, 0);
+    let half = indemnity(Some(per_mille(100)), 0);
+    let value = |w: &GameWorld, c: &ClauseCatalogue, p: &Proposal| {
+        let received = account(w, c, p, "USA").total;
+        assert_eq!(account(w, c, p, "BRA").total, -received);
+        received
+    };
+    let original = value(&w, &cat(), &full);
+    assert_eq!(value(&w, &cat(), &half), original);
+    assert_eq!(value(&w, &on, &full), original);
+    assert_eq!(value(&w, &on, &half) * 2, original);
+    assert_eq!(value(&w, &on, &indemnity(Some(Fixed::ONE), 0)), original);
+    market(&mut w, "BRA").money.exchange_rate = Fixed::from_int(200);
+    assert_eq!(value(&w, &on, &half) * 4, original);
+    market(&mut w, "BRA").budget.revenue_avg = Fixed::ZERO;
+    assert_eq!(value(&w, &on, &half), Fixed::ZERO);
+}
+
+#[test]
+fn five_years_of_grace_delay_the_first_payment_until_year_six() {
+    let w = payers();
+    let p = indemnity(None, 5);
+    let pv = |years| {
+        bf_sim::treaty::present_value(
+            Fixed::from_int(104),
+            bf_sim::treaty_table::discount(),
+            years,
+        )
+    };
+    let on = offers();
+    let after = account(&w, &on, &p, "USA").total;
+    assert_eq!(after, pv(10) - pv(5));
+    assert_eq!(account(&w, &on, &p, "BRA").total, -after);
+    assert!(after < account(&w, &on, &indemnity(None, 0), "USA").total);
+    assert_eq!(account(&w, &cat(), &p, "USA").total, pv(5));
+    assert_eq!(
+        account(&w, &on, &indemnity(None, 10), "USA").total,
+        Fixed::ZERO
+    );
+    assert_eq!(
+        account(&w, &on, &indemnity(Some(per_mille(100)), 5), "USA").total * 2,
+        after
+    );
+}
+
+#[test]
+fn coalition_caps_apply_to_each_ledger_pair_at_its_own_debtors_revenue() {
+    let w = payers();
+    let on = offers();
+    let mut p = indemnity(Some(per_mille(100)), 0);
+    p.side_a.push("ARG".into());
+    p.side_b.push("GBR".into());
+    if let ClauseKind::Debt { terms: Some(t) } = &mut p.clauses[0].kind {
+        t.annuity = t.annuity * 4;
+        t.principal = t.principal * 4;
+    }
+    let value = |t| account(&w, &on, &p, t).total;
+    let line = account(&w, &on, &indemnity(None, 0), "USA").total;
+    assert_eq!(value("BRA"), -line);
+    assert_eq!(value("ARG"), -line * 2);
+    assert_eq!(value("USA"), line * 3 / 2);
+    assert_eq!(value("GBR"), value("USA"));
+}
+
+#[test]
+fn both_loan_prices_observe_the_same_cap_even_when_interest_exceeds_it() {
+    let w = payers();
+    let (on, old) = (offers(), cat());
+    let mut p = loan(
+        Fixed::from_int(1040),
+        terms(Fixed::from_int(1040), per_mille(60), 10),
+    );
+    let full = account(&w, &old, &p, "USA").total;
+    if let ClauseKind::Debt { terms: Some(t) } = &mut p.clauses[1].kind {
+        t.transfer_cap = Some(per_mille(100));
+    }
+    assert_eq!(account(&w, &old, &p, "USA").total, full);
+    let limited = account(&w, &on, &p, "USA").total;
+    assert!(limited < full);
+    // A higher contractual rate cannot raise the transfer above the cap.
+    assert_eq!(rate_wanted(&w, &on, &p, "USA", limited), None);
+    assert_eq!(limited, -account(&w, &on, &p, "BRA").total);
+    assert_eq!(
+        limited,
+        bf_sim::treaty::present_value(Fixed::from_int(52), per_mille(50), 10)
+            - Fixed::from_int(1040)
+    );
+}
+
+#[test]
+fn a_received_offer_cannot_trade_a_capped_claim_for_more_than_it_pays() {
+    use bf_sim::treaty_table::{Pending, ai_answer};
+    let w = payers();
+    let mut proposal = indemnity(Some(per_mille(100)), 0);
+    proposal.term_years = Some(10);
+    proposal.clauses.push(clause(
+        ClauseKind::Tribute {
+            yearly: Fixed::from_int(78),
+        },
+        Side::Junior,
+        Side::Senior,
+    ));
+    let p = Pending {
+        id: 1,
+        from: "BRA".into(),
+        to: "USA".into(),
+        proposal,
+        sent: DAY,
+        deadline: DAY,
+        round: 3,
+    };
+    // Isolate the transfer from the separate sovereignty cost of paying tribute.
+    let mut old = cat();
+    let mut on = offers();
+    old.weights.sovereignty_point = Fixed::ZERO;
+    on.weights.sovereignty_point = Fixed::ZERO;
+    assert_eq!(ai_answer(&w, &old, &p, false, 0).0, ProposalAnswer::Accept);
+    assert_eq!(ai_answer(&w, &on, &p, false, 0).0, ProposalAnswer::Refuse);
+}
+
+#[test]
+fn the_offer_matches_the_signed_schedule_even_before_the_first_service() {
+    let c = offers();
+    for last_year in [0, YEAR - 1, YEAR] {
+        let mut w = payers();
+        w.econ.ledger.record = true;
+        w.econ.ledger.year = last_year;
+        let mut p = indemnity(Some(per_mille(100)), 5);
+        if let ClauseKind::Debt { terms: Some(t) } = &mut p.clauses[0].kind {
+            t.rate = per_mille(50);
+            t.annuity = Fixed::from_int(78);
+        }
+        let value = account(&w, &c, &p, "USA").total;
+        let s = bf_sim::treaty_exec::settle(&c, &p, "indemnity").unwrap();
+        bf_sim::treaty_exec::queue(&mut w, &c, &s, YEAR).unwrap();
+        bf_sim::borders::op::run_pending(&mut w, &data().border_rules, DAY);
+        let (b, u) = (ix(&w, "BRA"), ix(&w, "USA"));
+        let ledger = &mut w.econ.ledger;
+        assert_eq!(ledger.debts[0].annuity, Fixed::from_int(78));
+        assert_eq!(ledger.debts[0].suspended_until, YEAR + 4);
+        let n = w.econ.markets.len();
+        let mut cash = vec![Fixed::ZERO; n];
+        let revenue: Vec<_> = w
+            .econ
+            .markets
+            .iter()
+            .map(|m| m.budget.revenue_avg)
+            .collect();
+        let exchange = vec![Fixed::ONE; n];
+        let inflation = vec![Fixed::ZERO; n];
+        let mut factor = Fixed::ONE;
+        let mut received = Fixed::ZERO;
+        for year in YEAR..YEAR + 10 {
+            let before = cash[u];
+            for _ in 0..52 {
+                let service = ledger.service_week(
+                    &mut cash,
+                    &revenue,
+                    &exchange,
+                    &inflation,
+                    Fixed::ZERO,
+                    year,
+                );
+                if year < YEAR + 5 {
+                    assert_eq!(service[0].paid, Fixed::ZERO);
+                    assert_eq!(service[0].deferred, Fixed::ZERO);
+                    assert_eq!(ledger.debts[0].principal, Fixed::from_int(1040));
+                    assert_eq!(ledger.debts[0].arrears, Fixed::ZERO);
+                }
+            }
+            assert_eq!(cash[b], -cash[u]);
+            assert_eq!(
+                cash[u] - before,
+                if year < YEAR + 5 {
+                    Fixed::ZERO
+                } else {
+                    Fixed::from_int(52)
+                }
+            );
+            factor = factor.mul_div(Fixed::ONE, Fixed::ONE + bf_sim::treaty_table::discount());
+            received += (cash[u] - before) * factor;
+        }
+        assert_eq!(received, value);
+        assert_eq!(ledger.debts[0].years_left, 1);
+        let end = YEAR + 10;
+        let last =
+            ledger.service_week(&mut cash, &revenue, &exchange, &inflation, Fixed::ZERO, end);
+        assert_eq!(last[0].paid, Fixed::ZERO);
+        ledger.settle(end);
+        assert!(ledger.debts.is_empty());
+        assert_eq!(
+            ledger.closed[0].status,
+            bf_sim::treaty::Obligation::Closed { year: end }
+        );
+    }
+}
+
+#[test]
+fn off_keeps_the_original_ledger_clock_even_when_it_is_stale() {
+    let mut w = payers();
+    w.econ.ledger.year = YEAR - 1;
+    let c = cat();
+    let s = bf_sim::treaty_exec::settle(&c, &indemnity(None, 5), "indemnity").unwrap();
+    bf_sim::treaty_exec::queue(&mut w, &c, &s, YEAR).unwrap();
+    bf_sim::borders::op::run_pending(&mut w, &data().border_rules, DAY);
+    assert_eq!(w.econ.ledger.year, YEAR - 1);
+    assert_eq!(w.econ.ledger.debts[0].suspended_until, YEAR + 3);
+}
+
+#[test]
+fn signing_before_the_first_monday_ages_only_existing_debts_once() {
+    let mut w = payers();
+    let c = offers();
+    w.econ.ledger.year = YEAR - 1;
+    w.econ.ledger.create(InterstateDebt::new(
+        0,
+        1,
+        "old".into(),
+        &terms(Fixed::from_int(100), Fixed::ZERO, 7),
+    ));
+    // An immediate first payment and a delayed one have the same maturity.
+    let s = bf_sim::treaty_exec::settle(&c, &indemnity(None, 0), "new").unwrap();
+    bf_sim::treaty_exec::queue(&mut w, &c, &s, YEAR).unwrap();
+    bf_sim::borders::op::run_pending(&mut w, &data().border_rules, DAY);
+    let n = w.econ.markets.len();
+    let ledger = &mut w.econ.ledger;
+    ledger.service_week(
+        &mut vec![Fixed::ZERO; n],
+        &vec![Fixed::ZERO; n],
+        &vec![Fixed::ONE; n],
+        &vec![Fixed::ZERO; n],
+        Fixed::ZERO,
+        YEAR,
+    );
+    assert_eq!(ledger.debts[0].years_left, 6);
+    assert_eq!(ledger.debts[1].years_left, 10);
+}

@@ -466,6 +466,9 @@ pub struct ClauseCatalogue {
     /// rules, not read from the file.
     #[serde(skip)]
     pub request_stays: bool,
+    /// `Switches::debt_offer_terms`: new debts observe the transfer cap and first payment date.
+    #[serde(skip)]
+    pub debt_offer_terms: bool,
     /// `Switches::debt_worth_by_flow`: a debt is worth what the ledger will pay on it
     /// ([`crate::debt_worth`]), with the payments already fixed for later years. `None` off. Set
     /// with the rules, not read from the file.
@@ -968,6 +971,9 @@ pub struct EvalInputs<'a> {
     /// (`TreatyState::reputation`); discounted over the party's GDP.
     pub reputation: &'a BTreeMap<Tag, Reputation>,
     pub live: &'a [Front],
+    /// For a capped offer, look up just its payers' revenue and real exchange rates.
+    /// A party created by the agreement has no revenue yet.
+    pub debtor_world: Option<&'a crate::game::GameWorld>,
     /// The open lines of the ledger, for the price of a revision (`revise_debt`).
     pub debts: &'a [DebtView],
     /// `Switches::debt_worth_by_flow`: a revision is worth what the ledger will pay, with the
@@ -1010,6 +1016,7 @@ impl DebtView {
                     annuity: d.annuity,
                     arrears: d.arrears,
                     years: d.years_left,
+                    cap: None,
                     paused: if d.suspended_until > 0 {
                         u16::try_from(d.suspended_until + 1 - ledger.year).unwrap_or(0)
                     } else {
@@ -1094,12 +1101,22 @@ pub(crate) fn debt_value(inputs: &EvalInputs, creditor: &str, debtor: &str, trea
 /// Present value of `years` yearly payments of `annuity` at `rate`, paid at the end of each year.
 /// Integer loop: the same on every machine.
 pub fn present_value(annuity: Fixed, rate: Fixed, years: u16) -> Fixed {
+    present_value_after(annuity, rate, years, 0)
+}
+
+/// Grace is inside the term. Discount the silent years as well as the paying ones.
+fn present_value_after(annuity: Fixed, rate: Fixed, years: u16, grace: u16) -> Fixed {
+    if grace >= years {
+        return Fixed::ZERO;
+    }
     let mut factor = Fixed::ONE;
     let mut total = Fixed::ZERO;
     let step = Fixed::ONE + rate.max(Fixed::ZERO);
-    for _ in 0..years {
+    for year in 0..years {
         factor = factor.mul_div(Fixed::ONE, step);
-        total += annuity * factor;
+        if year >= grace {
+            total += annuity * factor;
+        }
     }
     total
 }
@@ -1116,6 +1133,67 @@ pub(crate) fn side_members<'a>(side: &'a Side, p: &'a Proposal) -> Vec<&'a str> 
             .collect(),
         Side::Parties(t) => t.iter().map(String::as_str).collect(),
     }
+}
+
+/// The same ordered pairs used to divide the principal and annuity at signature.
+pub(crate) fn payment_pairs<'a>(
+    givers: &[&'a str],
+    receivers: &[&'a str],
+) -> Vec<(&'a str, &'a str)> {
+    givers
+        .iter()
+        .flat_map(|g| receivers.iter().map(move |r| (*g, *r)))
+        .filter(|(g, r)| g != r)
+        .collect()
+}
+
+fn weekly_cap(revenue: Fixed, share: Fixed, exchange: Fixed) -> Fixed {
+    (revenue * share).mul_div(Fixed::ONE, exchange.max(Fixed::EPSILON))
+}
+
+/// As in Ledger::service_week, in reference units, at today's revenue and exchange rate.
+pub(crate) fn annual_cap(m: &crate::econ::Market, share: Fixed) -> Fixed {
+    let ex = m
+        .money
+        .real_exchange()
+        .mul_div(Fixed::ONE, crate::econ::money::INDEX_BASE);
+    weekly_cap(m.budget.revenue_avg, share, ex).max(Fixed::ZERO) * 52
+}
+
+/// (Receipts, payments) for one party. The ledger caps each line after the split.
+fn offered_debt(
+    inputs: &EvalInputs,
+    t: &DebtTerms,
+    givers: &[&str],
+    receivers: &[&str],
+    party: &str,
+) -> (Fixed, Fixed) {
+    let pairs = payment_pairs(givers, receivers);
+    let annuity = t.annuity.mul_ratio(1, pairs.len().max(1) as i64);
+    let mut received = Fixed::ZERO;
+    let mut paid = Fixed::ZERO;
+    for (giver, receiver) in pairs {
+        if party != giver && party != receiver {
+            continue;
+        }
+        let amount = match t.transfer_cap {
+            None => annuity,
+            Some(share) => {
+                let market = inputs.debtor_world.and_then(|w| {
+                    let i = w.countries.iter().position(|(_, c)| c.tag == giver)?;
+                    w.econ.markets.get(i)
+                });
+                annuity.min(market.map_or(Fixed::ZERO, |m| annual_cap(m, share)))
+            }
+        };
+        let value = present_value_after(amount, inputs.discount, t.years, t.grace_years);
+        if party == giver {
+            paid += value;
+        } else {
+            received += value;
+        }
+    }
+    (received, paid)
 }
 
 /// The account of `party` on `proposal`. The same function for the AI and the player: the AI
@@ -1173,19 +1251,30 @@ pub fn evaluate(
             });
         }
         // Money: what flows from the giving side to the receiving side, split evenly.
+        let split = |pv: Fixed| {
+            (
+                pv.mul_ratio(1, receivers.len().max(1) as i64),
+                pv.mul_ratio(1, givers.len().max(1) as i64),
+            )
+        };
         let flow = match &c.kind {
-            ClauseKind::Debt { terms: Some(t) } => Some(present_value(
+            ClauseKind::Debt { terms: Some(t) }
+                if cat.debt_offer_terms && (t.transfer_cap.is_some() || t.grace_years > 0) =>
+            {
+                Some(offered_debt(inputs, t, &givers, &receivers, party))
+            }
+            ClauseKind::Debt { terms: Some(t) } => Some(split(present_value(
                 t.annuity,
                 inputs.discount,
                 t.years.saturating_sub(t.grace_years),
-            )),
-            ClauseKind::Payment { amount } => Some(*amount),
+            ))),
+            ClauseKind::Payment { amount } => Some(split(*amount)),
             ClauseKind::Tribute { yearly } => {
-                Some(present_value(*yearly, inputs.discount, horizon))
+                Some(split(present_value(*yearly, inputs.discount, horizon)))
             }
             _ => None,
         };
-        if let Some(pv) = flow {
+        if let Some((share, payment)) = flow {
             let mut value = Fixed::ZERO;
             if receives && !receivers.is_empty() {
                 // Promises paid later are discounted by the payer's breaches.
@@ -1205,7 +1294,6 @@ pub fn evaluate(
                     .max()
                     .unwrap_or_default();
                 let kept = (Fixed::ONE - trust).clamp(Fixed::ZERO, Fixed::ONE);
-                let share = pv.mul_ratio(1, receivers.len() as i64);
                 value += share;
                 if kept < Fixed::ONE {
                     lines.push(ValueLine {
@@ -1217,7 +1305,7 @@ pub fn evaluate(
                 }
             }
             if gives && !givers.is_empty() {
-                value -= pv.mul_ratio(1, givers.len() as i64);
+                value -= payment;
             }
             lines.push(ValueLine {
                 clause: ci,
@@ -1425,7 +1513,7 @@ pub(crate) fn ledger_before_obligations<'de, D: serde::Deserializer<'de>>(
 pub struct Ledger {
     pub debts: Vec<InterstateDebt>,
     pub next_id: u32,
-    /// Year of the last service: on a new year the lines lose a year of their term.
+    /// Last year entered by the ledger. On a new year existing lines lose a year of their term.
     #[serde(default)]
     pub year: i32,
     /// The lines keep their record (`game::Switches::ledger_record`): what was paid and written
@@ -1522,6 +1610,17 @@ impl Ledger {
             .sum()
     }
 
+    /// Before adding a new line, the old lines must age exactly once,
+    /// even when the first service of this calendar year has yet to run.
+    pub(crate) fn enter_year(&mut self, year: i32) {
+        if self.year != 0 && year > self.year {
+            for d in &mut self.debts {
+                d.years_left = d.years_left.saturating_sub(1);
+            }
+        }
+        self.year = year;
+    }
+
     /// One week of service, out of the treasuries (indexed by country) into the creditors'.
     /// `exchange` is each debtor's real exchange rate over parity (1: at parity): a weak currency
     /// makes the same payment cost more of the treasury, as `Money::debt_fx_local` does, and the
@@ -1541,14 +1640,10 @@ impl Ledger {
     ) -> Vec<Service> {
         let mut out = Vec::with_capacity(self.debts.len());
         let weekly = |x: Fixed| x.mul_ratio(1, 52);
-        let new_year = self.year != 0 && year > self.year;
-        self.year = year;
+        self.enter_year(year);
         let record = self.record;
         for d in &mut self.debts {
             let mut s = Service::default();
-            if new_year {
-                d.years_left = d.years_left.saturating_sub(1);
-            }
             if d.suspended_until < year && d.years_left > 0 {
                 let interest = weekly(d.principal * d.rate);
                 let scheduled = weekly(d.annuity).max(interest).min(d.principal + interest);
@@ -1556,7 +1651,7 @@ impl Ledger {
                 let ex = exchange[d.debtor as usize].max(Fixed::EPSILON);
                 let cap = d
                     .transfer_cap
-                    .map(|c| (revenue_week[d.debtor as usize] * c).mul_div(Fixed::ONE, ex))
+                    .map(|c| weekly_cap(revenue_week[d.debtor as usize], c, ex))
                     .unwrap_or(Fixed::MAX);
                 let paid = due.min(cap).max(Fixed::ZERO);
                 s.paid = paid * ex;

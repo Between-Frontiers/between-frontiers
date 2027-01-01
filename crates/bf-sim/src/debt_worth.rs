@@ -23,6 +23,9 @@ pub struct Line {
     pub principal: Fixed,
     pub rate: Fixed,
     pub annuity: Fixed,
+    /// Maximum yearly transfer when pricing a new loan. The default test still
+    /// uses the contractual service, just as Ledger::yearly_service does.
+    pub cap: Option<Fixed>,
     pub arrears: Fixed,
     pub years: u16,
     /// Years without service from today, inside `years`.
@@ -39,6 +42,7 @@ impl Line {
             principal: self.principal.min(terms.principal.max(Fixed::ZERO)),
             rate: terms.rate,
             annuity: terms.annuity,
+            cap: None,
             arrears: self.arrears,
             years: terms.years,
             paused: if terms.grace_years > 0 {
@@ -133,9 +137,20 @@ pub fn worth(lines: &[Line], purse: Option<Purse>, discount: Fixed) -> Vec<Fixed
             if y < l.paused || y >= l.years {
                 continue;
             }
-            *total += (scheduled + l.arrears) * factor;
-            l.arrears = Fixed::ZERO;
-            l.principal = (l.principal - (scheduled - interest)).max(Fixed::ZERO);
+            let due = scheduled + l.arrears;
+            if let Some(cap) = l.cap.filter(|cap| *cap < due) {
+                *total += cap * factor;
+                // Interest first, then principal, then past arrears, as in service_week.
+                let on_schedule = cap.min(scheduled);
+                let on_interest = on_schedule.min(interest);
+                l.arrears += interest - on_interest;
+                l.arrears -= cap - on_schedule;
+                l.principal = (l.principal - (on_schedule - on_interest)).max(Fixed::ZERO);
+            } else {
+                *total += due * factor;
+                l.arrears = Fixed::ZERO;
+                l.principal = (l.principal - (scheduled - interest)).max(Fixed::ZERO);
+            }
         }
     }
     out

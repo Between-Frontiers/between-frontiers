@@ -1143,6 +1143,10 @@ rules! {
         /// the calls of the allies. Off: no country opens a crisis.
         Settled crisis = false,
             "Crises com prazo: um país exige, o outro aceita ou recusa pela força de cada lado, e a recusa pode virar guerra.";
+        /// Value new treaty debts from the first paying year, with the revenue cap of each
+        /// debtor applied per ledger line. Off: price the full annuity from year one.
+        Experiment debt_offer_terms = false,
+            "Na mesa de tratados, os dois lados descontam os anos de carência e só contam a parte da parcela que cabe no teto de receita de quem paga.";
         /// The creditor weighs a debt revision by what the ledger will pay (`debt_worth`,
         /// docs/treaties.pt-BR.md, "Quanto vale a dívida"): until the principal ends, with the
         /// payments already fixed for later years and the default the limit foresees. Off: the

@@ -129,6 +129,7 @@ fn new_line(t: &DebtTerms) -> Line {
         principal: t.principal,
         rate: t.rate,
         annuity: t.annuity,
+        cap: None,
         arrears: Fixed::ZERO,
         years: t.years,
         paused: t.grace_years,
@@ -161,6 +162,7 @@ fn prices(
     loans: &[Loan],
     p: &Proposal,
     party: u16,
+    debt_offer_terms: bool,
 ) -> Vec<(usize, Fixed, Fixed)> {
     let tag = |i: u16| {
         world
@@ -174,8 +176,18 @@ fn prices(
         let Some(terms) = terms_of(p, l.clause) else {
             continue;
         };
+        let market = world.econ.markets.get(usize::from(l.debtor));
+        let offered = |t: &DebtTerms| {
+            let mut line = new_line(t);
+            if debt_offer_terms {
+                line.cap = t.transfer_cap.map(|share| {
+                    market.map_or(Fixed::ZERO, |m| crate::treaty::annual_cap(m, share))
+                });
+            }
+            line
+        };
         if l.debtor == party {
-            let own = worth(&[new_line(terms)], None, market_rate(world, party));
+            let own = worth(&[offered(terms)], None, market_rate(world, party));
             out.push((l.clause, -own[0], Fixed::ZERO));
         } else if l.creditor == party
             && let Some(debtor) = tag(l.debtor)
@@ -193,12 +205,11 @@ fn prices(
                 if o.clause == l.clause {
                     at = lines.len();
                 }
-                lines.extend(terms_of(p, o.clause).map(new_line));
+                lines.extend(terms_of(p, o.clause).map(offered));
             }
-            let purse = world.econ.markets.get(usize::from(l.debtor));
             let value = worth(
                 &lines,
-                purse.map(Purse::of),
+                market.map(Purse::of),
                 asked_rate(world, rule, party, l.debtor),
             )[at];
             let breaches = match (
@@ -232,7 +243,7 @@ pub(crate) fn reprice(
     let Some(me) = index_of(world, party).filter(|_| !loans.is_empty()) else {
         return;
     };
-    for (clause, money, trust) in prices(world, rule, inputs, &loans, p, me) {
+    for (clause, money, trust) in prices(world, rule, inputs, &loans, p, me, cat.debt_offer_terms) {
         lines.retain(|l| l.clause != clause || l.term != ValueTerm::Trust);
         for l in lines
             .iter_mut()
@@ -376,7 +387,7 @@ pub fn rate_wanted(
     let ours = loans.iter().find(|l| l.creditor == me || l.debtor == me)?;
     let inputs = Inputs::with(world, cat);
     let of_loans = |q: &Proposal| -> Fixed {
-        prices(world, rule, &inputs, &loans, q, me)
+        prices(world, rule, &inputs, &loans, q, me, cat.debt_offer_terms)
             .iter()
             .map(|(_, money, trust)| *money + *trust)
             .sum()

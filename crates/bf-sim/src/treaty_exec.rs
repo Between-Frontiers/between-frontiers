@@ -23,7 +23,8 @@ use crate::borders::op::{DebtTerm, Operation, Terms};
 use crate::game::GameWorld;
 use crate::scenario::Tag;
 use crate::treaty::{
-    Agreement, AgreementStatus, Clause, ClauseCatalogue, ClauseKind, DebtTerms, Proposal, Side,
+    Agreement, AgreementStatus, Clause, ClauseCatalogue, ClauseKind, DebtTerms, Proposal,
+    payment_pairs, side_members,
 };
 
 /// What a signed treaty does, before it is put in motion.
@@ -40,22 +41,6 @@ pub struct Settlement {
     pub kept: Vec<Clause>,
     /// The record of the agreement (`TreatyState::agreements`), written by [`queue`].
     pub agreement: Option<Agreement>,
-}
-
-/// The parties a side names. A side may name a country the same treaty creates
-/// (`ReleaseCountry`): it can owe, be owed, receive or give from the day it is born.
-fn side<'a>(s: &'a Side, p: &'a Proposal) -> Vec<&'a str> {
-    match s {
-        Side::Senior => p.side_a.iter().map(String::as_str).collect(),
-        Side::Junior => p.side_b.iter().map(String::as_str).collect(),
-        Side::All => p
-            .side_a
-            .iter()
-            .chain(&p.side_b)
-            .map(String::as_str)
-            .collect(),
-        Side::Parties(t) => t.iter().map(String::as_str).collect(),
-    }
 }
 
 fn one<'a>(list: &[&'a str], what: &str, clause: &str) -> Result<&'a str, Why> {
@@ -92,13 +77,9 @@ pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<S
         .collect();
     for cl in &proposal.clauses {
         let k = cl.kind.key();
-        let givers = side(&cl.giver, proposal);
-        let receivers = side(&cl.receiver, proposal);
-        let pairs: Vec<(&str, &str)> = givers
-            .iter()
-            .flat_map(|g| receivers.iter().map(move |r| (*g, *r)))
-            .filter(|(g, r)| g != r)
-            .collect();
+        let givers = side_members(&cl.giver, proposal);
+        let receivers = side_members(&cl.receiver, proposal);
+        let pairs = payment_pairs(&givers, &receivers);
         let n = pairs.len().max(1) as i64;
         match &cl.kind {
             ClauseKind::CedeStates { states } => {
@@ -281,6 +262,14 @@ pub fn queue(
     year: i32,
 ) -> Result<Option<u32>, Why> {
     let ops = foresee(world, cat, s)?;
+    // The last operation carries every new debt. Both grace and maturity
+    // start at signature, even before this year's first ledger service.
+    if cat.debt_offer_terms
+        && let Some(Operation::Terms { terms }) = ops.last()
+        && !terms.debt.is_empty()
+    {
+        world.econ.ledger.enter_year(year);
+    }
     world.borders.pending.extend(ops);
     let index = |w: &GameWorld, t: &str| w.countries.iter().position(|(_, c)| c.tag == t);
     for (from, to, amount) in &s.payments {
