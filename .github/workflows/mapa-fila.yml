@@ -9,13 +9,13 @@ env:
   RUSTUP_TOOLCHAIN: 1.100.0
 jobs:
   colonies:
-    name: the cost in troops to 1961
+    name: who stops buying
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: 4e8941e037fc73afa1f52b4c4b26b188f768862b
+        ref: bb36bf49a470b969efd6bad6f90d4296a7923b0a
         persist-credentials: false
     - uses: dtolnay/rust-toolchain@1.100.0
     - uses: Swatinem/rust-cache@v2
@@ -28,7 +28,7 @@ jobs:
 
         mkdir out
 
-        cargo test --release --locked -p bf-sim --test press_probe --no-run 2>&1 | tee built.txt
+        cargo test --release --locked -p bf-sim --test demand_probe --no-run 2>&1 | tee built.txt
 
         export EXE=$(sed -n ''s/.*Executable.*(\(.*\))$/\1/p'' built.txt); test -x "$EXE"
 
@@ -36,7 +36,7 @@ jobs:
 
         export -f go
 
-        { echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade B''; echo ''go B 0 1 holding_costs_troops,own_market_keeps_trade Boff''; echo ''go B 4 0 holding_costs_troops,own_market_keeps_trade B''; echo ''go B 4 1 holding_costs_troops,own_market_keeps_trade Boff''; echo ''go B -4 0 holding_costs_troops,own_market_keeps_trade B''; echo ''go B -4 1 holding_costs_troops,own_market_keeps_trade Boff''; echo ''go A 0 0 holding_costs_troops,own_market_keeps_trade A''; echo ''go A 0 1 holding_costs_troops,own_market_keeps_trade Aoff''; echo ''go A 4 0 holding_costs_troops,own_market_keeps_trade A''; echo ''go A 4 1 holding_costs_troops,own_market_keeps_trade Aoff''; echo ''go A -4 0 holding_costs_troops,own_market_keeps_trade A''; echo ''go A -4 1 holding_costs_troops,own_market_keeps_trade Aoff''; } > jobs.txt
+        { echo ''go B 0 0 holding_costs_troops off''; echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade on''; echo ''go B 0 1 holding_costs_troops,own_market_keeps_trade none''; } > jobs.txt
 
         tr ''\n'' ''\0'' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
 
@@ -49,21 +49,6 @@ jobs:
         name: wake
         path: out
         retention-days: 7
-  rd1:
-    name: rd1 hash over 10 years
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-    - uses: actions/checkout@v5
-      with:
-        ref: 882c945d1bafc70bfcf35228b70137684e8bf776
-        persist-credentials: false
-    - uses: dtolnay/rust-toolchain@1.100.0
-    - uses: Swatinem/rust-cache@v2
-      with:
-        shared-key: tests
-        save-if: 'false'
-    - run: cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4 | grep 'final hash'
 'on':
   push:
     branches:
