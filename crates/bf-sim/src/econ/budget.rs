@@ -29,6 +29,9 @@ pub struct BudgetAccount {
     pub extras: Fixed,
     /// Last week's civilian purchases above the minimum, before market rationing.
     pub purchase_rule: Fixed,
+    /// Total D3 reference before dividing civilian and armed forces orders.
+    #[serde(default)]
+    pub basket: Option<Fixed>,
     pub purchase_wanted: Fixed,
     pub purchase_funded: Fixed,
     pub unused_starts: Fixed,
@@ -54,6 +57,10 @@ impl HashState for BudgetState {
         }
         h.write_len(self.countries.len());
         for a in &self.countries {
+            if let Some(basket) = a.basket {
+                h.section("class_basket");
+                basket.hash_state(h);
+            }
             for x in [
                 a.recent,
                 a.starts,
@@ -460,6 +467,9 @@ pub(super) struct Plan {
     extras: Fixed,
     credit: Fixed,
     rule_credit: Fixed,
+    military_share: i64,
+    military_additions: Fixed,
+    dividend: Fixed,
     commitment: Fixed,
     expansion: Fixed,
     retool: Fixed,
@@ -528,7 +538,17 @@ impl Plan {
         } else {
             Fixed::ZERO
         };
-        a.purchase_rule = grant.normal + available_extra - spare;
+        // D3 divides the entire basket. The forces have already drawn on it,
+        // so reserve only the unspent part of their share. Neither that money
+        // nor the peace dividend is a standing order for civilian goods.
+        let armed =
+            self.bills.military * grant.commitment + self.military_additions * grant.expansion;
+        let routine = available_extra - spare;
+        let basket = grant.civil_min + grant.normal + routine + armed;
+        a.basket = Some(basket);
+        let reserved = (basket.mul_ratio(self.military_share, 1000) - armed).max(Fixed::ZERO);
+        let civil_extra = (routine - reserved - self.dividend).max(Fixed::ZERO);
+        a.purchase_rule = grant.normal + civil_extra;
         a.purchase_wanted = a
             .purchase_rule
             .mul_ratio(i64::from(m.levers.purchases.unwrap_or(1000)), 1000);
@@ -557,7 +577,9 @@ impl Plan {
             };
             let added = q - existing;
             self.bills.military += existing * prices[g as usize];
-            self.bills.expansion += added * prices[g as usize];
+            let cost = added * prices[g as usize];
+            self.bills.expansion += cost;
+            self.military_additions += cost;
             self.forces.push((g, existing));
             self.additions.push(added);
         }
@@ -574,6 +596,10 @@ impl Plan {
 
     pub(super) fn transport(&self, q: Fixed) -> Fixed {
         q * self.commitment
+    }
+
+    pub(super) fn basket(&self) -> Option<Fixed> {
+        self.account.basket
     }
 
     pub(super) fn pay(&self) -> Fixed {
@@ -708,6 +734,7 @@ pub(super) fn plans<'a>(
     transport: Option<(usize, usize)>,
     national: &[Vec<bool>],
     tech_orders: bool,
+    peace_dividend: bool,
 ) -> Vec<Plan> {
     let markets = &world.econ.markets;
     let mut plans: Vec<Plan> = markets.iter().map(|_| Plan::default()).collect();
@@ -778,6 +805,10 @@ pub(super) fn plans<'a>(
                 ..Default::default()
             });
         p.account = a;
+        p.military_share = public::military_share(m, cat);
+        if peace_dividend && let Some(&reference) = world.dividend.get(mi) {
+            p.dividend = public::peace_dividend(m, cat, reference);
+        }
         p.bills.debt = m.budget.interest + a.due;
         // Orders already placed at laboratories and the weekly share of research
         // programmes are paid by the market and Research respectively.

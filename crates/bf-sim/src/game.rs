@@ -3855,6 +3855,7 @@ impl Rules {
             world.budget_classes = Default::default();
             for m in &mut world.econ.markets {
                 m.budget.class_pay = None;
+                m.budget.class_basket = None;
             }
         }
         world.borders.defence = self.overlord_defends.clone();

@@ -2289,6 +2289,7 @@ impl System<GameWorld> for Week {
                 army,
                 &national,
                 self.tech_orders,
+                self.peace_dividend,
             )
         } else {
             Vec::new()
@@ -2534,6 +2535,7 @@ impl System<GameWorld> for Week {
                     plan.record_conversion(&orders[retool_from..], &m);
                 }
                 m.budget.class_pay = plans.get(mi).map(|p| p.pay());
+                m.budget.class_basket = plans.get(mi).and_then(|p| p.basket());
                 if let Some((gi, want, worth)) = offices[mi] {
                     m.admin_efficiency = Some(worth);
                     m.admin_computers = Some((want, want * m.buy_ratio[gi as usize]));

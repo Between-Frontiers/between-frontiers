@@ -129,6 +129,11 @@ pub fn goods_budget(m: &Market) -> Fixed {
 /// with them (the AI's military budget, `war::budget`, reads it before it fixes them).
 pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
     let b = &m.budget;
+    // The AI and the forces read the same D3 reference as the civilian buyer.
+    // Recomputing it from actual works would turn stalled projects into orders.
+    if let Some(basket) = b.class_basket {
+        return basket.mul_ratio(i64::from(l.purchases.unwrap_or(1000)), 1000);
+    }
     // Beyond twice the reserve; spent only while the surplus is for spending (D4).
     let surplus = match l.surplus() {
         super::levers::SurplusUse::Spend => {

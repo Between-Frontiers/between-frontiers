@@ -341,6 +341,7 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, WorldError> {
     w.levers.sync(&mut w.econ.markets);
     for (m, a) in w.econ.markets.iter_mut().zip(&w.budget_classes.countries) {
         m.budget.class_pay = Some(a.pay);
+        m.budget.class_basket = a.basket;
     }
     w.confidence.sync(&mut w.econ.markets);
     w.tech_orders.sync(&mut w.econ.markets);
