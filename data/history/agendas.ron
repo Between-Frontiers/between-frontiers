@@ -5,8 +5,12 @@
 //   war against it (FN11), per mille, on the scale of the stake × value_weight;
 // - the drive to rearm (IA15, 0 to 1000), with `rearm`;
 // - the hostility (0 to 1000) by which the AI chooses its main enemy (IA16), toward `against`.
-// It never picks the action: without a motive (claim, cause, grievance) there is no demand, and
-// a demand whose value does not cover the cost is not made.
+// It never picks the action: a demand whose value does not cover the cost is not made, and but for
+// `demands` below there is none without a motive (claim, cause, grievance).
+//
+// - `demands` (switch `agenda_demands`, off): the agenda is itself a motive to demand land of those
+//   it is `against`, while its condition and these hold. Only the agendas of expansion have it:
+//   without free elections, nothing at home holds the government back. The security belt has none.
 //
 // - Condition: the measured state, as the historical entries read it (`Law`, `NotLaw`,
 //   `Movement(key, support per mille)`, `Unemployment(per mille)`, `LegitimacyAtMost`), and
@@ -30,6 +34,7 @@
             weight: 200,
             against: ["POL", "CZE", "AUT", "LTU", "FRA"],
             rearm: true,
+            demands: Some([]),
         ),
         (
             key: "mare_nostrum",
@@ -43,6 +48,7 @@
             weight: 200,
             against: ["ETH", "ALB", "YUG", "GRE"],
             rearm: true,
+            demands: Some([]),
         ),
         (
             key: "continental_sphere",
@@ -56,6 +62,7 @@
             weight: 200,
             against: ["CHN", "MGL"],
             rearm: true,
+            demands: Some([Law("no_free_elections")]),
         ),
         (
             key: "security_belt",

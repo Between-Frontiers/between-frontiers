@@ -129,6 +129,7 @@ notices-border-secede = { ART($country, caps: 1) } would have broken away from {
 notices-border-annex = { ART($into, caps: 1) } would have annexed { ART($from) }.
 notices-border-subject = { ART($country, caps: 1) } would have come under { ART($overlord) }.
 notices-border-free = { ART($country, caps: 1) } would have become sovereign.
+notices-border-grade = The bond of { ART($country) } to its overlord would have changed.
 notices-border-dissolve = { ART($country, caps: 1) } would have split into new countries.
 notices-border-terms = An agreement without a change of territory was not carried out.
 

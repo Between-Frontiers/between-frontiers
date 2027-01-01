@@ -119,3 +119,68 @@ fn the_weaker_side_asks_for_peace_by_the_force_ratio() {
     assert_eq!(off, 0);
     assert!(on > 0);
 }
+
+/// Belgium declares on France and is far the weaker: it calls the war off in the first weeks;
+/// with `declarer_fights_on` the force alone does not end it, not even with Belgian land lost: its
+/// war support does, or the fall of its government.
+#[test]
+fn who_declared_does_not_leave_for_being_weaker() {
+    use bf_sim::game::Session;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // Whether it ended, the land lost first, and whether Belgium still wanted the war the week
+    // before.
+    let ends = |rules: &str| -> (bool, bool, bool) {
+        let d = GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"));
+        let mut w = d.new_world();
+        let idx = |t: &str| w.countries.iter().position(|(_, c)| c.tag == t).unwrap() as u16;
+        let (fra, bel) = (idx("FRA"), idx("BEL"));
+        w.war.conflicts.wars.push(bf_sim::war::WarOn {
+            id: 0,
+            side_a: vec![bel],
+            side_b: vec![fra],
+            crisis: u32::MAX,
+            demand: Proposal {
+                side_a: vec!["BEL".into()],
+                side_b: vec!["FRA".into()],
+                clauses: vec![Clause {
+                    kind: ClauseKind::Payment {
+                        amount: Fixed::from_int(100_000_000),
+                    },
+                    giver: Side::Junior,
+                    receiver: Side::Senior,
+                    until: None,
+                    note: None,
+                }],
+                term_years: None,
+                notice_years: 0,
+            },
+            since: (1925, 1, 1),
+        });
+        let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));
+        // Week by week: whether French troops ever held Belgian land before the end.
+        let (mut lost, mut willing) = (false, true);
+        for week in 1..=12 {
+            let day = Date::from_days(Date::new(1925, 1, 1).to_days() + 7 * week);
+            s.sim.run_until(day);
+            let w = s.world();
+            if w.war.conflicts.wars.is_empty() {
+                return (true, lost, willing);
+            }
+            lost |= (w.war.fighting.control.iter())
+                .any(|&(r, by)| by == fra && w.econ.regions[r as usize].market == bel);
+            // A week's fall in support is a few points: 350 is well above the limit of 300.
+            willing = (w.war.fighting.support_of(bel))
+                .is_none_or(|s| s.fallen.is_none() && s.value > 350);
+        }
+        (false, lost, willing)
+    };
+    let rules = "war,crisis,forces,negotiation,ai_peace";
+    let off = ends(rules);
+    let on = ends(&format!("{rules},declarer_fights_on"));
+    println!("(ended, land lost first, willing): off {off:?}, on {on:?}");
+    assert_eq!(off, (true, false, true), "it leaves for the force alone");
+    assert!(
+        !(on.0 && on.2),
+        "it left while its people still bore the war"
+    );
+}

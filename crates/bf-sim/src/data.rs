@@ -1119,6 +1119,7 @@ impl GameData {
                 switches.banking_law,
                 switches.unemployment_law_apart,
                 switches.anti_war,
+                switches.regime_contrast,
             );
             let mut politics = Politics::build(
                 &laws,
@@ -1878,6 +1879,16 @@ impl GameData {
                             )
                         }),
                     by_people: switches.account_by_people,
+                    subjects: switches.subjects_break_away,
+                    wake: match (&self.war, &self.theatres) {
+                        (Some(w), Some(t)) if switches.war_wakes_colonies => {
+                            Some(Arc::new(crate::borders::independence::WakeSetup {
+                                military: w.military.clone(),
+                                theatres: Arc::clone(t),
+                            }))
+                        }
+                        _ => None,
+                    },
                     full_value: colonial_rules
                         .as_ref()
                         .filter(|_| switches.account_full_value && switches.colonial_value)
@@ -2032,6 +2043,7 @@ impl GameData {
                         if !switches.ai_peace {
                             c.support.peace_ratio = 0;
                         }
+                        c.support.declarer_fights_on = switches.declarer_fights_on;
                         // FN9 (`Switches::coalition_peace`): off, the leaders' peace alone.
                         if !switches.coalition_peace {
                             c.support.end_years = 0;
@@ -2227,6 +2239,12 @@ impl GameData {
                 Some(Arc::new(crate::war::budget::BudgetSetup {
                     rule,
                     relations: self.relations_setup()?,
+                    chase: if switches.agenda_demands && switches.agenda_rearms {
+                        let agendas = self.agendas_on(&switches);
+                        self.shadow_setup_with(false, false, false, false, None, agendas, false)
+                    } else {
+                        None
+                    },
                 }))
             });
         // IA15 (`Switches::ai_mobilise`): with the budget it reads.
@@ -2250,6 +2268,7 @@ impl GameData {
                         .and_then(|p| p.movements.iter().position(|m| m.key == "revisionism")),
                     // H6 (`Switches::history_agendas`).
                     agendas: self.agendas_on(&switches),
+                    agenda_rearms: switches.agenda_demands && switches.agenda_rearms,
                 }))
             });
         crate::game::Rules {
@@ -2352,6 +2371,7 @@ impl GameData {
                                         } else {
                                             0
                                         },
+                                        declarer_fights_on: switches.declarer_fights_on,
                                         military: Arc::new(w.military.clone()),
                                         land: s.land.filter(|_| switches.land_price_in_war),
                                         end_years: if switches.coalition_peace {
@@ -2595,7 +2615,12 @@ impl GameData {
             },
             // FN8: the memory of war.
             war_memory: if switches.war_memory && switches.war {
-                self.relations.as_ref().and_then(|r| r.war_memory.clone())
+                self.relations.as_ref().and_then(|r| {
+                    let mut rules = r.war_memory.clone()?;
+                    rules.keeps_peace = switches.peace_memory;
+                    rules.keeps_apart = switches.war_wakes_colonies;
+                    Some(rules)
+                })
             } else {
                 None
             },
@@ -3162,6 +3187,13 @@ impl GameData {
         if !deterrence {
             rules.escalation = None;
         }
+        if !self.switches.agenda_demands {
+            rules.ambition = None;
+        }
+        rules.ambition_rearms = self.switches.agenda_rearms;
+        if !self.switches.join_to_contain {
+            rules.contain = None;
+        }
         if !cause {
             rules.cause = None;
         }
@@ -3592,7 +3624,11 @@ impl GameData {
             self.relations_setup_with(world),
         ) {
             (Some(rule), Some(relations)) => crate::war::budget::AiBudget {
-                setup: Arc::new(crate::war::budget::BudgetSetup { rule, relations }),
+                setup: Arc::new(crate::war::budget::BudgetSetup {
+                    rule,
+                    relations,
+                    chase: None,
+                }),
                 mil: Arc::clone(&mil),
                 peace: Arc::clone(&peace),
                 cat: Arc::clone(cat),
