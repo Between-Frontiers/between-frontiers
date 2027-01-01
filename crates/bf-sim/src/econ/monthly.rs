@@ -993,6 +993,9 @@ pub struct Build {
     for_waiting: Option<Fixed>,
     /// The months the fund pays it over (`econ::parts`): one but for a large work.
     months: i64,
+    /// PROBE: a week of the plan: sold, inputs, wages, what the mills that wait gain, value added
+    /// at base prices.
+    said: [f64; 5],
 }
 
 pub struct InvestmentChanges {
@@ -1719,6 +1722,13 @@ impl System<GameWorld> for Investment {
             .ok()
             .filter(|_| ctx.date.month == 7 && [1925, 1935, 1950, 1973].contains(&ctx.date.year));
         let place_rows = std::sync::Mutex::new(String::new());
+        // PROBE (BF_RETURN_OUT=PATH): what a work was to earn when it started, and what the plants
+        // of each kind earn in each state every January and July. `O` a work, `P` a plant, `L` the
+        // power of a state.
+        let return_out = std::env::var_os("BF_RETURN_OUT");
+        let snap = return_out.is_some() && matches!(ctx.date.month, 1 | 7);
+        let power_kind = cat.building(super::line_works::PLANT);
+        let return_rows = std::sync::Mutex::new(String::new());
         let candidates: Vec<Vec<(Fixed, Build)>> = econ
             .regions
             .par_iter()
@@ -1744,6 +1754,90 @@ impl System<GameWorld> for Investment {
                 let idle: i64 = idle_of(prof::PEASANT) + idle_of(prof::LABORER) + informal;
                 let mut out = Vec::new();
                 let lots = probe_lots.as_ref().map_or(1, |l| l[ri]);
+                if snap && let Some(pk) = power_kind {
+                    use std::fmt::Write as _;
+                    let f = Fixed::to_f64_lossy;
+                    let pg = cat.buildings[pk].methods[0].outputs[0].0;
+                    let uses = |kind: usize, me: u8| {
+                        (cat.buildings[kind].methods[usize::from(me)].inputs.iter())
+                            .any(|(g, _)| *g == pg)
+                    };
+                    let (y, mo) = (ctx.date.year, ctx.date.month);
+                    let mut o = String::new();
+                    let a = power_asked.as_ref().map(|p| p.asked[ri]).unwrap_or_default();
+                    let li = cat.local.iter().position(|g| *g == pg);
+                    let _ = writeln!(
+                        o,
+                        "L,{y},{mo},{},{},{:.1},{:.3},{:.1},{:.4},{:.3},{:.3}",
+                        r.state,
+                        r.market,
+                        f(a.lack),
+                        f(a.worth) / 52.0,
+                        li.and_then(|li| r.local.get(li)).map_or(0.0, |l| f(l.demand)),
+                        f(view.price[usize::from(pg)]),
+                        f(view.sell[usize::from(pg)]),
+                        f(view.buy[usize::from(pg)]),
+                    );
+                    let price = view.plan_price();
+                    for p in r.plants.iter().filter(|p| p.levels > 0) {
+                        let kind = usize::from(p.kind);
+                        let b = &cat.buildings[kind];
+                        if b.public || b.informal {
+                            continue;
+                        }
+                        let tfp = plant_tfp(r, m, b);
+                        let wage = (world.farm_pay).wage_for(
+                            b,
+                            usize::from(r.market),
+                            wages[usize::from(r.market)],
+                        );
+                        let wage = match &scarcity {
+                            Some((_, rel)) => wage * rel[ri],
+                            None => wage,
+                        };
+                        let me = &b.methods[usize::from(p.method)];
+                        let (made, used) = price.sides(me);
+                        // What the plant gains over its best method without power.
+                        let gain = if uses(kind, p.method) {
+                            best_method_among(
+                                cat,
+                                kind,
+                                &unlocks,
+                                usize::from(r.market),
+                                &price,
+                                &view.buy,
+                                tfp,
+                                wage,
+                                0,
+                                |me| !uses(kind, me),
+                            )
+                            .map_or("so".into(), |(_, plain)| {
+                                let now = me.profit_with_family(&price, tfp, wage, 0);
+                                format!("{:.3}", f(now - plain))
+                            })
+                        } else {
+                            "nao".into()
+                        };
+                        let _ = writeln!(
+                            o,
+                            "P,{y},{mo},{},{kind},{},{},{:.3},{:.3},{:.3},{:.2},{:.3},{:.3},{:.3},{:.3},{:.1},{gain}",
+                            r.state,
+                            p.method,
+                            p.levels,
+                            f(p.staffing),
+                            f(p.utilization),
+                            f(p.input_ratio),
+                            f(p.profit),
+                            f(made * tfp),
+                            f(used * tfp),
+                            f(wage * me.workers),
+                            f(me.value_added_at_base(&cat.goods) * tfp),
+                            f(level_capital(cat, kind, 0, tfp)
+                                * b.methods[usize::from(p.method)].capital.unwrap_or(Fixed::ONE)),
+                        );
+                    }
+                    return_rows.lock().expect("probe").push_str(&o);
+                }
                 for (kind, b) in cat.buildings.iter().enumerate() {
                     // PROBE: a state gets works by its people; mines and farms go by the land.
                     if lots <= 0 && b.farm.is_none() && b.resource.is_none() {
@@ -1974,10 +2068,24 @@ impl System<GameWorld> for Investment {
                         continue;
                     }
                     let mut for_waiting = None;
+                    // PROBE (BF_RETURN_OUT=PATH)
+                    let mut said = [0.0; 5];
+                    if return_out.is_some() {
+                        let f = Fixed::to_f64_lossy;
+                        let (made, used) = price.sides(need);
+                        said = [
+                            f(made * tfp),
+                            f(used * tfp),
+                            f(wage * (need.workers - family).max(0)),
+                            0.0,
+                            f(need.value_added_at_base(&cat.goods) * tfp),
+                        ];
+                    }
                     if let Some(a) = asked.filter(|_| !busy_here || ret < hurdle(m)) {
                         // The fund owns the mills too: their gain counts for the plant's.
                         let makes = b.methods[method as usize].outputs[0].1;
                         ret += a.worth_of(makes * tfp) / cost;
+                        said[3] = a.worth_of(makes * tfp).to_f64_lossy() / 52.0;
                         for_waiting = Some(makes);
                     }
                     if ret < hurdle(m) {
@@ -2038,12 +2146,22 @@ impl System<GameWorld> for Investment {
                             from_retained: false,
                             for_waiting,
                             months: 1,
+                            said,
                         },
                     ));
                 }
                 out
             })
             .collect();
+        if let Some(path) = &return_out {
+            use std::io::Write as _;
+            std::fs::File::options()
+                .create(true)
+                .append(true)
+                .open(path)
+                .and_then(|mut to| to.write_all(return_rows.lock().expect("probe").as_bytes()))
+                .expect("BF_RETURN_OUT");
+        }
         if let Some(dir) = &place_dir {
             use std::fmt::Write as _;
             use std::io::Write as _;
@@ -2467,6 +2585,32 @@ impl System<GameWorld> for Investment {
     }
     fn apply(&self, ctx: &TickCtx, changes: InvestmentChanges, world: &mut GameWorld) {
         world.tractors.spend(&changes.crossed);
+        if let Some(path) = std::env::var_os("BF_RETURN_OUT") {
+            use std::io::Write as _;
+            let mut o = String::new();
+            for b in &changes.builds {
+                use std::fmt::Write as _;
+                let who = if b.owner.is_some() { "fora" } else { "casa" };
+                let [made, used, wages, mills, base] = b.said;
+                let _ = writeln!(
+                    o,
+                    "O,{},{},{},{},{},{who},{},{:.1},{made:.3},{used:.3},{wages:.3},{mills:.3},{base:.3}",
+                    ctx.date.year,
+                    ctx.date.month,
+                    world.econ.regions[b.region].state,
+                    b.kind,
+                    b.method,
+                    b.months,
+                    b.cost.to_f64_lossy(),
+                );
+            }
+            std::fs::File::options()
+                .create(true)
+                .append(true)
+                .open(path)
+                .and_then(|mut to| to.write_all(o.as_bytes()))
+                .expect("BF_RETURN_OUT");
+        }
         // PROBE (BF_STARTS_OUT=PATH): every work started and level closed, and who by.
         let mut probe = std::env::var_os("BF_STARTS_OUT").map(|path| {
             use std::fmt::Write as _;
@@ -3298,6 +3442,7 @@ fn abroad(
                     from_retained: n < from_retained[i],
                     for_waiting: None,
                     months: 1,
+                    said: [0.0; 5],
                 });
             }
         }

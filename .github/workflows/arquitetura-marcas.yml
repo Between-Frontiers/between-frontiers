@@ -1,26 +1,11 @@
-name: arquitetura parcelas
+name: arquitetura retorno
 on:
   push:
-    branches: ["diag/arq-parts"]
-concurrency: { group: arquitetura-parcelas, cancel-in-progress: true }
+    branches: ["diag/arq-return"]
+concurrency: { group: arquitetura-retorno, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.100.0
-      - run: "cargo test -p bf-sim --lib econ::"
-      - name: the shape of the save, the reference of the rules and the order of the commands
-        run: |
-          BF_BLESS=1 cargo test -p bf-sim --test world_schema --test wiki_reference --test command_order --no-fail-fast || echo FALHOU > abençoar.txt
-          git diff --stat; git diff -- . ':!.github' > regravados.patch
-      - run: cargo test -p bf-sim --test profiles --test power_lines --test construction_loop --test foreign_flow --test last_plant --test confidence --test treasury_builds_own --no-fail-fast
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: regravados, path: "regravados.patch" }
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -34,10 +19,10 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 2
       matrix:
-        nudge: ["0", "4", "-4"]
-        rules: ["nada", "works_in_parts", "deep_power_lack_asks", "works_in_parts deep_power_lack_asks"]
+        nudge: ["0", "4"]
+        rules: ["nada", "works_in_parts deep_power_lack_asks"]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -51,9 +36,9 @@ jobs:
           on=""; n=B
           for r in ${{ matrix.rules }}; do [ $r = nada ] || on="$on --rule $r"; done
           case "${{ matrix.rules }}" in nada) n=B;; works_in_parts) n=P;; deep_power_lack_asks) n=F;; *) n=PF;; esac
-          echo "NOME=parcelas-$n-${{ matrix.nudge }}" >> $GITHUB_ENV
+          echo "NOME=retorno-$n-${{ matrix.nudge }}" >> $GITHUB_ENV
           mkdir place
-          export BF_DOOR_OUT=$PWD/place/portas.csv BF_POWER_OUT=$PWD/place/usinas.csv BF_PARTS_OUT=$PWD/place/parcelas.csv BF_STARTS_OUT=$PWD/place/starts.csv BF_GROWTH_OUT=$PWD/place/growth.csv
+          export BF_DOOR_OUT=$PWD/place/portas.csv BF_POWER_OUT=$PWD/place/usinas.csv BF_PARTS_OUT=$PWD/place/parcelas.csv BF_RETURN_OUT=$PWD/place/retorno.csv BF_STARTS_OUT=$PWD/place/starts.csv BF_GROWTH_OUT=$PWD/place/growth.csv
           ./bin/bf-bench --game --profile play $on --years 26 --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
           tail -40 saida.txt; zstd -q --rm place/*.csv history.json; ls -la . place
       - uses: actions/upload-artifact@v4

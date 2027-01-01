@@ -204,6 +204,14 @@ impl<'a> PlanPrices<'a> {
         }
     }
 
+    /// PROBE: what a level of `m` sells and what it uses in a week.
+    pub(super) fn sides(&self, m: &super::catalogue::Method) -> (Fixed, Fixed) {
+        (
+            (m.outputs.iter()).map(|(g, q)| *q * self.got(usize::from(*g))).sum(),
+            (m.inputs.iter()).map(|(g, q)| *q * self.paid(usize::from(*g))).sum(),
+        )
+    }
+
     /// What good `g` costs as an input; zero for a good the table has not.
     pub fn paid(&self, g: usize) -> Fixed {
         self.paid.get(g).copied().unwrap_or(Fixed::ZERO)
