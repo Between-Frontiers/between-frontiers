@@ -144,6 +144,14 @@ const PAGES: &[Page] = &[
     ),
     page("keys_sheet.rs", 1, &[("keys-sheet", Tools)]),
     page(
+        "law_votes.rs",
+        0,
+        &[(
+            "groups to win for a bill",
+            Short("at most the eight interest groups of the catalogue"),
+        )],
+    ),
+    page(
         "laws.rs",
         1,
         &[(

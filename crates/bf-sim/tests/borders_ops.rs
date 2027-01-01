@@ -752,19 +752,30 @@ fn without_the_switch_the_private_debt_stays() {
 fn the_private_debt_goes_with_the_fund_in_every_operation() {
     let mut w = indebted();
     let (gbr, fra) = (ix(&w, "GBR"), ix(&w, "FRA"));
-    let (before, both) = (owed(&w, fra), owed(&w, gbr) + owed(&w, fra));
-    run_indebted(
-        &mut w,
-        Operation::Transfer {
-            from: "GBR".into(),
-            to: "FRA".into(),
-            states: s(&["GMB"]),
-            colony: None,
-            terms: Terms::default(),
-        },
-    );
-    assert!(owed(&w, fra) > before);
-    assert_eq!(owed(&w, gbr) + owed(&w, fra), both);
+    let cede = |w: &mut GameWorld, states: &[&str]| {
+        let states = s(states);
+        let share = op::preview(w, &data().border_rules, gbr, &states)
+            .expect("preview")
+            .fund_share;
+        let (from, to) = (owed(w, gbr), owed(w, fra));
+        run_indebted(
+            w,
+            Operation::Transfer {
+                from: "GBR".into(),
+                to: "FRA".into(),
+                states,
+                colony: None,
+                terms: Terms::default(),
+            },
+        );
+        assert_eq!(owed(w, fra), to + from * share);
+        assert_eq!(owed(w, gbr) + owed(w, fra), from + to);
+        share
+    };
+    // The Gambia earns 0.036 % of what the British market earns: the share rounds to nothing, for
+    // the fund and for the debt alike.
+    assert_eq!(cede(&mut w, &["GMB"]), Fixed::ZERO);
+    assert!(cede(&mut w, &["NGA-WESTERN", "NGA-EASTERN"]) > Fixed::ZERO);
 
     let (aut, ger) = (ix(&w, "AUT"), ix(&w, "GER"));
     let joined = owed(&w, aut) + owed(&w, ger);
