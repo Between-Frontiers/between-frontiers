@@ -72,6 +72,79 @@ pub struct ShadowRules {
     /// to declare or enter a war; `None` with the switch off.
     #[serde(default)]
     pub escalation: Option<EscalationRules>,
+    /// `Switches::agenda_demands`: the demands of an agenda of expansion; `None` with the switch
+    /// off.
+    #[serde(default)]
+    pub ambition: Option<AmbitionRules>,
+    /// `Switches::agenda_rearms`, with `ambition`: it also rearms for them. Set at load.
+    #[serde(skip)]
+    pub ambition_rearms: bool,
+    /// `Switches::join_to_contain` (FN11 only): a great power enters on the weaker side; `None`
+    /// with the switch off.
+    #[serde(default)]
+    pub contain: Option<ContainRules>,
+}
+
+/// The demands of an agenda of expansion (`data/diplomacy/shadow.ron`, `ambition`): the
+/// thresholds of IA13 for the pairs of `AgendasSetup::demands`. DESIGN VALUES.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AmbitionRules {
+    /// The least stake it is worth, per mille of the own people.
+    pub stake: u32,
+    pub hostility_min: i32,
+    pub power_ratio: u32,
+    pub war_ratio: u32,
+    pub threat_max: u32,
+    /// Months between two demands on the same target.
+    pub every_months: u32,
+}
+
+/// A great power that enters a war to hold back the stronger side (`data/diplomacy/shadow.ron`,
+/// `contain`). DESIGN VALUES.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContainRules {
+    /// The weaker side with it over the stronger, per mille, from which its entry changes the
+    /// result.
+    pub ratio: u32,
+    /// The least hostility toward a great power of the stronger side.
+    pub hostility_min: i32,
+}
+
+/// The thresholds of one pair: IA13's, or the agenda's.
+struct Bar {
+    hostility_min: i32,
+    power_ratio: u32,
+    war_ratio: u32,
+    threat_max: u32,
+    every_months: u32,
+}
+
+impl ShadowRules {
+    fn bar(&self, ambition: bool) -> Bar {
+        match self.ambition.filter(|_| ambition) {
+            Some(m) => Bar {
+                hostility_min: m.hostility_min.min(self.hostility_min),
+                power_ratio: m.power_ratio.min(self.power_ratio),
+                war_ratio: m.war_ratio.min(self.war_ratio),
+                threat_max: m.threat_max.max(self.threat_max),
+                every_months: m.every_months.min(self.cooldown_months),
+            },
+            None => Bar {
+                hostility_min: self.hostility_min,
+                power_ratio: self.power_ratio,
+                war_ratio: self.war_ratio,
+                threat_max: self.threat_max,
+                every_months: self.cooldown_months,
+            },
+        }
+    }
+}
+
+/// Whether `now` (year × 12 + month) is the month in which `a` may demand of `b`, once every
+/// `every` months.
+fn in_turn(a: u16, b: u16, now: i32, every: u32) -> bool {
+    let cycle = i32::try_from(every.max(1)).unwrap_or(1);
+    (i32::from(a) * 31 + i32::from(b) * 17).rem_euclid(cycle) == now.rem_euclid(cycle)
 }
 
 /// N-IA: the chance of an escalation the AI weighs before a war (`data/diplomacy/shadow.ron`,
@@ -228,6 +301,8 @@ pub enum Motive {
     Cause,
     /// FN10: its NB1 grievance against the other; a reparation (stake per mille of its GDP).
     Grievance,
+    /// Its agenda of expansion against the other (`Switches::agenda_demands`).
+    Agenda,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,6 +382,28 @@ pub struct ShadowSetup {
 }
 
 impl ShadowSetup {
+    /// The pairs whose agenda demands land now; none with `Switches::agenda_demands` off.
+    pub fn ambitions(&self, world: &GameWorld) -> std::collections::BTreeSet<(u16, u16)> {
+        match (&self.rules.ambition, self.agendas.as_deref()) {
+            (Some(_), Some(g)) => g.demands(world),
+            _ => Default::default(),
+        }
+    }
+
+    /// `Switches::agenda_rearms`: the threat a country arms by for its agenda, per mille of its
+    /// own power: what it lacks to reach the ratio of a declaration against the nearest of its
+    /// targets still out of its reach. `None` with no such target.
+    pub fn chase(&self, rel: &Relations, world: &GameWorld, a: u16) -> Option<u32> {
+        let m = self.rules.ambition.filter(|_| self.rules.ambition_rearms)?;
+        self.ambitions(world)
+            .into_iter()
+            .filter(|&(x, _)| x == a)
+            .map(|(_, b)| reachable_ratio(self, rel, world, a, b))
+            .filter(|&ratio| ratio < m.war_ratio)
+            .max()
+            .map(|ratio| m.war_ratio.saturating_mul(1000) / ratio.max(1))
+    }
+
     /// The data's thresholds and four variants: `hostility_min` and `power_ratio` 20 % above and
     /// below.
     pub fn variants_of(rules: &ShadowRules) -> Vec<(String, ShadowRules)> {
@@ -373,6 +470,7 @@ fn month(
         .as_deref()
         .map(|g| g.pairs(&g.active(world)))
         .unwrap_or_default();
+    let ambitions = s.ambitions(world);
     let player = world
         .countries
         .iter()
@@ -414,6 +512,11 @@ fn month(
             if world.war.conflicts.at_war(a, b) {
                 continue;
             }
+            let bar = r.bar(ambitions.contains(&(a, b)));
+            // Each pair in its month: the best of the month is of those that may demand in it.
+            if !ambitions.is_empty() && !in_turn(a, b, now, bar.every_months) {
+                continue;
+            }
             let h = rel.hostility(a, b);
             let (taken, abroad) = rel.stakes.get(&(a, b)).copied().unwrap_or((0, 0));
             // The land's fate waits for a treaty's date: no demand of it, by any motive.
@@ -434,8 +537,16 @@ fn month(
                 && of_gdp(world, a, money) >= r.stake_min
             {
                 (m, of_gdp(world, a, money))
+            } else if ambitions.contains(&(a, b))
+                && crate::relations::state_over_the_border(&s.relations, world, (a, b)).is_some()
+            {
+                (Motive::Agenda, 0)
             } else {
                 continue;
+            };
+            let stake = match r.ambition {
+                Some(m) if ambitions.contains(&(a, b)) => stake.max(m.stake),
+                _ => stake,
             };
             let (ta, tb) = (tag(world, a), tag(world, b));
             // A pair with a motive that a filter bars is recorded (the data's variant only).
@@ -460,7 +571,7 @@ fn month(
                     });
                 }
             };
-            if h < r.hostility_min {
+            if h < bar.hostility_min {
                 barred(Step::BarredHostility, 0, 0);
                 continue;
             }
@@ -495,7 +606,7 @@ fn month(
             let mine = power(&join_by, a) * i128::from(reach(a, b)) / 1000;
             let theirs = power(&join_target, b).max(1);
             let ratio = (mine * 1000 / theirs).min(1_000_000) as u32;
-            if ratio < r.power_ratio {
+            if ratio < bar.power_ratio {
                 barred(Step::BarredPower, ratio, 0);
                 continue;
             }
@@ -503,7 +614,7 @@ fn month(
             let from_b = u64::from(h.max(0) as u32) * u64::from(reach(a, b)) / 1000
                 * u64::from(cinc[usize::from(b)])
                 / u64::from(cinc[usize::from(a)].max(1));
-            if u64::from(threat(a)).saturating_sub(from_b) > u64::from(r.threat_max) {
+            if u64::from(threat(a)).saturating_sub(from_b) > u64::from(bar.threat_max) {
                 barred(Step::BarredThreat, ratio, 0);
                 continue;
             }
@@ -566,7 +677,7 @@ fn month(
         // The target weighs it as the AI does today (W3): the land forces against the share asked.
         let land_ratio = crate::war::crisis::force_ratio(&s.crisis, &s.military, world, a, b);
         let share = i64::from(match demand.motive {
-            Motive::Claim => r.claim_share,
+            Motive::Claim | Motive::Agenda => r.claim_share,
             // FN10: the reparation over the target's GDP, as W3 weighs money.
             Motive::Cause | Motive::Grievance => r
                 .cause
@@ -584,7 +695,8 @@ fn month(
         } else {
             next.step = Step::Refuse;
             out.push(next.clone());
-            let declares = demand.ratio >= r.war_ratio && !world.war.nuclear.blocked(a, b);
+            let declares = demand.ratio >= r.bar(ambitions.contains(&(a, b))).war_ratio
+                && !world.war.nuclear.blocked(a, b);
             next.step = if declares {
                 Step::Declare
             } else {
@@ -705,6 +817,8 @@ pub struct AiCrisisChanges {
     decide: Vec<(u32, u16, bool)>,
     /// FN12: the countries to mobilize (`true`) or demobilize (`false`).
     mobilise: Vec<(u16, bool)>,
+    /// `Switches::agenda_rearms`: (country, agreement) whose caps on arms it throws off.
+    denounce: Vec<(u16, u32)>,
 }
 
 impl AiCrisis {
@@ -831,24 +945,37 @@ impl System<GameWorld> for AiCrisis {
             .map(|i| i as u16);
         // FN12: a party without a player mobilizes while a crisis it is in (waiting or refused)
         // has the demander near the threshold of war, and demobilizes, at no war, when none does.
+        let ambitions = s.ambitions(world);
+        let war_ratio = |a: u16, b: u16| r.bar(ambitions.contains(&(a, b))).war_ratio;
         if r.mobilise_at > 0 {
             out.mobilise = mobilise(world, player, |a, b| {
                 u64::from(self.ratio(&rel, world, a, b)) * 1000
-                    >= u64::from(r.war_ratio) * u64::from(r.mobilise_at)
+                    >= u64::from(war_ratio(a, b)) * u64::from(r.mobilise_at)
             });
         }
         // The refused crises the AI opened: declare or back down.
         for k in &world.war.conflicts.crises {
             if k.stage == crate::war::Stage::Refused && Some(k.by) != player {
-                let declare = self.ratio(&rel, world, k.by, k.target) >= r.war_ratio
+                let declare = self.ratio(&rel, world, k.by, k.target) >= war_ratio(k.by, k.target)
                     && !world.war.nuclear.blocked(k.by, k.target)
                     && !escalation_bars(r, &s.military, world, k.by, &[k.target]);
                 out.decide.push((k.id, k.by, declare));
             }
         }
+        // Who arms for its agenda throws off the caps by type it still keeps.
+        if r.ambition_rearms {
+            let who: std::collections::BTreeSet<u16> = ambitions.iter().map(|&(a, _)| a).collect();
+            for a in who.into_iter().filter(|&a| Some(a) != player) {
+                let t = tag(world, a);
+                out.denounce.extend(
+                    (world.treaties.agreements.iter())
+                        .filter(|x| crate::war::arms::gives_caps(x, &t))
+                        .map(|x| (a, x.id)),
+                );
+            }
+        }
         // The month's demands, by the data's thresholds, each pair in its month of the cycle.
         let now = ctx.date.year * 12 + i32::from(ctx.date.month);
-        let cycle = i32::try_from(r.cooldown_months.max(1)).unwrap_or(1);
         let events = month(
             s,
             0,
@@ -861,6 +988,7 @@ impl System<GameWorld> for AiCrisis {
         for e in events.iter().filter(|e| {
             e.step == Step::Demand
                 && (e.motive == Motive::Claim
+                    || e.motive == Motive::Agenda
                     || (s.lands && matches!(e.motive, Motive::LostLand | Motive::Minority))
                     || (r.cause.is_some() && matches!(e.motive, Motive::Cause | Motive::Grievance)))
         }) {
@@ -869,7 +997,9 @@ impl System<GameWorld> for AiCrisis {
                 continue;
             };
             let (a, b) = (a as u16, b as u16);
-            if (i32::from(a) * 31 + i32::from(b) * 17).rem_euclid(cycle) != now.rem_euclid(cycle) {
+            let ambition = ambitions.contains(&(a, b));
+            let every = r.bar(ambition).every_months;
+            if !in_turn(a, b, now, every) {
                 continue;
             }
             let ask = if e.motive == Motive::Claim {
@@ -896,6 +1026,8 @@ impl System<GameWorld> for AiCrisis {
                     .map(|(k, _)| k.clone())
                     .collect();
                 (!keys.is_empty()).then_some(Ask::States(keys))
+            } else if e.motive == Motive::Agenda {
+                None
             } else {
                 // FN10: the reparation, in reference units.
                 r.cause
@@ -903,6 +1035,14 @@ impl System<GameWorld> for AiCrisis {
                     .and_then(|c| reparation(c, world, a, b, ctx.date.year))
                     .map(|(_, money)| Ask::Payment(money))
             };
+            // An agenda with no state of its own to name asks for the next one over the border.
+            let ask = ask.or_else(|| {
+                let id = ambition.then(|| {
+                    crate::relations::state_over_the_border(&s.relations, world, (a, b))
+                })??;
+                let key = s.crisis.state_ids.iter().find(|(_, x)| **x == id)?.0;
+                Some(Ask::States(vec![key.clone()]))
+            });
             let Some(ask) = ask else {
                 continue;
             };
@@ -918,7 +1058,7 @@ impl System<GameWorld> for AiCrisis {
             }
             // 3: the peace holds the pair (the month of the cycle alone let the same war come
             // back every `cooldown_months`, on the same day).
-            if r.after_peace && peace_holds(world, ctx.date, r.cooldown_months, &e.by, &e.target) {
+            if r.after_peace && peace_holds(world, ctx.date, every, &e.by, &e.target) {
                 continue;
             }
             out.open.push((a, b, ask));
@@ -931,6 +1071,10 @@ impl System<GameWorld> for AiCrisis {
             if let Some(cw) = world.war.countries.get_mut(usize::from(c)) {
                 cw.mobilized = on;
             }
+        }
+        for (c, agreement) in changes.denounce {
+            let t = tag(world, c);
+            crate::war::arms::denounce(world, &t, agreement);
         }
         for (id, by, declare) in changes.decide {
             crate::war::crisis_decide(world, id, Some(usize::from(by)), declare, ctx.date);

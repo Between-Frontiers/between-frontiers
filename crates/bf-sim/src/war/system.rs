@@ -2672,7 +2672,7 @@ impl System<GameWorld> for Forces {
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
             }
             crate::treaty_table::drop_requests(world, ended, ctx.date);
-            leave_wars(world, ended);
+            leave_wars(world, ended, ctx.date);
         }
         if let Some(s) = changes.soldiers {
             world.war.soldiers = s;
@@ -2743,15 +2743,16 @@ impl System<GameWorld> for Forces {
 
 /// Closes the wars of `ended`: out of the war, out of the support and of the fronts (the next war
 /// lays them down anew), and who is in no other war goes home from mobilization.
-fn leave_wars(world: &mut GameWorld, ended: &[u32]) {
-    let war = &mut world.war;
-    let (over, wars): (Vec<_>, Vec<_>) = std::mem::take(&mut war.conflicts.wars)
+fn leave_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
+    let (over, wars): (Vec<_>, Vec<_>) = std::mem::take(&mut world.war.conflicts.wars)
         .into_iter()
         .partition(|w| ended.contains(&w.id));
     let fights = |c: u16| {
         wars.iter()
             .any(|w| w.side_a.contains(&c) || w.side_b.contains(&c))
     };
+    super::memory::at_peace(world, &over, date);
+    let war = &mut world.war;
     if wars.is_empty() {
         war.fighting.last_week.clear();
     }
@@ -2821,7 +2822,7 @@ fn end_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
         c.peace |= ended.contains(&c.war);
     }
     crate::treaty_table::drop_requests(world, ended, date);
-    leave_wars(world, ended);
+    leave_wars(world, ended, date);
 }
 
 /// Records the wars that end this week, with the land each side still held from the other: before

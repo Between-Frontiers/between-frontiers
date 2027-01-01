@@ -37,6 +37,8 @@ pub struct WarWill {
     pub peace: i32,
     /// And below this share of the enemy's combat power, per mille; 0 off.
     pub peace_ratio: u32,
+    /// `SupportRules::declarer_fights_on`.
+    pub declarer_fights_on: bool,
     pub military: Arc<Military>,
     /// `Switches::land_price_in_war`: what the land asked of who wants out costs, and the first
     /// week of a war read as the others. `None` off.
@@ -108,6 +110,7 @@ pub fn reading(
             let weak = || {
                 will.peace_ratio > 0
                     && power_ratio(&will.military, world, war, me) < will.peace_ratio
+                    && !(will.declarer_fights_on && declared)
             };
             let out = s.fallen.is_some() || s.value < will.peace || weak();
             (s.value, out)

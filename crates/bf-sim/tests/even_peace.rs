@@ -163,11 +163,63 @@ fn the_war_ends_on_the_day_of_the_signature() {
         assert_eq!(w.econ.regions[*region as usize].market, owner, "{kind:?}");
         assert!(w.war.fighting.control.is_empty());
         assert!(w.war.fighting.support.is_empty());
+        // `peace_memory`: how the new country stood that day outlives its support.
+        let kept: Vec<_> = w.war_memory.peaces_of(new).collect();
+        assert_eq!(kept.len(), 1, "{kind:?}");
+        assert_eq!((kept[0].against, kept[0].until), (bra, MONDAY));
+        assert!(kept[0].weeks >= 1, "{:?}", kept[0]);
         for c in [bra, new] {
             assert!(!w.war.countries[usize::from(c)].mobilized);
         }
         // And the week after finds nothing left to end.
         s.sim.run_until(Date::new(1925, 2, 17));
         assert_eq!(s.world().records.wars.len(), 1);
+        let after = s.world().war_memory.peaces_of(new).count();
+        assert_eq!(after, 1, "the month of the memories keeps it");
     }
+}
+
+/// `peace_memory`: Brazil, at war with the new country and with Argentina, keeps how it stood at the
+/// end of the first war though it still fights the second, and at the end of the second both.
+#[test]
+fn a_peace_is_kept_while_another_war_goes_on() {
+    let (w, _) = beaten();
+    let (bra, new, arg) = (ix(w, "BRA"), ix(w, "X00"), ix(w, "ARG"));
+    let mut w = w.clone();
+    let mut second = w.war.conflicts.wars[0].clone();
+    (second.id, second.side_b) = (8, vec![arg]);
+    w.war.conflicts.wars.push(second);
+    let mut tired = w.war.fighting.support[0].clone();
+    (tired.country, tired.value, tired.weeks, tired.fallen) = (bra, 420, 30, None);
+    // The national support is read from the groups'.
+    tired.groups = vec![420; w.politics.clout[usize::from(bra)].len()];
+    w.war.fighting.support.push(tired);
+    w.war.fighting.support.sort_by_key(|s| s.country);
+
+    let mut s = Session::new(w, 1925, TODAY, 2, Some(data().rules()));
+    s.submit(GameCommand::ProposeTreaty {
+        tag: "BRA".into(),
+        to: "X00".into(),
+        proposal: proposals()[0].clone(),
+    });
+    s.sim.run_until(MONDAY);
+    s.sim.step();
+    let mut w = s.world().clone();
+    let left: Vec<u32> = w.war.conflicts.wars.iter().map(|x| x.id).collect();
+    assert_eq!(left, [8], "only the war with Argentina goes on");
+    let kept: Vec<_> = w.war_memory.peaces_of(bra).copied().collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!((kept[0].against, kept[0].until), (new, MONDAY));
+    assert!(kept[0].support > 0 && kept[0].weeks >= 30, "{kept:?}");
+    let alive = w.war.fighting.support_of(bra).expect("it still fights");
+    assert!(alive.weeks >= 30, "the support of the war left goes on");
+
+    // The second war ends a month later.
+    let end = Date::new(1925, 3, 9);
+    let over = std::mem::take(&mut w.war.conflicts.wars);
+    bf_sim::war::memory::at_peace(&mut w, &over, end);
+    let ends: std::collections::BTreeMap<u16, Date> = (w.war_memory.peaces_of(bra))
+        .map(|p| (p.against, p.until))
+        .collect();
+    assert_eq!(ends, [(new, MONDAY), (arg, end)].into());
 }

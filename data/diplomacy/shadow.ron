@@ -51,6 +51,29 @@
         weeks: 52,
         max: 100,
     )),
+    // An agenda of expansion as a motive (switch agenda_demands, with ai_crisis and
+    // history_agendas): for the pairs of the agendas with `demands` (agendas.ron), IA13's
+    // thresholds give way to these, one state over the border at a time. A government with no one
+    // to answer to at home demands without a quarrel (hostility_min 0), from an even force
+    // (power_ratio), declares at one and a half times (war_ratio) and bears the threat of others
+    // up to its own power (threat_max); a demand a year on each target (every_months), as Germany
+    // made between 1936 and 1939. `stake` is claim_share. DESIGN VALUES.
+    ambition: Some((
+        stake: 100,
+        hostility_min: 0,
+        power_ratio: 1000,
+        war_ratio: 1500,
+        threat_max: 1000,
+        every_months: 12,
+    )),
+    // Entering a war to hold back the stronger side (switch join_to_contain, with ai_join_war): a
+    // great power hostile from hostility_min (the alliances') to a great power of the stronger
+    // side enters on the weaker, if with it that side stands at `ratio` of the stronger or more.
+    // DESIGN VALUES.
+    contain: Some((
+        ratio: 800,
+        hostility_min: 150,
+    )),
     alliance: Some((
         hostility_min: 150,
         term_years: 10,

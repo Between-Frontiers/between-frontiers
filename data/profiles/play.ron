@@ -11,6 +11,7 @@
 // campaign still turns them off together.
 (
     switches: [
+        "peace_memory",
         "account_by_people", "account_full_value", "agenda_tension", "power_lines", "power_rivalry",
         "rival_race", "ai_agreements", "ai_alliance", "ai_budget", "ai_cause", "ai_crisis",
         "ai_currency", "ai_denounce", "ai_deterrence", "ai_economic_pressure", "ai_fleet",
@@ -77,6 +78,14 @@
         "laws_take_hold", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
     ],
     left_out: {
+        "agenda_demands":
+            "waits for the measure of link 4 of 1929-1960 (docs/ai.pt-BR.md, \"A agenda de expansão\")",
+        "agenda_rearms":
+            "waits for the measure of link 4 of 1929-1960 (docs/ai.pt-BR.md, \"A agenda de expansão\")",
+        "declarer_fights_on":
+            "waits for the measure of link 4 of 1929-1960 (docs/ai.pt-BR.md, \"A agenda de expansão\")",
+        "join_to_contain":
+            "waits for the measure of link 4 of 1929-1960 (docs/ai.pt-BR.md, \"A agenda de expansão\")",
         "supply_contracts":
             "over 101 years the world's product ends 8.3% lower on the mean of three pairs (13.3, 3.5 and 7.9), beyond the 7.0% three runs without it differ by; on once the cause is found (docs/trade.pt-BR.md, \"Contratos de fornecimento\")",
         "colony_pace":

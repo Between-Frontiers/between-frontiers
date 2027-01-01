@@ -85,6 +85,8 @@ pub struct AiBudgetRule {
 pub struct BudgetSetup {
     pub rule: AiBudgetRule,
     pub relations: crate::relations::RelationsSetup,
+    /// `Switches::agenda_rearms`: who arms for its agenda; `None` with the switch off.
+    pub chase: Option<std::sync::Arc<crate::shadow::ShadowSetup>>,
 }
 
 /// Why the target is where it is.
@@ -530,13 +532,26 @@ impl AiBudget {
 
     /// The plans of every country without a player, and of the player's folders.
     pub fn plans(&self, world: &GameWorld, year: i32) -> Vec<Plan> {
-        let rel = crate::relations::measure(
+        let mut rel = crate::relations::measure(
             &self.setup.relations,
             &self.cat,
             world,
             self.communities.as_deref(),
             year,
         );
+        // Who has an agenda of expansion arms by what it lacks to impose it, as by a threat.
+        if let Some(s) = self.setup.chase.as_deref() {
+            let who: std::collections::BTreeSet<u16> =
+                s.ambitions(world).into_iter().map(|(a, _)| a).collect();
+            let want: Vec<_> = (who.into_iter())
+                .filter_map(|a| Some((a, s.chase(&rel, world, a)?)))
+                .collect();
+            for (a, want) in want {
+                if let Some(c) = rel.countries.iter_mut().find(|c| c.country == a) {
+                    c.threat = c.threat.max(want);
+                }
+            }
+        }
         let mut plans = plans_from(
             &self.setup.rule,
             &self.mil,

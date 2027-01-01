@@ -1285,6 +1285,31 @@ mesmos (`hostility_min`, `power_ratio`, `threat_max`, custo). Código em `shadow
 - **Com `agenda_tension`:** sem ela, quase nenhum par com esses motivos chega a 400 de hostilidade (nos
   anos 1930 do perfil rd1, Alemanha e Tchecoslováquia ficam em 16).
 
+### A agenda de expansão (chaves `agenda_demands`, `agenda_rearms` e `join_to_contain`, desligadas)
+
+É o elo entre um regime expansionista e uma guerra entre potências. Sem estas chaves, a agenda só soma
+valor a uma exigência que já tem outro motivo. Código em `shadow::AiCrisis`, `agendas::demands` e
+`war::join`; valores em `data/diplomacy/shadow.ron` (`ambition`, `contain`), todos VALORES DE PROJETO.
+- **Quem exige:** as agendas com `demands` em `data/history/agendas.ron`, enquanto valem a condição da
+  agenda e as de `demands`. São as da Alemanha, da Itália e do Japão, só sem eleições livres. O cinturão de
+  segurança soviético não tem o campo.
+- **O que pede:** o que a reivindicação, a terra perdida ou a minoria já nomeiam. Sem isso, o estado mais
+  populoso do alvo que toca uma fronteira sua, inclusive a de uma colônia. Sem fronteira terrestre, nada.
+- **Limites próprios:** hostilidade mínima 0, força igual para exigir, uma vez e meia para declarar,
+  ameaça de terceiros até o próprio poder, e uma exigência por ano a cada alvo. O custo segue o da IA13.
+- **Rearmamento (`agenda_rearms`):** o orçamento lê como ameaça o que falta para declarar guerra ao alvo mais
+  próximo de cair. A lei vai direto à conscrição mais forte, se os grupos que contam não barram. Os limites de
+  armas por tipo são denunciados, com o preço da quebra. Alcançados todos os alvos, o orçamento volta à
+  ameaça comum.
+- **Conter (`join_to_contain`):** com `ai_join_war`, uma grande potência hostil (150 ou mais) a uma grande
+  potência do lado mais forte entra do lado mais fraco. O lado precisa chegar com ela a 0,8 da força do
+  outro. O ganho é o poder do rival somado ao do que ele tomaria, sobre o próprio, vezes a hostilidade.
+- **Não desistir na primeira semana (`declarer_fights_on`):** com `ai_peace`, quem declarou não se
+  retira por desvantagem de força. A terra perdida já baixa o apoio à guerra, e é ele que a encerra.
+  Sem a chave, a guerra da Alemanha contra a Polônia e quatro potências acabava em 5 a 14 dias, sem custo.
+- **No perfil `play`:** as quatro chaves ficam fora (`left_out`) até a medida do elo 4; cada uma liga em PR próprio.
+- **Teste:** `tests/agenda_demands.rs` e `tests/ai_peace.rs`.
+
 ### Exigir por causa e agravo (FN10, chave `ai_cause`, desligada)
 
 Decisão do dono em 2026-12-03 ("recomendadas"): a mesma sombra, com os motivos "causa" e
