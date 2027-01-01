@@ -409,6 +409,10 @@ pub struct GameWorld {
     /// `rule_by_decree`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub decrees: crate::decrees::DecreesState,
+    /// Who sits with the player's government and what it promised for votes (`crate::house`, switch
+    /// `laws_need_votes`); empty while it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub house: crate::house::HouseState,
     /// How much of each country already lives under each law of the subjects that take hold little
     /// by little (`crate::rollout`, switch `laws_take_hold`): only what is on its way, empty while
     /// it is off. Written with the politics (`POLITY`).
@@ -771,6 +775,10 @@ impl HashState for GameWorld {
             h.section("decrees");
             self.decrees.hash_state(h);
         }
+        if !self.house.is_empty() {
+            h.section("house");
+            self.house.hash_state(h);
+        }
         if !self.rollouts.is_empty() {
             h.section("rollouts");
             self.rollouts.hash_state(h);
@@ -978,6 +986,7 @@ impl GameWorld {
             bills: Default::default(),
             crisis_orders: Default::default(),
             decrees: Default::default(),
+            house: Default::default(),
             rollouts: Default::default(),
             state_methods: Default::default(),
             tech_orders: Default::default(),
@@ -1604,6 +1613,19 @@ pub enum GameCommand {
         levels: u16,
         floor: u16,
     },
+    /// Promises interest group `group` the concession `offer` for its votes on the bill on its way
+    /// (`crate::house`, switch `laws_need_votes`), or with `None` takes the offer back. It binds
+    /// when the bill passes. A no-op without a bill, or where `house::HouseSetup::offers` does not
+    /// list it.
+    NegotiateLaw {
+        tag: String,
+        group: u16,
+        offer: Option<crate::house::Concession>,
+    },
+    /// Takes interest group `group` into the government at its price (`on`), or sends a partner
+    /// away (`crate::house`, switch `laws_need_votes`). Sent away while something is owed to it,
+    /// the word is broken.
+    SetPartner { tag: String, group: u16, on: bool },
 }
 
 /// Fixes the method of `kind` in the whole country `ci`, or hands it back to the owners: either way
@@ -1997,6 +2019,25 @@ impl Command<GameWorld> for GameCommand {
             GameCommand::DecreeLaw { tag, law } => {
                 if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
                     world.decrees.asked = vec![(ci as u16, *law)];
+                }
+            }
+            GameCommand::NegotiateLaw { tag, group, offer } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    let ask = match offer {
+                        Some(o) => crate::house::Ask::Offer(*group, *o),
+                        None => crate::house::Ask::Retract(*group),
+                    };
+                    world.house.asked.push((ci as u16, ask));
+                }
+            }
+            GameCommand::SetPartner { tag, group, on } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    let ask = if *on {
+                        crate::house::Ask::Invite(*group)
+                    } else {
+                        crate::house::Ask::Dismiss(*group)
+                    };
+                    world.house.asked.push((ci as u16, ask));
                 }
             }
             GameCommand::SetGeneration {

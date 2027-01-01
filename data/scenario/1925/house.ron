@@ -1,0 +1,10 @@
+// The seats the parties in office held on 1 January 1925, of the whole chamber, in the countries
+// where they governed with no partner and a page was read that says so. Read by
+// `bf_sim::house`: the government of the first day has this part of the house and no partner. A
+// country without a row finds its partners by likeness (data/politics/house.ron).
+(
+    countries: [
+        (tag: "DEN", seats: (55, 149),
+            source: "Nordisk familjebok, supplement (runeberg.org/nfcr/0231.html): in the election of April 1924 the Social Democrats, who then took office, won 55 seats of 149 in the Folketing"),
+    ],
+)

@@ -95,3 +95,5 @@
 94 FixMethod
 95 OrderTechnology
 96 SellStateLevels
+97 NegotiateLaw
+98 SetPartner

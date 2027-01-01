@@ -29,6 +29,7 @@ pub mod goods_view;
 pub mod governing_view;
 pub mod government;
 pub mod history_view;
+pub mod house_view;
 pub mod hud;
 pub mod influence_view;
 pub mod journal;

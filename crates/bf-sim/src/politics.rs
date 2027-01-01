@@ -344,7 +344,8 @@ pub const PLANNED_MOVEMENT: &str = "planned_economy";
 /// banking group, its laws and the movements for them leave (C3a); without
 /// `unemployment_law_apart` those of unemployment leave, and with it social insurance no longer
 /// pays the jobless (PV1); without `anti_war` the movement against the war leaves; without
-/// `regime_contrast` the one for a planned economy. Off, the catalogue is main's.
+/// `regime_contrast` the one for a planned economy; without `cause_full_mark` every condition holds
+/// in full only at the end of its range. Off, the catalogue is main's.
 pub fn switched_catalogue(
     laws: &mut LawsFile,
     movements: &mut MovementsFile,
@@ -352,6 +353,7 @@ pub fn switched_catalogue(
     unemployment_law_apart: bool,
     anti_war: bool,
     regime_contrast: bool,
+    cause_full_mark: bool,
 ) {
     let mut drop_group = |group: &str| {
         let gone: Vec<String> = laws
@@ -381,6 +383,11 @@ pub fn switched_catalogue(
     }
     if !regime_contrast {
         movements.movements.retain(|d| d.key != PLANNED_MOVEMENT);
+    }
+    if !cause_full_mark {
+        for m in &mut movements.movements {
+            m.full = None;
+        }
     }
 }
 
@@ -660,6 +667,21 @@ pub struct MovementDef {
     /// Years for support to halve once the cause no longer holds: movements outlive their
     /// cause.
     pub persistence: u16,
+    /// Where the conditions are already met in full, and the growth then
+    /// (`Switches::cause_full_mark`).
+    #[serde(default)]
+    pub full: Option<FullMarks>,
+}
+
+/// The values at which a movement's conditions hold in full, short of the end of their range.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FullMarks {
+    /// (measure of the `cause`, value past its bound). A condition left out keeps the end of the
+    /// range.
+    pub at: Vec<(String, i32)>,
+    /// Takes the place of [`MovementDef::growth`].
+    pub growth: u16,
 }
 
 /// Laws in force on the scenario start date: `data/scenario/1925/laws.ron`.
@@ -783,6 +805,9 @@ pub struct MovementKind {
     pub among: Among,
     pub professions: Vec<(u8, u16)>,
     pub cause: Vec<(Measure, Bound)>,
+    /// By condition of the cause, the value at which it already holds in full; empty, or `None`,
+    /// for the end of the range.
+    pub full: Vec<Option<i32>>,
     pub growth: u16,
     pub persistence: u16,
 }
@@ -794,9 +819,21 @@ impl MovementKind {
     pub fn pressure(&self, value: impl Fn(Measure) -> i32) -> i32 {
         self.cause
             .iter()
-            .map(|&(m, b)| margin(b, value(m), m.range()))
+            .enumerate()
+            .map(|(i, &(m, b))| margin(b, value(m), self.range(i)))
             .min()
             .unwrap_or(0)
+    }
+
+    /// The range of condition `i` of the cause, ending where the condition holds in full.
+    pub fn range(&self, i: usize) -> (i32, i32) {
+        let (m, bound) = self.cause[i];
+        let (lo, hi) = m.range();
+        match (bound, self.full.get(i).copied().flatten()) {
+            (Bound::AtLeast(_), Some(full)) => (lo, full),
+            (Bound::AtMost(_), Some(full)) => (full, hi),
+            (_, None) => (lo, hi),
+        }
     }
 }
 
@@ -1242,8 +1279,34 @@ impl Politics {
                 }
                 cause.push((measure, *bound));
             }
-            if m.growth == 0 || m.growth > 1000 || m.persistence == 0 {
+            let growth = m.full.as_ref().map_or(m.growth, |f| f.growth);
+            if growth == 0 || growth > 1000 || m.persistence == 0 {
                 return Err(PoliticsError::BadPace(m.key.clone()));
+            }
+            let mut full = Vec::new();
+            if let Some(marks) = &m.full {
+                full = vec![None; cause.len()];
+                for (key, at) in &marks.at {
+                    let i = (m.cause.iter().position(|(k, _)| k == key)).ok_or_else(|| {
+                        PoliticsError::UnknownMeasure {
+                            movement: m.key.clone(),
+                            measure: key.clone(),
+                        }
+                    })?;
+                    let (measure, bound) = cause[i];
+                    let (lo, hi) = measure.range();
+                    let past = match bound {
+                        Bound::AtLeast(t) => t < *at && *at <= hi,
+                        Bound::AtMost(t) => lo <= *at && *at < t,
+                    };
+                    if !past {
+                        return Err(PoliticsError::BoundOutOfRange {
+                            movement: m.key.clone(),
+                            measure: key.clone(),
+                        });
+                    }
+                    full[i] = Some(*at);
+                }
             }
             out.movements.push(MovementKind {
                 key: m.key.clone(),
@@ -1251,7 +1314,8 @@ impl Politics {
                 among: m.among,
                 professions,
                 cause,
-                growth: m.growth,
+                full,
+                growth,
                 persistence: m.persistence,
             });
         }
@@ -1584,6 +1648,39 @@ mod tests {
         assert_eq!(margin(Bound::AtLeast(500), 750, (0, 1000)), 500);
         assert_eq!(margin(Bound::AtMost(400), 100, (0, 1000)), 750);
         assert_eq!(margin(Bound::AtMost(400), 401, (0, 1000)), 0);
+    }
+
+    #[test]
+    fn a_condition_holds_in_full_from_its_mark() {
+        let measure = |k| Measure::Indicator(indicator_index(k).unwrap() as u8);
+        let mut kind = MovementKind {
+            key: "revisionism".into(),
+            goal: GoalRef::Revision,
+            among: Among::Everyone,
+            professions: Vec::new(),
+            cause: vec![
+                (measure("lost_territory"), Bound::AtLeast(50)),
+                (measure("needs_met"), Bound::AtMost(600)),
+            ],
+            full: Vec::new(),
+            growth: 60,
+            persistence: 40,
+        };
+        let at = |kind: &MovementKind, land, needs| {
+            kind.pressure(|m| {
+                if m == measure("needs_met") {
+                    needs
+                } else {
+                    land
+                }
+            })
+        };
+        assert_eq!(at(&kind, 97, 300), 49, "to the end of the range");
+        kind.full = vec![Some(100), Some(300)];
+        assert_eq!(at(&kind, 97, 300), 940);
+        assert_eq!(at(&kind, 500, 100), 1000, "past both marks");
+        assert_eq!(at(&kind, 100, 450), 500);
+        assert_eq!(at(&kind, 49, 100), 0, "the start does not move");
     }
 
     #[test]

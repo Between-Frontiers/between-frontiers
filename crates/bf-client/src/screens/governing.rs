@@ -11,6 +11,7 @@
 use std::cell::Cell;
 
 use bf_i18n::{Arg, I18n};
+use bf_sim::game::GameCommand;
 use bf_sim::politics::GoalRef;
 use bf_ui_kit::dossier;
 use bf_ui_kit::figures::{NONE, collapse};
@@ -19,11 +20,14 @@ use bf_ui_kit::polity::{
     two_sides,
 };
 use bf_ui_kit::tokens::space;
+use bf_ui_kit::{Button, ButtonSize};
 use egui::Ui;
 
 use super::government::{SCROLL_GUTTER, Tab, TabContext};
+use super::law_votes;
 use super::laws::movement_name;
 use crate::governing_view::{Board, Civil, Mobilized};
+use crate::house_view::{Chamber, Join};
 use crate::keys;
 use crate::laws_view::{Catalogue, LawsView};
 use crate::text::{date_short, pct_text};
@@ -42,6 +46,8 @@ const SMALL_GROUP: i32 = 50;
 /// The end of the scale of the groups' bars, per mille: the same in every country, unless a group
 /// holds more than half.
 const FULL: i32 = 500;
+/// Half of the house, per mille.
+const HALF: i32 = 500;
 /// How many laws a group's file names on each side.
 const WANTS: usize = 3;
 /// The widest the building is drawn, and on a narrow page, where it is at most 60 px high.
@@ -77,6 +83,8 @@ struct Leads {
     law: Option<usize>,
     group: Option<&'static str>,
     monuments: bool,
+    /// A group taken into the government or sent away from it.
+    command: Option<GameCommand>,
     /// The page itself was drawn, with the files.
     drawn: bool,
 }
@@ -292,6 +300,7 @@ fn on_page(ui: &mut Ui, cx: &mut TabContext<'_>, add: impl FnOnce(&Page<'_>, &mu
         *cx.goto = Some(Tab::Laws);
     }
     *cx.open_monuments |= leads.monuments;
+    cx.commands.extend(leads.command);
 }
 
 /// The name of the side a group is on.
@@ -710,6 +719,11 @@ impl Page<'_> {
                 let tip = self.tr("governing-part-decree-tip");
                 part_row(ui, &name, &self.pp(-lost), false, &tip);
             }
+            if board.broken != 0 {
+                let name = self.tr("house-broken");
+                let tip = self.tr("house-broken-tip");
+                part_row(ui, &name, &self.pp(-board.broken), false, &tip);
+            }
             // The sum closes on the figure above it.
             let cut = board.cut();
             if cut < 0 {
@@ -812,11 +826,110 @@ impl Page<'_> {
         bf_ui_kit::noted(ui, &self.tr("governing-formed-tip"), |ui| {
             bf_ui_kit::small(ui, &formed)
         });
-        bf_ui_kit::small(ui, &self.tr("governing-no-effect"));
+        match self.view.house() {
+            Some(house) => self.votes(ui, house),
+            None => {
+                bf_ui_kit::small(ui, &self.tr("governing-no-effect"));
+            }
+        }
         for (k, of) in [inside, outside].iter().enumerate() {
             bf_ui_kit::gap(ui, space::XS);
             block_head(ui, &names[k], &self.pct(sums[k]), "");
             block(ui, of, Some(k == 0), leads);
+        }
+    }
+
+    /// The votes the government has in the house and what it lacks to half of it.
+    fn votes(&self, ui: &mut Ui, house: &Chamber) {
+        let percent = |v: i32| law_votes::percent(self.i18n, v);
+        let tip = if house.sourced {
+            "house-share-sourced-tip"
+        } else {
+            "house-share-tip"
+        };
+        let value = if house.share >= HALF {
+            percent(house.share)
+        } else {
+            let args = [
+                ("value", Arg::String(percent(house.share))),
+                ("missing", Arg::String(percent(HALF - house.share))),
+            ];
+            self.i18n.tr_args("house-share-short", &args)
+        };
+        let label = self.tr("house-share");
+        bf_ui_kit::stat_line(ui, &label, &value, &self.tr(tip));
+        let owed = house.promises.len();
+        if owed > 0 {
+            let args = [
+                ("n", Arg::Num(owed as f64)),
+                ("most", Arg::Num(house.most as f64)),
+            ];
+            let value = self.i18n.tr_args("house-promises-of", &args);
+            let tip = self.tr("house-promises-tip");
+            bf_ui_kit::stat_line(ui, &self.tr("house-promises"), &value, &tip);
+        }
+    }
+
+    /// What the house has with group `g`: its part of the government, what is owed to it and what
+    /// it holds against the government.
+    fn seat_of(&self, ui: &mut Ui, g: usize, leads: &mut Leads) {
+        let Some(house) = self.view.house() else {
+            return;
+        };
+        for p in house.owed(g) {
+            let text = law_votes::owed(self.i18n, self.view, p);
+            bf_ui_kit::noted(ui, &self.tr("house-broken-tip"), |ui| {
+                bf_ui_kit::small(ui, &text)
+            });
+        }
+        let command = |on: bool| GameCommand::SetPartner {
+            tag: self.tag.to_owned(),
+            group: g as u16,
+            on,
+        };
+        if house.is_partner(g) {
+            let label = self.tr("house-dismiss");
+            let button = Button::ghost(&label).size(ButtonSize::Small).show(ui);
+            let pressed = keys::single(ui, "governing.dismiss", 'U', button.rect);
+            if button.clicked() || pressed {
+                leads.command = Some(command(false));
+            }
+            let tip = if house.owed(g).next().is_some() {
+                "house-dismiss-owed-tip"
+            } else {
+                "house-dismiss-tip"
+            };
+            button.on_hover_text(bf_ui_kit::tooltip_text(&self.tr(tip)));
+        }
+        match house.joins.get(g).and_then(Option::as_ref) {
+            None => {}
+            Some(Join::Not(no)) => {
+                bf_ui_kit::small(ui, &law_votes::refusal(self.i18n, *no));
+            }
+            Some(Join::At(price)) => {
+                let full = price.is_some() && house.promises.len() >= house.most;
+                let label = match price {
+                    Some(o) => {
+                        let what = law_votes::offer_name(self.i18n, self.view, *o);
+                        self.say("house-invite-at", "price", what)
+                    }
+                    None => self.tr("house-invite"),
+                };
+                let button = Button::secondary(&label)
+                    .size(ButtonSize::Small)
+                    .enabled(!full)
+                    .show(ui);
+                let pressed = !full && keys::single(ui, "governing.invite", 'U', button.rect);
+                if button.clicked() || pressed {
+                    leads.command = Some(command(true));
+                }
+                let tip = if full {
+                    "house-no-too-many"
+                } else {
+                    "house-invite-tip"
+                };
+                button.on_hover_text(bf_ui_kit::tooltip_text(&self.tr(tip)));
+            }
         }
     }
 
@@ -988,6 +1101,7 @@ impl Page<'_> {
     fn group_file(&self, ui: &mut Ui, g: usize, leads: &mut Leads) {
         let key = self.view.interest_group_key(g);
         bf_ui_kit::small(ui, &self.tr(&format!("ig-{key}-desc")));
+        self.seat_of(ui, g, leads);
         let Some(board) = self.board else { return };
         if let Some(leader) = board.leaders.get(g).cloned().flatten() {
             self.line(ui, "governing-leader", &leader, "");
@@ -1037,9 +1151,11 @@ impl Page<'_> {
             }
         }
         bf_ui_kit::gap(ui, space::XS);
-        bf_ui_kit::noted(ui, &self.tr("governing-wants-tip"), |ui| {
-            bf_ui_kit::small(ui, &self.tr("governing-no-effect"))
-        });
+        if self.view.house().is_none() {
+            bf_ui_kit::noted(ui, &self.tr("governing-wants-tip"), |ui| {
+                bf_ui_kit::small(ui, &self.tr("governing-no-effect"))
+            });
+        }
     }
 
     /// Points with their sign, as the Laws folder writes them.

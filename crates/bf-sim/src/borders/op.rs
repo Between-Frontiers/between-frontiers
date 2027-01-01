@@ -1025,6 +1025,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.governing.forget(c);
     world.slump.forget(c);
     world.bills.forget(c);
+    world.house.forget(c);
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
     world.tech_orders.forget(c);
