@@ -191,6 +191,8 @@ fn a_peace_is_kept_while_another_war_goes_on() {
     w.war.conflicts.wars.push(second);
     let mut tired = w.war.fighting.support[0].clone();
     (tired.country, tired.value, tired.weeks, tired.fallen) = (bra, 420, 30, None);
+    // The national support is read from the groups'.
+    tired.groups = vec![420; w.politics.clout[usize::from(bra)].len()];
     w.war.fighting.support.push(tired);
     w.war.fighting.support.sort_by_key(|s| s.country);
 
