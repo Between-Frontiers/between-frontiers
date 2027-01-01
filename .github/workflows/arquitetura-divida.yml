@@ -21,9 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: rd1-10, args: "--profile rd1 --years 10" }
-          - { nome: play-on, args: "--profile play --years 60" }
-          - { nome: play-off, args: "--profile play --years 60", off: "sim" }
+          - { nome: play-on4, args: "--profile play --years 60", nudge: "4" }
+          - { nome: play-off4, args: "--profile play --years 60", nudge: "4", off: "sim" }
+          - { nome: play-on-4, args: "--profile play --years 60", nudge: "-4" }
+          - { nome: play-off-4, args: "--profile play --years 60", nudge: "-4", off: "sim" }
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -33,6 +34,7 @@ jobs:
       - run: |
           chmod +x bin/bf-bench
           [ -z "${{ matrix.off }}" ] || sed -i 's/ "private_debt_follows",//' data/profiles/play.ron
+          export BF_PERTURB_PERMILLE=${{ matrix.nudge }}
           export BF_BORDER_DEBT=$PWD/fronteira.csv; touch fronteira.csv
           ./bin/bf-bench --game ${{ matrix.args }} --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
           grep -a 'hash\|ghost\|private debt' saida.txt | tail -40; wc -l fronteira.csv; zstd -q --rm history.json
