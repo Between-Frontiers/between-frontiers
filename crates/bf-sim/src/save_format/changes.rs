@@ -11,6 +11,11 @@ use laplace_schelling::named::{Added, Changes, Renamed, Retired};
 /// value of a new campaign.
 const ADDED: &[Added] = &[
     Added {
+        ty: "BudgetAccount",
+        field: "basket",
+        why: "before the first D3 appropriation, defence still reads the old goods budget",
+    },
+    Added {
         ty: "GameWorld",
         field: "budget_classes",
         why: "no weekly appropriations existed and the old spending rule remains the default",
