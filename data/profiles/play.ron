@@ -59,7 +59,7 @@
         "payment_within_cash", "country_not_for_sale", "even_peace", "gone_countries_leave", "pact_by_reach", "war_will", "land_price_in_war", "payments_settle", "peace_army_by_class", "peace_army_budget",
         "peace_ask_wait", "peace_request_stays", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
         "law_needs_tech", "nuclear_capital", "tariff_offers", "peace_of_the_war", "mobilization_levels",
-        "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
+        "peace_refill_by_class", "private_debt", "private_debt_follows", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
         "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
         "scorched_earth", "born_volunteers", "secession_debt", "secession_trade",

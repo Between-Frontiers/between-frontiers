@@ -1329,6 +1329,26 @@ A Indonésia nasce com dívida de 0,29 do PIB e fica perto de 0,2 até 2000.
 
 A chave fica desligada até a etapa de calibração decidir.
 
+### Dívida privada na mudança de fronteira (2026-12-31)
+
+A chave é `private_debt_follows`: ligada no `play`, desligada no `rd1`. Precisa de `private_debt`.
+
+**O defeito.** Toda mudança de dono reparte o fundo de investimento, mas a dívida que o fundo tem com
+quem poupou (`PrivateDebtState::stock`) ficava inteira com o antigo dono. O país que nascia levava o
+dinheiro sem a dívida. Um país anexado deixava a dívida num índice sem território e sem fundo, onde
+somava juros que ninguém pagava.
+
+**A regra.** A dívida vai com o fundo, na mesma proporção (`borders::op`, `move_fund`): **w**, a renda
+dos estados que saem, na cessão, na separação e na dissolução; tudo na anexação. O arredondamento fica
+com o antigo dono. Nenhum valor novo de desenho.
+
+**O credor.** No dia, quem poupou não perde nem ganha: a poupança não se mexe e a dívida do mundo é a
+mesma. Depois, cada fundo paga a quem poupa no próprio país, em proporção à poupança. Se os estados
+que saem têm mais parte na renda que na poupança, quem poupa neles passa a receber um pouco mais, e o
+contrário também vale.
+
+A conservação (`borders::Totals`) passa a contar a dívida privada.
+
 ### Migração entre a metrópole e a colônia pela distância (NLD4, 2026-12-04)
 
 O dono decidiu o item 4 de "O que mudar": "recomendadas em todas". A chave é
