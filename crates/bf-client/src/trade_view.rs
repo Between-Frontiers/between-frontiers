@@ -84,7 +84,7 @@ pub fn same_tariffs(last: &TradeView, world: &GameWorld, duties: Option<&Duties>
 pub fn read(
     world: &GameWorld,
     date: Date,
-    secession_trade: bool,
+    (secession_trade, own_market_keeps): (bool, bool),
     geography: Option<&Geography>,
     duties: Option<&Duties>,
 ) -> Option<TradeView> {
@@ -116,7 +116,7 @@ pub fn read(
             .collect()
     };
     let pairs = if secession_trade {
-        bf_sim::econ::trade::secession_pairs(world, &date)
+        bf_sim::econ::trade::secession_pairs(world, &date, own_market_keeps)
     } else {
         Vec::new()
     };

@@ -3377,6 +3377,7 @@ pub fn schedule_with_diag(
             secession_trade: switches.secession_trade
                 && switches.trade_gross
                 && switches.trade_by_pair,
+            own_market_keeps_trade: switches.own_market_keeps_trade,
             wage_floor: switches.small_market_wage_floor,
             // The week reads the stakes whenever a rule can make them: the funds abroad, or the
             // colony's plants at independence.

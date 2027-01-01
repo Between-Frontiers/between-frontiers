@@ -152,6 +152,9 @@ pub struct Week {
     /// NLD2 (`game::Switches::secession_trade`): a country born of a secession and its old owner
     /// keep a trade preference that falls to none in `trade::SECESSION_PREFERENCE_MONTHS`.
     pub secession_trade: bool,
+    /// `game::Switches::own_market_keeps_trade`: a subject that was a market of its own gets none of
+    /// that preference when it leaves.
+    pub own_market_keeps_trade: bool,
     /// Customs duties (`game::Switches::customs_duties`): each country's 1925 gap; `None` off.
     pub duties: Option<Arc<super::customs::Duties>>,
     /// `game::Switches::small_market_wage_floor`.
@@ -1693,7 +1696,8 @@ impl Week {
             );
             // NLD2: (old owner, country born of its secession, weight of the preference).
             if let Some(h) = home.filter(|_| self.secession_trade) {
-                let pairs = super::trade::secession_pairs(world, &ctx.date);
+                let pairs =
+                    super::trade::secession_pairs(world, &ctx.date, self.own_market_keeps_trade);
                 let terms = terms.as_deref();
                 super::trade::secession_preferences(cat, &econ.markets, &pairs, h, terms, &mut eq);
             }

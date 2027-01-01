@@ -223,6 +223,7 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         war_closes: false,
         gross: false,
         secession_trade: false,
+        own_market_keeps_trade: false,
         wage_floor: false,
         wage_by_scarcity: false,
         fear_keeps_money: false,

@@ -189,6 +189,7 @@ fn the_foreign_share_of_profit_leaves_for_the_owners_fund() {
         war_closes: false,
         gross: false,
         secession_trade: false,
+        own_market_keeps_trade: false,
         wage_floor: false,
         wage_by_scarcity: false,
         fear_keeps_money: false,

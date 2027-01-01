@@ -1372,7 +1372,10 @@ fn trade_of(
     last: &Option<Arc<crate::trade_view::TradeView>>,
 ) -> Option<Arc<crate::trade_view::TradeView>> {
     let date = session.clock().date;
-    let secession = rules.as_ref().is_some_and(|r| r.switches.secession_trade);
+    let secession = rules.as_ref().map_or((false, false), |r| {
+        let s = &r.switches;
+        (s.secession_trade, s.own_market_keeps_trade)
+    });
     let duties = rules.as_ref().and_then(|r| r.duties.as_deref());
     let w = session.world();
     match last {

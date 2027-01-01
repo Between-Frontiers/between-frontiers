@@ -1285,6 +1285,12 @@ rules! {
         /// See `data/diplomacy/clauses.ron`.
         Experiment overlord_defends = false,
             "O suserano defende o súdito: quando alguém exige terra do súdito ou o ataca, o suserano é chamado para o lado dele, como numa aliança defensiva, enquanto o vínculo durar.";
+        /// A subject that was a market of its own (the Raj) gets none of the preference of
+        /// `secession_trade` when it leaves (docs/borders.pt-BR.md, "Quem já era mercado próprio"):
+        /// it never bought from its overlord as from home, and the pair keeps the trade it had. Read
+        /// from the border change of the exit. Off: every exit counts as a colony's.
+        Experiment own_market_keeps_trade = false,
+            "Independência: o país que já tinha mercado próprio antes de sair, como o Raj, segue com o comércio que tinha com a antiga metrópole. Desligada, ele passa a comprar e vender como se fosse de casa na saída, o que nunca fez. A colônia, que comprava dentro do mercado da metrópole, não muda. Só age com `secession_trade`.";
         /// A pact is made by who can keep it (`crate::pact_reach`, docs/ai.pt-BR.md, "Alcance nos
         /// pactos"), with `ai_alliance`: the AI proposes and accepts an alliance or a guarantee only when
         /// a force that counts arrives, by land or with its navy, at whoever it defends, the common

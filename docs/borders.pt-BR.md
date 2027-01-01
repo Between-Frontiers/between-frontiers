@@ -1218,6 +1218,14 @@ preferências da Commonwealth duraram de 1932 a 1973, mas a margem delas se gast
 a zona do franco seguiu, mas a parte da França no comércio das ex-colônias caiu aos poucos. Uma
 geração em linha reta é o "gradual como na vida real", sem degrau no fim.
 
+**Quem já era mercado próprio (chave `own_market_keeps_trade`, 2026-12-31, desligada).** A regra
+supõe que o par comprava como de casa até a separação. Isso vale para a colônia, que estava no
+mercado da metrópole, e não para o súdito, que já tinha o seu (o Raj). Com a chave, só entra no par
+quem saiu de dentro do mercado do dono, o que se lê na operação de fronteira da saída: a colônia
+leva os seus estados (`Secede`), o súdito só perde o vínculo (`Status`). O súdito segue com a
+preferência que os dois já tinham, sem degrau. Na sonda do caso B, sem a chave, a exportação
+britânica para o Raj vai de 15,8 bilhões em 1948 para 92,6 em 1949, o ano da saída.
+
 **Medida.** 101 anos, com as 65 chaves mais a I1, no main `b182d2c7`. Com a chave desligada, o
 hash de 101 anos é `25a1bb00`, igual ao do main, e o padrão de 10 anos fica em `71d55cda`. Com a
 chave ligada, o hash é `245984c5`. A data da saída muda com o caminho: a Indonésia sai em 1981 sem

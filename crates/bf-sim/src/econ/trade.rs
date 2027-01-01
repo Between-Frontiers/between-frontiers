@@ -105,10 +105,12 @@ pub fn secession_preference(months: i64) -> Fixed {
 
 /// NLD2: (old owner, country born of its secession, weight of the preference) for each
 /// separation of `world.independence.history` still under [`SECESSION_PREFERENCE_MONTHS`] on
-/// `date`, by whole months.
+/// `date`, by whole months. With `own_market_keeps` (`Switches::own_market_keeps_trade`), only those
+/// that bought inside the old owner's market until they left ([`left_its_market`]).
 pub fn secession_pairs(
     world: &crate::game::GameWorld,
     date: &laplace_schelling::Date,
+    own_market_keeps: bool,
 ) -> Vec<(usize, usize, Fixed)> {
     let months_of = |d: &laplace_schelling::Date| {
         i64::from(date.year - d.year) * 12 + i64::from(date.month) - i64::from(d.month)
@@ -119,13 +121,26 @@ pub fn secession_pairs(
         .iter()
         .filter_map(|r| {
             let weight = secession_preference(months_of(&r.date));
-            if weight <= Fixed::ZERO {
+            if weight <= Fixed::ZERO || own_market_keeps && !left_its_market(world, r) {
                 return None;
             }
             let c = world.countries.iter().position(|(_, x)| x.tag == r.unit)?;
             Some((usize::from(r.owner), c, weight))
         })
         .collect()
+}
+
+/// Whether the country of `r` was land of its old owner's market until it left: that exit, and no
+/// earlier one, took its states out (`Operation::Secede`). A subject was a market of its own, and
+/// its exit only ends the bond (`Operation::Status`).
+fn left_its_market(
+    world: &crate::game::GameWorld,
+    r: &crate::borders::independence::Record,
+) -> bool {
+    world.borders.changes.iter().any(|c| {
+        c.date >= r.date
+            && matches!(&c.op, crate::borders::op::Operation::Secede { tag, .. } if *tag == r.unit)
+    })
 }
 
 /// NLD2: for each (old owner, new country, weight), each side's entry for the other moves toward
