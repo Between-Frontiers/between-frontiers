@@ -1336,7 +1336,7 @@ A chave é `private_debt_follows`: ligada no `play`, desligada no `rd1`. Precisa
 **O defeito.** Toda mudança de dono reparte o fundo de investimento, mas a dívida que o fundo tem com
 quem poupou (`PrivateDebtState::stock`) ficava inteira com o antigo dono. O país que nascia levava o
 dinheiro sem a dívida. Um país anexado deixava a dívida num índice sem território e sem fundo, onde
-somava juros que ninguém pagava.
+ninguém a pagava: só a inflação a gastava.
 
 **A regra.** A dívida vai com o fundo, na mesma proporção (`borders::op`, `move_fund`): **w**, a renda
 dos estados que saem, na cessão, na separação e na dissolução; tudo na anexação. O arredondamento fica
