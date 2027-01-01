@@ -1,4 +1,4 @@
-Account: Struct([Named { name: "value", value: I64 }, Named { name: "legitimacy", value: I64 }, Named { name: "international", value: I64 }, Named { name: "material", value: I64 }, Named { name: "top", value: Seq(Tuple([U16, I64])) }])
+Account: Struct([Named { name: "value", value: I64 }, Named { name: "legitimacy", value: I64 }, Named { name: "international", value: I64 }, Named { name: "material", value: I64 }, Named { name: "troops", value: I64 }, Named { name: "top", value: Seq(Tuple([U16, I64])) }])
 AgendaSince: Struct([Named { name: "key", value: Str }, Named { name: "since", value: Option(TypeName("Date")) }])
 AgendaTension: Struct([Named { name: "pairs", value: Seq(Tuple([U16, U16, U32])) }])
 Agreement: Struct([Named { name: "id", value: U32 }, Named { name: "key", value: Str }, Named { name: "side_a", value: Seq(Str) }, Named { name: "side_b", value: Seq(Str) }, Named { name: "signed", value: I32 }, Named { name: "term_years", value: Option(U16) }, Named { name: "notice_years", value: U16 }, Named { name: "kept", value: Seq(TypeName("Clause")) }, Named { name: "status", value: TypeName("AgreementStatus") }])
