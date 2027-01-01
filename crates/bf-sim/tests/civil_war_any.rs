@@ -4,9 +4,11 @@
 
 use std::path::PathBuf;
 
+use bf_sim::borders::independence::push;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::war::civil::{CivilSetup, Goal};
+use bf_sim::war::memory::Memory;
 use bf_sim::war::{civil_any, colonial};
 use laplace_schelling::Date;
 
@@ -250,4 +252,49 @@ fn the_rebels_win_and_the_country_takes_their_law() {
     s.sim.step();
     s.sim.step();
     assert!(!s.world().econ.regions.iter().any(|x| x.market == r));
+}
+
+/// A civil war over, with the rebels standing, still wakes no colony of the old owner; it does
+/// those of a third country that fought the rebels (`Switches::war_wakes_colonies`).
+#[test]
+fn a_civil_war_over_wakes_no_colony_of_its_country() {
+    let d = load(true, |d| {
+        any_legitimacy(d);
+        d.switches.independence = true;
+        d.switches.war_memory = true;
+        d.switches.war_wakes_colonies = true;
+    });
+    let (mut s, por) = rise(&d, "POR", 600);
+    let (r, gbr) = (rebels(s.world(), por), index(s.world(), "GBR"));
+    let memory = |country| Memory {
+        country,
+        against: r,
+        losses: 400_000,
+        occupation: 0,
+    };
+    let w = s.sim.world_mut();
+    w.war_memory.pairs.extend([memory(por), memory(gbr)]);
+    w.war_memory.pairs.sort_by_key(|m| (m.country, m.against));
+    // Past the month's step, with the war under way; then it ends and the week forgets it.
+    for _ in 0..35 {
+        s.sim.step();
+    }
+    let w = s.sim.world_mut();
+    assert!(w.civil.wars.iter().any(|x| x.owner == por), "still at war");
+    w.war.conflicts.wars.clear();
+    w.war.colonial.clear();
+    for _ in 0..8 {
+        s.sim.step();
+    }
+    let w = s.world();
+    assert!(!w.civil.wars.iter().any(|x| x.owner == por), "forgotten");
+    assert!(w.econ.regions.iter().any(|x| x.market == r), "standing");
+    let setup = d.rules().independence.unwrap();
+    let spent = |key: &str| {
+        let u = w.independence.units.iter().find(|u| u.key == key).unwrap();
+        push(&setup, w, u, 1925).spent
+    };
+    assert!(w.war_memory.of(por, r).unwrap().term() > 390);
+    assert_eq!(spent("AGO"), 0);
+    assert!(spent("NGA") > 390);
 }

@@ -220,12 +220,17 @@ fn the_metropoles_memory_of_its_own_colony_does_not_count() {
     };
     w.war_memory.pairs = vec![memory];
     assert_eq!(push_on(&w, "IDN").spent, 1000);
-    // The same memory, against a country that broke away from the metropole.
-    w.independence.history = vec![Record {
-        date: Date::new(1925, 6, 1),
-        unit: "GER".into(),
-        owner: nld,
-        how: How::Revolt,
-    }];
+    // The same memory, against a country that broke away from the metropole; Britain, that fought
+    // it too, remembers it as any other war.
+    let gbr = ix(&w, "GBR");
+    w.war_memory.pairs.insert(
+        0,
+        Memory {
+            country: gbr,
+            ..memory
+        },
+    );
+    w.war_memory.apart = vec![(nld, ger)];
     assert_eq!(push_on(&w, "IDN").spent, 0);
+    assert_eq!(push_on(&w, "NGA").spent, 1000);
 }

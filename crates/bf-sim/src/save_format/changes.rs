@@ -77,6 +77,12 @@ const ADDED: &[Added] = &[
         field: "troops",
         why: "no account counted the men to hold a colony before the rule that adds them",
     },
+    Added {
+        ty: "WarMemory",
+        field: "apart",
+        why: "who broke away in a war was not kept; the first month with the switch on writes down \
+              the wars under way",
+    },
 ];
 
 /// Fields that only earlier saves have.

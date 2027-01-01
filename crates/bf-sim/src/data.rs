@@ -2629,6 +2629,7 @@ impl GameData {
                 self.relations.as_ref().and_then(|r| {
                     let mut rules = r.war_memory.clone()?;
                     rules.keeps_peace = switches.peace_memory;
+                    rules.keeps_apart = switches.war_wakes_colonies || switches.holding_costs_troops;
                     Some(rules)
                 })
             } else {

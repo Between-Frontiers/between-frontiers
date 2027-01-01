@@ -373,15 +373,11 @@ fn between_states(world: &GameWorld, id: u32) -> bool {
     !world.war.colonial.iter().any(|k| k.war == id)
 }
 
-/// Whether `against` broke away from `country`, as a colony, a subject or the rebels of a civil
-/// war: what `country` remembers of that war is not a war between states.
+/// Whether `against` broke away from `country` in a war, as its colony or as the rebels of its
+/// civil war: what `country` remembers of it is not a war between states. A third country that
+/// fought `against` remembers it as any other war.
 fn broke_away(world: &GameWorld, country: u16, against: u16) -> bool {
-    let Some((_, x)) = world.countries.iter().nth(usize::from(against)) else {
-        return false;
-    };
-    let left = &world.independence.history;
-    left.iter().any(|r| r.owner == country && r.unit == x.tag)
-        || world.civil.of(&x.tag).is_some()
+    world.war_memory.broke_away(country, against)
         || (world.war.colonial.iter()).any(|k| k.owner == country && k.colony == against)
 }
 

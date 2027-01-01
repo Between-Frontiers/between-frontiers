@@ -4,10 +4,14 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use bf_sim::borders::independence::{How, IndependenceSetup, Record, Unit, troops, units_of};
+use bf_sim::borders::independence::{IndependenceSetup, Unit, troops, units_of};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Rules, Session, Switches};
-use bf_sim::war::memory::PeaceMemory;
+use bf_sim::treaty::Proposal;
+use bf_sim::war::colonial::Colonial;
+use bf_sim::war::crisis::War;
+use bf_sim::war::memory::{PeaceMemory, at_peace};
+use bf_sim::war::support::Support;
 use laplace_schelling::{Date, Fixed};
 
 fn data() -> &'static GameData {
@@ -120,14 +124,62 @@ fn a_metropole_without_an_army_does_not_hold_for_nothing() {
 fn a_peace_with_who_broke_away_does_not_tire() {
     let mut w = world();
     peace(&mut w, "GBR", 375);
-    let owner = ix(&w, "GBR");
-    w.independence.history = vec![Record {
-        date: Date::new(1925, 1, 1),
-        unit: "GER".into(),
-        owner,
-        how: How::Revolt,
-    }];
+    peace(&mut w, "NLD", 375);
+    w.war_memory.apart = vec![(ix(&w, "GBR"), ix(&w, "GER"))];
     assert_eq!(cost(&w, "RAJ", 1925), Fixed::ZERO);
+    // A third country that fought it is as tired as of any other war.
+    assert!(cost(&w, "IDN", 1925) > Fixed::ZERO);
+}
+
+/// A metropole signs the peace of a war between states with a colonial war still open, and that of
+/// the colony a year later: it stays as tired as the first peace left it.
+#[test]
+fn a_colonial_war_left_open_does_not_erase_the_tiredness_of_the_first_peace() {
+    let mut w = world();
+    let (gbr, ger, colony) = (ix(&w, "GBR"), ix(&w, "GER"), ix(&w, "TUR"));
+    let war = |id: u32, enemy: u16| War {
+        id,
+        side_a: vec![gbr],
+        side_b: vec![enemy],
+        crisis: 0,
+        demand: Proposal {
+            side_a: vec!["GBR".into()],
+            side_b: Vec::new(),
+            clauses: Vec::new(),
+            term_years: None,
+            notice_years: 0,
+        },
+        since: (1919, 1, 1),
+    };
+    w.war_memory.peaces = Some(Vec::new());
+    w.war.colonial = vec![Colonial {
+        war: 2,
+        owner: gbr,
+        colony,
+        ..Default::default()
+    }];
+    let support = |value: i32| Support {
+        country: gbr,
+        value,
+        groups: Vec::new(),
+        weeks: 313,
+        killed_before: 0,
+        basic_before: Fixed::ZERO,
+        momentum: Fixed::ZERO,
+        terms: Default::default(),
+        countdown: None,
+        fallen: None,
+        asked: 0,
+    };
+    w.war.fighting.support = vec![support(375)];
+    let still = |c: u16| c == gbr || c == colony;
+    at_peace(&mut w, &[war(1, ger)], &still, Date::new(1925, 1, 1));
+    let first = cost(&w, "RAJ", 1926);
+    assert!(first > Fixed::ZERO, "the peace between states is kept");
+    w.war.fighting.support = vec![support(900)];
+    at_peace(&mut w, &[war(2, colony)], &|_| false, Date::new(1926, 1, 1));
+    w.war.colonial.clear();
+    assert_eq!(cost(&w, "RAJ", 1926), first);
 }
 
 /// The world's hash and the account of British India on January 4th, 1926.
