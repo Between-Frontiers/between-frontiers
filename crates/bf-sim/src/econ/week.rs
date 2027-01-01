@@ -949,6 +949,7 @@ struct MarketExtra {
     orders: Vec<(GoodIx, Fixed)>,
     /// Where the forces' orders are in `orders`, as the budget cut them.
     forces: std::ops::Range<usize>,
+    basket_end: usize,
     retool_from: usize,
     propaganda: Fixed,
 }
@@ -1052,6 +1053,7 @@ fn market_extra(
         demand,
         orders,
         forces,
+        basket_end: before_armament,
         retool_from,
         propaganda,
     }
@@ -2529,8 +2531,32 @@ impl System<GameWorld> for Week {
             .map(|(mi, ((m, extra), contracted))| {
                 let (d, s, t) = (&demand[mi], &supply[mi], &trade[mi]);
                 let retool_from = extra.retool_from;
+                let range = extra.forces.clone();
+                let end = extra.basket_end;
+                let initial = m;
                 let (mut m, orders, spent) =
                     clear_market(cat, m.clone(), d, s, t, contracted, extra);
+                if let Some(row) = super::budget::PANEL.lock().unwrap().get_mut(mi) {
+                    row[0] = public::military_share(initial, cat);
+                    for (j, &(g, q)) in orders[..end].iter().enumerate() {
+                        let i = g as usize;
+                        let k = if range.contains(&j) { 3 } else { 1 };
+                        row[k] += (q * initial.price[i]).raw();
+                        row[k + 1] += (q * m.buy_ratio[i] * m.price[i]).raw();
+                        row[if k == 1 { 14 } else { 15 }] +=
+                            (q * m.buy_ratio[i] * initial.price[i]).raw();
+                    }
+                    let cap = plans.get(mi).and_then(|p| p.basket()).map_or_else(
+                        || public::military_room(initial, cat),
+                        |b| b.mul_ratio(row[0], 1000),
+                    );
+                    row[5] = (cap.raw() - row[3]).max(0);
+                    row[7] = plans
+                        .get(mi)
+                        .map_or(0, |p| p.forecast_balance(initial).raw());
+                    row[8] = cap.raw();
+                    row[16] = public::pay_share(initial).raw();
+                }
                 if let Some(plan) = plans.get_mut(mi) {
                     plan.record_conversion(&orders[retool_from..], &m);
                 }
@@ -2920,6 +2946,20 @@ impl System<GameWorld> for Week {
             if let Some(cg) = construction_good {
                 let cg = cg as usize;
                 // The public works in the order the government fixed (D8).
+                let waiting = |m: &Market| {
+                    let mut count = [0i64; 4];
+                    for p in m.queue.iter().filter(|p| p.points == p.left) {
+                        let key = cat.buildings[p.kind as usize].key.as_str();
+                        count[0] += i64::from(p.public);
+                        count[1] += i64::from(
+                            p.public && matches!(key, "school" | "secondary_school" | "university"),
+                        );
+                        count[2] += i64::from(p.public && key == "power_plant");
+                        count[3] += i64::from(!p.public && key == "power_plant");
+                    }
+                    count
+                };
+                let starts = waiting(m);
                 let d = if let Some(p) = plan {
                     p.deliver(m, m.buy_ratio[cg], m.price[cg])
                 } else {
@@ -2940,13 +2980,32 @@ impl System<GameWorld> for Week {
                 if let Some((_, sales)) = &mut book {
                     sales[mi][cg].paid += d.private_cost + d.public_cost;
                 }
+                if let Some(row) = super::budget::PANEL.lock().unwrap().get_mut(mi) {
+                    let rest = waiting(m);
+                    for i in 0..4 {
+                        row[9 + i] = starts[i] - rest[i];
+                    }
+                    row[13] = d.private_cost.raw();
+                }
                 // The power lines take the same share of what they asked.
                 let (by_fund, by_state) = match (&mut changes.power_lines, &line_hands) {
                     (Some(lines), Some(hands)) => {
+                        let pending = |lines: &super::power_lines::PowerLinesState| {
+                            lines
+                                .works
+                                .iter()
+                                .zip(hands)
+                                .filter(|(w, h)| **h == Some(mi) && w.public && w.left == w.points)
+                                .count() as i64
+                        };
+                        let before = pending(lines);
                         let (fund, state) = match plan {
                             Some(p) => p.lines(lines, m.buy_ratio[cg]),
                             None => lines.deliver(hands, mi, m.buy_ratio[cg]),
                         };
+                        if let Some(row) = super::budget::PANEL.lock().unwrap().get_mut(mi) {
+                            row[9] += before - pending(lines);
+                        }
                         (fund * m.price[cg], state * m.price[cg])
                     }
                     _ => (Fixed::ZERO, Fixed::ZERO),

@@ -166,6 +166,8 @@ fn measure_budget_classes() {
             per_mille_gdp: Some(cap),
         });
     }
+    use bf_sim::econ::budget::{ADMISSIONS, PANEL};
+    PANEL.lock().unwrap().resize(512, [0; 17]);
     let start = s.clock().date;
     let years = var("BF_YEARS").unwrap().parse::<i32>().unwrap();
     let end = Date::new(
@@ -176,7 +178,7 @@ fn measure_budget_classes() {
             .min(Date::days_in_month(start.year + years, start.month)),
     );
     let mut out = BufWriter::new(std::fs::File::create_new(var("BF_BUDGET_CSV").unwrap()).unwrap());
-    writeln!(out,"year,month,day,tag,population,gdp,cash,debt,revenue,smoothed,interest,payroll,services,goods,works,pay_mille,room,discretionary,crisis,school,hospital,railway,pool,reserve,unpaid_estimate,start_budget,unused_starts,recent").unwrap();
+    writeln!(out,"year,month,day,tag,population,gdp,cash,debt,revenue,smoothed,interest,payroll,services,goods,works,pay_mille,room,discretionary,crisis,school,hospital,railway,pool,reserve,unpaid_estimate,start_budget,unused_starts,recent,mi,total_debt,over_min,share,civil_req,civil_paid,army_req,army_paid,army_left,pool_bonds,forecast_balance,army_cap,starts,edu_start,power_state,power_pool,private_cost,civil_got,army_got,legacy_pay").unwrap();
     let kinds =
         ["school", "hospital", "railway"].map(|name| data.catalogue.building(name).unwrap() as u16);
     while s.clock().date < end {
@@ -204,6 +206,7 @@ fn measure_budget_classes() {
                 row[i + 1] += r.levels_of(*k);
             }
         }
+        let mut panel = PANEL.lock().unwrap();
         for (i, ((_, c), m)) in w.countries.iter().zip(&w.econ.markets).enumerate() {
             let b = &m.budget;
             let [pop, schools, hospitals, rail] = totals[i];
@@ -221,11 +224,34 @@ fn measure_budget_classes() {
                         .map(|v| v.raw().to_string())
                 })
                 .unwrap_or_default();
-            writeln!(out,"{},{},{},{},{pop},{},{},{},{},{},{},{},{},{},{},{},{room},{optional},{},{schools},{hospitals},{rail},{},{},{},{starts},{unused},{recent}",
+            write!(out,"{},{},{},{},{pop},{},{},{},{},{},{},{},{},{},{},{},{room},{optional},{},{schools},{hospitals},{rail},{},{},{},{starts},{unused},{recent}",
                 date.year,date.month,date.day,c.tag,m.gdp_running.raw(),m.treasury.raw(),b.debt.raw(),b.revenue.raw(),b.revenue_avg.raw(),b.interest.raw(),b.payroll.raw(),b.services.raw(),b.goods.raw(),b.works.raw(),pay.raw(),w.crisis_orders.of(i).works,m.pool.raw(),reserve.raw(),unpaid.raw()).unwrap();
+            write!(
+                out,
+                ",{i},{},{}",
+                m.money.total_debt().raw(),
+                account.map_or(0, |a| a.purchase_funded.raw())
+            )
+            .unwrap();
+            for x in panel[i] {
+                write!(out, ",{x}").unwrap();
+            }
+            writeln!(out).unwrap();
+            panel[i] = [0; 17];
         }
     }
     out.flush().unwrap();
+    let mut builds = BufWriter::new(std::fs::File::create_new(var("BF_BUILDS").unwrap()).unwrap());
+    writeln!(
+        builds,
+        "ym,mi,education,power_state,power_home,power_abroad"
+    )
+    .unwrap();
+    for [ym, i, e, p, h, a] in ADMISSIONS.lock().unwrap().iter() {
+        writeln!(builds, "{ym},{i},{e},{p},{h},{a}").unwrap();
+    }
+    builds.flush().unwrap();
+    println!("final hash {}", s.state_hash());
     for system in s
         .sim
         .schedule()

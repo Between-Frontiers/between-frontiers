@@ -668,6 +668,7 @@ struct Plan {
     need: Fixed,
     /// Bought at home this week: from idle household savings and from the pool.
     from_households: Fixed,
+    primary_pool: Fixed,
     /// Idle household savings here, and what foreign lenders may take from them.
     idle: Fixed,
     lendable: Fixed,
@@ -813,6 +814,9 @@ pub fn week(
             peg,
             rate_by_law,
         );
+        if let Some(row) = super::budget::PANEL.lock().unwrap().get_mut(mi) {
+            row[6] = plan.primary_pool.raw();
+        }
         // `Switches::annual_rate_compound`: the price level and the parity grow by the weekly
         // rate that compounds to the annual one, not by a fifty-second of it. (A week with a
         // currency reform keeps the rule's step.)
@@ -1256,7 +1260,8 @@ fn home_step(
     } else {
         Fixed::ZERO
     };
-    m.pool -= home - from_households;
+    let primary_pool = home - from_households;
+    m.pool -= primary_pool;
     m.money.debt_home += home;
     m.treasury += home;
     need -= home;
@@ -1314,6 +1319,7 @@ fn home_step(
     Plan {
         need: if split.is_some() { abroad_asked } else { need },
         from_households,
+        primary_pool,
         idle,
         lendable: match m.confidence {
             Some(e) => {
@@ -1704,6 +1710,7 @@ mod tests {
         let plan = Plan {
             need: Fixed::ZERO,
             from_households: Fixed::ZERO,
+            primary_pool: Fixed::ZERO,
             idle: Fixed::ZERO,
             lendable: Fixed::ZERO,
             fx_share: Fixed::ZERO,
@@ -1733,6 +1740,7 @@ mod tests {
         let plan = Plan {
             need: Fixed::ZERO,
             from_households: Fixed::ZERO,
+            primary_pool: Fixed::ZERO,
             idle: Fixed::ZERO,
             lendable: Fixed::ZERO,
             fx_share: Fixed::ZERO,
@@ -1765,6 +1773,7 @@ mod tests {
         let plan = Plan {
             need: Fixed::ZERO,
             from_households: Fixed::ZERO,
+            primary_pool: Fixed::ZERO,
             idle: Fixed::ZERO,
             lendable: Fixed::ZERO,
             fx_share: Fixed::ZERO,
@@ -1890,6 +1899,7 @@ mod tests {
         let plan = Plan {
             need: Fixed::ZERO,
             from_households: Fixed::ZERO,
+            primary_pool: Fixed::ZERO,
             idle: Fixed::ZERO,
             lendable: Fixed::ZERO,
             fx_share: Fixed::ZERO,

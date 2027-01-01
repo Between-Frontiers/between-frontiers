@@ -884,3 +884,16 @@ pub(super) fn plans<'a>(
     }
     plans
 }
+
+// Diagnostic only. The measuring test enables the recorder in one process per game.
+pub static PANEL: std::sync::Mutex<Vec<[i64; 17]>> = std::sync::Mutex::new(Vec::new());
+pub static ADMISSIONS: std::sync::Mutex<Vec<[i64; 6]>> = std::sync::Mutex::new(Vec::new());
+
+impl Plan {
+    pub(super) fn forecast_balance(&self, m: &Market) -> Fixed {
+        self.account.forecast(m.budget.revenue_avg)
+            - self.bills.debt
+            - self.bills.payroll
+            - self.bills.services
+    }
+}

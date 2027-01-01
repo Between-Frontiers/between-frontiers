@@ -2121,6 +2121,32 @@ impl System<GameWorld> for Investment {
                 .then_some((&world.crisis_orders, &world.gold)),
             &world.budget_classes.countries,
         );
+        {
+            let mut counts = vec![[0i64; 6]; econ.markets.len()];
+            let kinds = super::public::PublicKinds::new(cat);
+            let power = cat.building("power_plant");
+            for p in &public {
+                let row = &mut counts[econ.regions[p.region as usize].market as usize];
+                if kinds.schools.contains(&Some(p.kind as usize)) {
+                    row[2] += 1;
+                }
+                if Some(p.kind as usize) == power {
+                    row[3] += 1;
+                }
+            }
+            for b in &builds {
+                if Some(b.kind as usize) == power {
+                    let row = &mut counts[econ.regions[b.region].market as usize];
+                    row[if b.owner.is_some() { 5 } else { 4 }] += 1;
+                }
+            }
+            let mut record = super::budget::ADMISSIONS.lock().unwrap();
+            for (mi, mut row) in counts.into_iter().enumerate() {
+                row[0] = i64::from(ctx.date.year) * 100 + i64::from(ctx.date.month);
+                row[1] = mi as i64;
+                record.push(row);
+            }
+        }
         // The rule picks the newest method; what the government fixed there goes first.
         if self.fixed_methods {
             for p in &mut public {
