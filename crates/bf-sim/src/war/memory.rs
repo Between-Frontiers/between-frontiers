@@ -41,6 +41,10 @@ pub struct MemoryRules {
     /// `Switches::peace_memory`: each country's state when a war of its ends is kept.
     #[serde(default)]
     pub keeps_peace: bool,
+    /// Keeps who broke away from whom ([`WarMemory::apart`]); written by `GameData::rules_with`
+    /// for `Switches::war_wakes_colonies`, never read from the data.
+    #[serde(default)]
+    pub keeps_apart: bool,
 }
 
 /// What `country` remembers of its wars against `against`, each per million of a whole memory.
@@ -85,11 +89,16 @@ pub struct WarMemory {
     /// `Switches::peace_memory`: sorted by (country, against); `None` with the switch off.
     #[serde(default)]
     pub peaces: Option<Vec<PeaceMemory>>,
+    /// (country, who broke away from it): the wars of a metropole against its colony and of a
+    /// government against its rebels, kept after the war is over. Sorted; empty without
+    /// [`MemoryRules::keeps_apart`].
+    #[serde(default)]
+    pub apart: Vec<(u16, u16)>,
 }
 
 impl WarMemory {
     pub fn is_empty(&self) -> bool {
-        self.pairs.is_empty() && self.peaces.is_none()
+        self.pairs.is_empty() && self.peaces.is_none() && self.apart.is_empty()
     }
 
     /// How `country` stood at the end of each war it left, by enemy.
@@ -107,6 +116,11 @@ impl WarMemory {
             Ok(i) => all[i] = p,
             Err(i) => all.insert(i, p),
         }
+    }
+
+    /// Whether `against` broke away from `country` in a war.
+    pub fn broke_away(&self, country: u16, against: u16) -> bool {
+        self.apart.binary_search(&(country, against)).is_ok()
     }
 
     /// The memory of `country` against `against`.
@@ -156,6 +170,14 @@ impl HashState for WarMemory {
                 h.write_u64(p.killed_per_million);
             }
         }
+        // Worlds without the record keep their hash.
+        if !self.apart.is_empty() {
+            h.write_len(self.apart.len());
+            for (c, x) in &self.apart {
+                h.write_u16(*c);
+                h.write_u16(*x);
+            }
+        }
     }
 }
 
@@ -192,8 +214,12 @@ pub fn deaths_per_million(econ: &Economy, demography: &DemographyState) -> Vec<u
 }
 
 /// The enemy whose war `c` remembers: the leader of the other side of its first war.
-fn enemy(war: &WarState, c: u16) -> Option<u16> {
-    war.conflicts.wars.iter().find_map(|w| {
+fn enemy(war: &WarState, c: u16, states_only: bool) -> Option<u16> {
+    let mut wars = war.conflicts.wars.iter();
+    wars.find_map(|w| {
+        if states_only && war.colonial.iter().any(|k| k.war == w.id) {
+            return None;
+        }
         if w.side_a.contains(&c) {
             w.side_b.first().copied()
         } else if w.side_b.contains(&c) {
@@ -214,7 +240,14 @@ pub fn month(rules: &MemoryRules, world: MemoryReads<'_>) -> WarMemory {
         out.insert((m.country, m.against), (fall(m.losses), fall(m.occupation)));
     }
     for (c, i) in &world.war.record.inputs {
-        let Some(against) = enemy(world.war, *c) else {
+        // The dead are of all its wars: with the record of who broke away, a war between states
+        // takes them before a colonial or a civil one.
+        let state = if rules.keeps_apart {
+            enemy(world.war, *c, true)
+        } else {
+            None
+        };
+        let Some(against) = state.or_else(|| enemy(world.war, *c, false)) else {
             continue;
         };
         let losses = (u128::from(i.killed_per_million) * u128::from(WHOLE)
@@ -225,7 +258,14 @@ pub fn month(rules: &MemoryRules, world: MemoryReads<'_>) -> WarMemory {
         e.0 = e.0.max(losses);
         e.1 = e.1.max(occupation);
     }
+    let mut apart = world.war_memory.apart.clone();
+    if rules.keeps_apart {
+        apart.extend(world.war.colonial.iter().map(|k| (k.owner, k.colony)));
+        apart.sort_unstable();
+        apart.dedup();
+    }
     WarMemory {
+        apart,
         pairs: out
             .into_iter()
             .filter(|(_, (l, o))| *l > 0 || *o > 0)
@@ -321,6 +361,7 @@ mod tests {
         let rules = MemoryRules {
             killed_full: 1,
             keeps_peace: false,
+            keeps_apart: false,
         };
         let by_hand = Access::new()
             .read(crate::econ::week::ECON)
@@ -335,6 +376,7 @@ mod tests {
     #[test]
     fn the_term_is_the_larger_memory_of_either() {
         let w = WarMemory {
+            apart: Vec::new(),
             pairs: vec![
                 Memory {
                     country: 1,

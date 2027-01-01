@@ -67,6 +67,17 @@ const ADDED: &[Added] = &[
         field: "contracted",
         why: "no good left a market under contract before they existed",
     },
+    Added {
+        ty: "Unit",
+        field: "seized",
+        why: "no unit remembered an occupation before the rule that reads it",
+    },
+    Added {
+        ty: "WarMemory",
+        field: "apart",
+        why: "who broke away in a war was not kept; the first month with the switch on writes down \
+              the wars under way",
+    },
 ];
 
 /// Fields that only earlier saves have.

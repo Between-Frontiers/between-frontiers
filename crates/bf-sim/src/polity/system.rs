@@ -60,6 +60,7 @@ struct Wired {
     rent: usize,
     ownership: usize,
     profit_to_treasury: usize,
+    investment: usize,
     tariff: usize,
     frontier: usize,
     foreign_investment: usize,
@@ -88,6 +89,7 @@ impl Wired {
             rent: e("landowner_rent"),
             ownership: e("state_ownership"),
             profit_to_treasury: e("state_profit_to_treasury"),
+            investment: e("state_investment_share"),
             tariff: e("tariff"),
             frontier: e("frontier_access"),
             foreign_investment: e("foreign_investment"),
@@ -131,6 +133,10 @@ pub struct PoliticsSystem {
     own_plot: bool,
     /// The movements read who lost a living (`Switches::lost_living`).
     lost_living: bool,
+    /// The movements read the advantage of the other regime (`Switches::regime_contrast`).
+    regime_contrast: bool,
+    /// The state gives part of its firms' profit back to works (`Switches::plan_reinvests`).
+    plan_reinvests: bool,
     /// The legitimacy counts only the movements of the metropole's own people
     /// (`Switches::legitimacy_at_home`).
     at_home: bool,
@@ -151,6 +157,12 @@ pub struct PoliticsSystem {
     /// The civil war in any country (`Switches::civil_war_any`); `None` off.
     civil: Option<Arc<crate::war::civil::CivilSetup>>,
 }
+
+/// What goes back to works of the state firms' profit where the state makes all the investment
+/// (`state_investment_share` whole), of what the law sends to the treasury; less in proportion.
+/// Chosen by the Soviet investment rate of 1937 and 1940, not by growth
+/// (docs/regime-contrast.pt-BR.md, "O plano reinveste").
+pub const PLAN_RETURN: Fixed = milli(500);
 
 impl PoliticsSystem {
     pub fn new(politics: Arc<Politics>, cat: Arc<Catalogue>) -> Self {
@@ -201,6 +213,8 @@ impl PoliticsSystem {
             lost: None,
             own_plot: false,
             lost_living: false,
+            regime_contrast: false,
+            plan_reinvests: false,
             at_home: false,
             characters: None,
             strikes: None,
@@ -237,6 +251,20 @@ impl PoliticsSystem {
     /// The same system with the peasant on his own plot at work (`Switches::own_plot_is_work`).
     pub fn with_own_plot(mut self, on: bool) -> Self {
         self.own_plot = on;
+        self
+    }
+
+    /// The same system with the advantage of the other regime measured
+    /// (`Switches::regime_contrast`).
+    pub fn with_regime_contrast(mut self, on: bool) -> Self {
+        self.regime_contrast = on;
+        self
+    }
+
+    /// The same system with the state giving part of its firms' profit back to works
+    /// (`Switches::plan_reinvests`).
+    pub fn with_plan_reinvests(mut self, on: bool) -> Self {
+        self.plan_reinvests = on;
         self
     }
 
@@ -389,6 +417,11 @@ impl PoliticsSystem {
             }
             if let Some(v) = share(w.profit_to_treasury) {
                 e.state_profit_to_treasury = v;
+            }
+            // What the state invests of its firms' profit stays in the fund that pays the works
+            // (`econ::week`); the treasury gets the rest.
+            if let Some(v) = share(w.investment).filter(|_| self.plan_reinvests) {
+                e.state_profit_to_treasury *= Fixed::ONE - v * PLAN_RETURN;
             }
             if let Some(v) = share(w.tariff) {
                 e.tariff = v;
@@ -725,7 +758,7 @@ impl PoliticsSystem {
         }
     }
 
-    /// The people of `f` movement kind `k` draws from.
+    /// The people of `f` movement kind `k` draws from: the one place that says who they are.
     fn recruits(&self, f: &Facts, k: usize) -> i64 {
         (0..P)
             .map(|q| (i128::from(f.size[q]) * i128::from(self.recruits[k][q]) / 1000) as i64)
@@ -1039,6 +1072,9 @@ impl System<GameWorld> for PoliticsSystem {
         // DEP1: who lost a living. The labour market keeps the stock too, with `laid_off_wait`.
         if self.lost_living {
             measure::add_lost_living(&mut facts, world);
+        }
+        if self.regime_contrast {
+            super::contrast::add(&mut facts, &self.cat, world);
         }
         // The lost territory, for the year's movements (FN18).
         if let Some(l) = self.lost.as_deref().filter(|_| ctx.date.month == 1) {

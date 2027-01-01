@@ -400,6 +400,7 @@ fn a_civil_war_opened_during_another_leaves_no_record() {
             &MemoryRules {
                 killed_full: 30_000,
                 keeps_peace: false,
+                keeps_apart: false,
             },
             MemoryReads::of(&w),
         );
