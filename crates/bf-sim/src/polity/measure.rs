@@ -28,6 +28,7 @@ pub const GDP_GROWTH: usize = 17;
 /// Measured by the war (`war::antiwar`), not here.
 pub const WAR_WEARINESS: usize = 18;
 pub const BANK_FEAR: usize = 19;
+pub const REGIME_CONTRAST: usize = 20;
 pub const IMMIGRANT_SHARE: usize = 13;
 pub const MEDIA_REACH: usize = 12;
 pub const LOST_TERRITORY: usize = 15;
@@ -85,6 +86,10 @@ pub struct Facts {
     /// The households' fear for their deposits, per mille (C3a, with `Switches::confidence`);
     /// `None` while the confidence is off, so the indicator stays unmeasured.
     pub bank_fear: Option<i32>,
+    /// How much better the economies of the other regime do, per mille (`polity::contrast`, with
+    /// `Switches::regime_contrast`), in the metropole; `None` while it is off, so the indicator
+    /// stays unmeasured.
+    pub regime_contrast: Option<i32>,
 }
 
 impl Facts {
@@ -214,6 +219,7 @@ impl Facts {
             MEDIA_REACH => self.media_reach?,
             LOST_TERRITORY => self.lost_territory?,
             BANK_FEAR => self.bank_fear?,
+            REGIME_CONTRAST => self.regime_contrast?,
             // Measured by the war, every week (`war::antiwar::week`).
             WAR_WEARINESS => return None,
             LANDOWNER_INCOME_SHARE => Self::ratio(
@@ -407,6 +413,7 @@ mod tests {
             (MEDIA_REACH, "media_reach"),
             (WAR_WEARINESS, "war_weariness"),
             (BANK_FEAR, "bank_fear"),
+            (REGIME_CONTRAST, "regime_contrast"),
         ] {
             assert_eq!(indicator_index(key), Some(i), "{key}");
         }

@@ -3257,6 +3257,8 @@ pub fn schedule_with_diag(
                     .with_lost_territory(lost_territory.clone())
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
+                    .with_regime_contrast(switches.regime_contrast)
+                    .with_plan_reinvests(switches.plan_reinvests)
                     .with_legitimacy_at_home(switches.legitimacy_at_home)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())

@@ -129,6 +129,7 @@ notices-border-secede = { ART($country, caps: 1) } { V($country, "se separaria",
 notices-border-annex = { ART($into, caps: 1) } { V($into, "anexaria", "anexariam") } { ART($from) }.
 notices-border-subject = { ART($country, caps: 1) } { V($country, "ficaria", "ficariam") } sob o domínio { DE($overlord) }.
 notices-border-free = { ART($country, caps: 1) } { V($country, "ficaria soberano", "ficariam soberanos") }.
+notices-border-grade = O vínculo { DE($country) } com o suserano mudaria de tipo.
 notices-border-dissolve = { ART($country, caps: 1) } { V($country, "se dividiria", "se dividiriam") } em novos países.
 notices-border-terms = Um acordo sem mudança de território não foi cumprido.
 

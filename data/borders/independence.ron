@@ -34,6 +34,12 @@
     // Weight of the influence anticolonial countries hold over the metropole (issue Money) in the
     // cost of holding, per mille.
     material_weight: 1000,
+    // What a war adds to a movement that has its cause (switch `war_wakes_colonies`;
+    // docs/borders.pt-BR.md, "A guerra acorda a colônia"). Design values, set before any measure:
+    // `rate` takes a unit from an occupation to the revolt in eight years, as Indonesia from 1942
+    // to 1949 (200 / 8); `promise` and `example` stay, over six and ten years, under the 80 of the
+    // demand (75 each), so that neither alone takes a unit there from nothing.
+    wake: (rate: 25, promise: 500, example: 300, example_years: 10),
     // The support by community (switch `community_support`; docs/borders.pt-BR.md, section 12).
     // Design values, to balance with the calibration round.
     community: (

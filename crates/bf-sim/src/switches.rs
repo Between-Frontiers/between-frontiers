@@ -898,6 +898,12 @@ rules! {
         /// concedes, waits or represses. Off: nobody strikes but against a war.
         Experiment peace_strikes = false,
             "Greve em paz: o apoio ao movimento trabalhista e a queda do salário real em um ano sobem a tensão de cada país. Passado o limite, param os setores em que o salário caiu; com tensão maior, os outros param junto. O governo cede (o salário volta ao de um ano antes), espera (os grevistas vivem da poupança e voltam aos poucos) ou reprime (acaba antes e custa legitimidade). Desligada, só a guerra provoca greve.";
+        /// Link 2 of 1929–1960 (`polity::system`, docs/regime-contrast.pt-BR.md, "O plano
+        /// reinveste"): of the state firms' profit the ownership law sends to the treasury, the
+        /// part `state_investment_share` says, halved (`polity::PLAN_RETURN`), goes back to the
+        /// fund that pays the works. Off: the law's share changes nothing.
+        Experiment plan_reinvests = false,
+            "Do lucro das empresas do Estado que a lei de propriedade manda ao Tesouro, uma parte volta ao fundo que paga as obras: quanto maior a parcela do Estado no investimento, maior a volta. Desligada, essa parcela não muda nada na economia.";
         /// The path of the practices (`research::Practice`, docs/research.pt-BR.md, "Caminho da
         /// prática"): compulsory schooling, oral rehydration, the supermarket and the like have no
         /// prototype. They go from the idea to innovation to everywhere at the pace of the service that
@@ -906,6 +912,11 @@ rules! {
         /// See `data/research/technologies.ron`.
         Experiment practice_path = false,
             "Caminho da prática: o que se espalha ensinando gente (escola obrigatória, soro de reidratação, supermercado e outras 12) não tem protótipo. Vai da Ciência à Inovação e à Difundida no ritmo do serviço que aplica: hospital, escola secundária ou a chegada do que a prática exige. O estágio da escola obrigatória é lido da matrícula, e ninguém importa escola. O ganho cresce aos poucos durante a Inovação. Precisa da escola por coorte. Desligada, toda tecnologia passa pelos quatro estágios de um produto.";
+        /// Link 2 of 1929–1960 (`polity::contrast`, docs/regime-contrast.pt-BR.md): the movements
+        /// measure how much better than their own country the economies of the other regime do, and
+        /// the movement for a planned economy enters the catalogue. Off: main's politics.
+        Experiment regime_contrast = false,
+            "A política mede o quanto as economias do outro regime (planificado ou de mercado) vão melhor que a do país, em emprego e em crescimento, até onde a notícia chega. Onde falta trabalho e o outro lado vai melhor, cresce um movimento por economia planificada. Desligada, não há a medida nem o movimento.";
         /// In an emergency about the subject, or under the law of emergency powers, the player can put a
         /// law in force by decree (`crate::decrees`, `data/politics/decrees.ron`,
         /// docs/politics.pt-BR.md, "Decreto"): it costs legitimacy while it stands, is confirmed two
@@ -1338,6 +1349,13 @@ rules! {
         /// scenario, the Nine-Power Treaty. Needs `treaties_in_force`. Off: they never enter.
         Experiment signed_treaties_enter = false,
             "O tratado já assinado em 1º de janeiro de 1925, mas ainda sem valer, entra em vigor na sua data. No cenário é só o das Nove Potências, em agosto de 1925: as oito potências prometem não atacar a China e consultar as outras, e nenhuma promete defendê-la. Tratado assinado depois não entra sozinho. Precisa de `treaties_in_force`. Desligada, ele nunca entra.";
+        /// The countries under an overlord ask to leave too (`borders::independence::subject_units`,
+        /// docs/borders.pt-BR.md, "O súdito também pede"): on the movement, the account and the
+        /// answer of a colony, under the overlord's colonial law; the bond ends and no country is
+        /// made. A dominion counts as governing itself and does not ask. Read only with
+        /// `independence`. Off: only colonies ask.
+        Experiment subjects_break_away = false,
+            "Independência: o país súdito, como a Índia britânica ou o Iraque sob mandato, também pede para sair, pela mesma causa e com a mesma resposta das colônias: governo próprio, domínio, independência ou recusa; recusado e com gente bastante na rua, rompe. O vínculo acaba, e as dívidas, o exército, a moeda e os outros tratados do país continuam. O domínio, como o Canadá, já se governa e não pede. A ruptura ainda não gera guerra. Desligada, só as colônias pedem.";
         /// Tariff preference inside a bond (`crate::preference`, `data/diplomacy/preference.ron`,
         /// docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem vínculo"; the owner's OT1 to
         /// OT5): the table's account prices the clauses that cut a tariff, and each January a subject
@@ -1996,6 +2014,18 @@ rules! {
         /// See `docs/war.pt-BR.md`, `data/diplomacy/relations.ron`.
         Settled war_memory = false,
             "A memória da guerra: o país lembra os mortos e a terra ocupada por um inimigo; a lembrança some com a geração que viveu a guerra e pesa na hostilidade e no revisionismo.";
+        /// A war wakes the colonies (`borders::independence::Push`, docs/borders.pt-BR.md, "A guerra
+        /// acorda a colônia"): a movement that has its cause gains support each January by the
+        /// largest of three: the memory of war of its metropole or its own, the reserve the
+        /// metropole called up in a war between states, and the exits of the last ten years in its
+        /// theatre. Read only with `independence`; the memory needs `war_memory`, the theatre the
+        /// file of theatres. Off: only the movement's own pace.
+        /// Measured with `community_support` on, and it depends on it: without it most colonies ask
+        /// with no war at all (68% of their people, against 10%), and a war hardly changes who asks.
+        /// Whoever turns that switch off has to measure this one again.
+        /// See `data/borders/independence.ron`.
+        Experiment war_wakes_colonies = false,
+            "Independência: a guerra acelera o movimento onde a causa já existe. A cada janeiro ele ganha apoio pela maior de três coisas: a metrópole saiu gasta da guerra ou a própria colônia foi ocupada; a metrópole chamou a reserva para uma guerra entre Estados; ou vizinhos do mesmo teatro saíram nos últimos dez anos. Domínio e colônia sem causa não ganham nada. Desligada, o movimento só anda no seu próprio ritmo.";
         /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
         /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
         /// government that wants out (fallen, its support spent, its forces far below the enemy's).

@@ -339,6 +339,7 @@ indicator-fiscal_stress = Fiscal stress
 indicator-gdp_growth = GDP growth
 indicator-war_weariness = War weariness
 indicator-bank_fear = Fear for deposits
+indicator-regime_contrast = Edge of the other regime
 indicator-legitimacy = Legitimacy
 indicator-lost_territory = Lost territory
 
@@ -417,3 +418,5 @@ movement-revisionism = Revisionism
 movement-revisionism-desc = A country that lost land and standing demands them back.
 movement-anti_war = Against the war
 movement-anti_war-desc = Those who make the weapons and those who fight are tired of the war: strikes in the war industry, refusal to fight, pressure for peace.
+movement-planned_economy = Planned economy
+movement-planned_economy-desc = Those without work see the other regime do better and ask for a planned economy like it.

@@ -1119,6 +1119,7 @@ impl GameData {
                 switches.banking_law,
                 switches.unemployment_law_apart,
                 switches.anti_war,
+                switches.regime_contrast,
             );
             let mut politics = Politics::build(
                 &laws,
@@ -1878,6 +1879,16 @@ impl GameData {
                             )
                         }),
                     by_people: switches.account_by_people,
+                    subjects: switches.subjects_break_away,
+                    wake: match (&self.war, &self.theatres) {
+                        (Some(w), Some(t)) if switches.war_wakes_colonies => {
+                            Some(Arc::new(crate::borders::independence::WakeSetup {
+                                military: w.military.clone(),
+                                theatres: Arc::clone(t),
+                            }))
+                        }
+                        _ => None,
+                    },
                     full_value: colonial_rules
                         .as_ref()
                         .filter(|_| switches.account_full_value && switches.colonial_value)
@@ -2595,7 +2606,11 @@ impl GameData {
             },
             // FN8: the memory of war.
             war_memory: if switches.war_memory && switches.war {
-                self.relations.as_ref().and_then(|r| r.war_memory.clone())
+                self.relations.as_ref().and_then(|r| {
+                    let mut rules = r.war_memory.clone()?;
+                    rules.keeps_apart = switches.war_wakes_colonies;
+                    Some(rules)
+                })
             } else {
                 None
             },
