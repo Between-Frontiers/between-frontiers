@@ -103,8 +103,11 @@ fn men_are_chosen_sent_and_called_back() {
     let s = troops_case::three_fronts(&common::layout::root());
     let (mut h, user) = opened(&s, "BRA", "pt-BR", None);
     let v = game(&h).snapshot().army.unwrap();
-    let front = v.fronts.iter().find(|f| f.divisions > 1).expect("a front");
-    let front = (front.id, Stand::Front(front.id));
+    let mut held = (v.fronts.iter())
+        .filter(|f| f.divisions > 1)
+        .map(|f| (f.id, Stand::Front(f.id)));
+    let front = held.next().expect("a front");
+    let other = held.next().expect("a second front");
     let before = (on(&h, front.1), on(&h, Stand::Reserve));
     let tick = game(&h).snapshot().tick;
 
@@ -124,8 +127,14 @@ fn men_are_chosen_sent_and_called_back() {
     click(&mut h, "Desfazer");
     assert!(until(&mut h, |h| on(h, front.1) == before.0));
     assert_eq!(on(&h, Stand::Reserve), before.1);
+    // Its order taken back, it never left: none is on its way there.
+    let v = game(&h).snapshot().army.unwrap();
+    let moving = (v.divisions.iter()).filter(|d| d.place == front.1 && d.moving());
+    assert_eq!(moving.count(), 0);
 
-    // All of them: nothing is sent before the second step.
+    // All of another front: nothing is sent before the second step.
+    let front = other;
+    let all = on(&h, front.1);
     go(&mut h, Some(Spot::Front(front.0)));
     click(&mut h, "Todos");
     while labels(&h).iter().any(|l| {
@@ -136,16 +145,14 @@ fn men_are_chosen_sent_and_called_back() {
     }) {
         click(&mut h, "Escolher ");
     }
-    let v = game(&h).snapshot().army.unwrap();
-    let there: Vec<_> = v.divisions.iter().filter(|d| d.place == front.1).collect();
-    assert_eq!(lens(&h).chosen.len(), before.0, "{there:?}");
+    assert_eq!(lens(&h).chosen.len(), all);
     click(&mut h, "Mandar para…");
     planned(&mut h);
     click(&mut h, "Reserva");
     assert!(says(&h, "fica sem ninguém"), "no second step");
-    assert_eq!(on(&h, front.1), before.0, "sent before the second step");
+    assert_eq!(on(&h, front.1), all, "sent before the second step");
     click(&mut h, "Não mandar");
-    assert_eq!(on(&h, front.1), before.0, "sent against the answer");
+    assert_eq!(on(&h, front.1), all, "sent against the answer");
     click(&mut h, "Mandar para…");
     planned(&mut h);
     click(&mut h, "Reserva");
