@@ -61,6 +61,11 @@ const ADDED: &[Added] = &[
         field: "contracted",
         why: "no good left a market under contract before they existed",
     },
+    Added {
+        ty: "Project",
+        field: "unpaid",
+        why: "every work was paid at once before the parts existed",
+    },
 ];
 
 /// Fields that only earlier saves have.

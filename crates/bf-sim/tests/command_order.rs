@@ -142,6 +142,7 @@ fn a_save_with_work_commands_loads_back() {
             public: true,
             points: laplace_schelling::Fixed::ONE,
             left: laplace_schelling::Fixed::ONE,
+            unpaid: None,
         },
     });
     s.sim.run_until(laplace_schelling::Date::new(1925, 1, 20));

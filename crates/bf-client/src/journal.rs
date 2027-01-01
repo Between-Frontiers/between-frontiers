@@ -1110,7 +1110,7 @@ fn works(world: &GameWorld, queue: &Queue, cat: &Catalogue) -> Works {
         let weeks = weeks.map(|w| w as u32);
         let (waiting, stopped) = (*idle == Some(Idle::Behind), *idle == Some(Idle::Occupied));
         let state = state_of(world, p.region);
-        let (points, left) = (f(p.points), f(p.left));
+        let (points, left) = (f(p.points), f(p.lacking()));
         match lines
             .iter_mut()
             .find(|(l, _, _)| l.kind == p.kind && l.public == p.public)
@@ -1251,7 +1251,7 @@ fn works_entries(
     }
     let total = m.queue.len();
     let points: f64 = m.queue.iter().map(|p| f(p.points)).sum();
-    let left: f64 = m.queue.iter().map(|p| f(p.left)).sum();
+    let left: f64 = m.queue.iter().map(|p| f(p.lacking())).sum();
     let mut e = entry(
         Kind::Works,
         if works.bottlenecks.is_empty() {
@@ -1336,11 +1336,11 @@ fn works_entries(
         label: label("journal-large-points"),
         reached: false,
         date: None,
-        progress: Some(done(f(p.points), f(p.left))),
+        progress: Some(done(f(p.points), f(p.lacking()))),
     });
     e.exit.push(
         Condition::new(label("journal-large-exit"))
-            .measured(Value::Count(f(p.left).round() as i64))
+            .measured(Value::Count(f(p.lacking()).round() as i64))
             .limit(Cmp::AtMost, Value::Count(0))
             .holds(false),
     );
@@ -1362,7 +1362,7 @@ fn works_entries(
             label("journal-weeks-beyond").value("weeks", Value::Weeks(f64::from(HORIZON_WEEKS)))
         }
     };
-    e.progress = Some((done(f(p.points), f(p.left)), line));
+    e.progress = Some((done(f(p.points), f(p.lacking())), line));
     e.completes =
         Some(label("journal-large-completes").arg("building", Arg::Work(key.to_owned(), state)));
     out.push(e);

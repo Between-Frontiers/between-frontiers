@@ -410,7 +410,7 @@ pub fn read(
                 .map_or(0, |r| r.state),
             public: p.public,
             points: f(p.points),
-            left: f(p.left),
+            left: f(p.lacking()),
         })
         .collect();
     let (budget, accounts) = accounts_of(m);

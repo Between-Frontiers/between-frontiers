@@ -961,6 +961,7 @@ fn market_works(
                 public: true,
                 points,
                 left: points,
+                unpaid: None,
             });
             started += 1;
             if c == INFRASTRUCTURE {
@@ -1092,6 +1093,7 @@ impl OrderMonth<'_> {
                 public: true,
                 points,
                 left: points,
+                unpaid: None,
             });
         }
         a.held = Held::Saving;

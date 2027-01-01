@@ -1089,6 +1089,39 @@ situação de cada número: `data/economy/SOURCES.md`.
 **O que se espera, sem medida ainda.** O retorno anda ao contrário do custo: o da loja sobe 4 vezes,
 o da ferrovia cai a um quinto. O risco é o fundo parar de erguer moradia, ferrovia e usina.
 
+## Obra grande em parcelas (chave `works_in_parts`, desligada)
+
+Hoje a obra privada só começa no mês em que o caixa do fundo paga o custo inteiro. A usina de Minas
+em janeiro de 1927 era a primeira da fila, com retorno de 167 % ao ano, e não começou: custava 303
+milhões e o caixa do mês tinha 29. Entre 1926 e 1937 isso aconteceu com a usina em 84 de 149 países
+(sonda de 31/12/2026, perfil `play`, uma partida, com uma regra de ensaio ligada).
+
+Com a chave (`econ::parts`):
+
+- **O que é grande:** a obra que custa mais da metade do dinheiro livre do mês. A menor segue como hoje.
+- **O prazo:** 6 meses no mínimo, o de toda obra (`construction::MIN_WEEKS`), e 36 no máximo. Vale o
+  menor prazo cuja parcela cabe.
+- **O teto:** as parcelas do mês, das obras em curso e das novas, tomam no máximo metade do dinheiro
+  livre. As em curso vêm antes, na ordem da fila.
+- **O prometido:** pontos e materiais das parcelas futuras ficam em `Project::unpaid`, fora de
+  `monthly::committed`. Só a parte liberada conta, ou uma obra travaria todas as outras.
+- **Sem dinheiro:** a obra recebe a parte que couber, ou nada, e anda mais devagar. Não some.
+- **Só o fundo privado em casa.** A obra pública e a do investidor de fora não mudam.
+
+O medo do investidor (`fear_keeps_money`) já reduz o dinheiro livre antes dessa conta: em pânico, as
+parcelas também encolhem.
+
+## A falta funda de luz (chave `deep_power_lack_asks`, desligada)
+
+O retorno de uma usina soma o ganho das fábricas que esperam luz para trocar de método
+(`yearly::waiting_for_power`). Mas uma fábrica só considera o método elétrico se o estado atende pelo
+menos metade da luz pedida (`monthly::method_usable`). Abaixo disso ninguém espera, e a usina perde o
+crédito justamente onde mais falta luz.
+
+Com a chave, nesses estados a fábrica escolhe o método como se a luz bastasse, só para contar como
+pedido. Ela não troca de método enquanto a luz não chega. O pedido segue as mesmas contas de hoje: só
+entra quem ganharia com a troca depois de pagar as máquinas. Precisa de `power_lines`.
+
 ## O vendedor recebe o que se pagou (`seller_gets_what_was_paid`, desligada)
 
 Alguns bens têm mais de um preço no mesmo país: o transporte se acerta por estado (`econ::local`), e a

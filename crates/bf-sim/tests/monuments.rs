@@ -86,6 +86,7 @@ fn a_monument_takes_its_historical_time() {
         public: true,
         points: Fixed::from_int(2600),
         left: Fixed::from_int(2600),
+        unpaid: None,
     };
     let mut m = Market {
         queue: vec![work(0, 7), work(1, 7), work(0, 3)],

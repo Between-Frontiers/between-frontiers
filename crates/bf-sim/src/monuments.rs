@@ -292,6 +292,7 @@ impl MonumentsSetup {
             public: true,
             points: m.points,
             left: m.points,
+            unpaid: None,
         }
     }
 

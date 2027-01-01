@@ -77,6 +77,10 @@
         "laws_take_hold", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
     ],
     left_out: {
+        "works_in_parts":
+            "off until its paired runs of 26 years are read against the criterion set before them (docs/economy.pt-BR.md, \"Obra grande em parcelas\")",
+        "deep_power_lack_asks":
+            "off until measured with works_in_parts, which it needs to pay for the plant it asks for (docs/economy.pt-BR.md, \"A falta funda de luz\")",
         "supply_contracts":
             "over 101 years the world's product ends 8.3% lower on the mean of three pairs (13.3, 3.5 and 7.9), beyond the 7.0% three runs without it differ by; on once the cause is found (docs/trade.pt-BR.md, \"Contratos de fornecimento\")",
         "colony_pace":

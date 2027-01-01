@@ -94,6 +94,8 @@ pub struct Yearly {
     pub if_sold: bool,
     /// `Switches::nuclear_capital` ([`SwitchRule::nuclear_capital`]).
     pub nuclear_capital: bool,
+    /// `Switches::deep_power_lack_asks` ([`SwitchRule::deep_lack`]).
+    pub deep_lack: bool,
     /// ES1 (`Switches::taxes_climb_back`): see `public::yearly_taxes`.
     pub taxes_climb_back: bool,
     /// `Switches::taxes_come_down`: see `public::yearly_taxes`.
@@ -173,6 +175,7 @@ impl System<GameWorld> for Yearly {
                     tractor: self.tractor,
                     if_sold: self.if_sold,
                     nuclear_capital: self.nuclear_capital,
+                    deep_lack: self.deep_lack,
                     // Only with `gradual`, which leaves this branch.
                     weekly_orders: false,
                     state_levels: false,
@@ -562,6 +565,8 @@ pub struct SwitchRule {
     /// `Switches::state_levels_obey`: an order holds for the state's own levels under any law, and
     /// the treasury pays their switch ([`state_switches`]).
     pub state_levels: bool,
+    /// `Switches::deep_power_lack_asks`: a switch the state cannot feed even by half asks for power.
+    pub deep_lack: bool,
 }
 
 /// Whose turn it is to look at the methods.
@@ -616,6 +621,7 @@ impl SwitchRule {
                 && switches.fixed_methods
                 && switches.orders_on_monday,
             state_levels: switches.state_levels_on(),
+            deep_lack: switches.deep_power_lack_asks,
         }
     }
 }
@@ -732,124 +738,140 @@ fn wishes(
     );
     let unsold = rule.if_sold.then(|| unsold(cat, econ));
     // By region: the switch each plant wants, and its gain.
-    let candidates: Vec<Vec<Option<(u8, Fixed)>>> = econ
-        .regions
-        .par_iter()
-        .enumerate()
-        .map(|(ri, r)| {
-            let m = &econ.markets[r.market as usize];
-            // Not its turn: the plants keep their methods.
-            let looks = turn.of(ri);
-            // Transport and power are judged at the state's price and supply.
-            let view = super::local::View::last_week(cat, m, r, &national[r.market as usize])
-                .with_split(cat, super::split::of(&world.split_goods, ri))
-                .with_received(cat, world.sales.of(ri));
-            r.plants
-                .iter()
-                .enumerate()
-                .map(|(i, p)| {
-                    if moves.is_some() {
-                        let country = usize::from(r.market);
-                        let kind = usize::from(p.kind);
-                        return part(ri, i)
-                            .filter(|&(to, _)| {
-                                let to = usize::from(to);
-                                super::monthly::method_usable(
-                                    cat, kind, to, &unlocks, country, &view.buy,
-                                )
-                            })
-                            .map(|(to, _)| (to, MANDATED));
-                    }
-                    if !looks {
-                        return None;
-                    }
-                    let b = &cat.buildings[p.kind as usize];
-                    let wage =
-                        world
-                            .farm_pay
-                            .wage_for(b, usize::from(r.market), wages[r.market as usize]);
-                    let wage = match &relative {
-                        Some(rel) => wage * rel[ri],
-                        None => wage,
-                    };
-                    let tfp = plant_tfp(r, m, b);
-                    let now = &b.methods[p.method as usize];
-                    let family = if rule.family_hours {
-                        now.family_hands()
-                    } else {
-                        0
-                    };
-                    let price = view.plan_price();
-                    let current = now.profit_with_family(&price, tfp, wage, family);
-                    // A method the government fixed (`econ::industry`, M1): the plant moves
-                    // to it whatever it earns, ahead of the market's switches, or keeps its
-                    // method while it cannot run the fixed one.
-                    if let Some(fixed) = super::monthly::fixed_method(
-                        cat,
-                        world,
-                        rule.fixed_methods,
-                        p.kind as usize,
-                        &unlocks,
-                        ri,
-                        &price,
-                        &view.buy,
-                        tfp,
-                        wage,
-                    ) {
-                        return fixed
-                            .filter(|&(mi, _)| mi != p.method)
-                            .filter(|_| turn.orders() || !rule.weekly_orders)
-                            .map(|(mi, _)| (mi, MANDATED));
-                    }
-                    // What no order holds waits for its state's month.
-                    if turn.orders() {
-                        return None;
-                    }
-                    // Nobody modernizes a farm whose harvest finds no buyer.
-                    if unsold
-                        .as_ref()
-                        .is_some_and(|u| u[usize::from(r.market)][usize::from(p.kind)])
-                    {
-                        return None;
-                    }
-                    match best_method_with_family(
-                        cat,
-                        p.kind as usize,
-                        &unlocks,
-                        r.market as usize,
-                        &price,
-                        &view.buy,
-                        tfp,
-                        wage,
-                        family,
-                    ) {
-                        Some((mi, profit))
-                            if mi != p.method
-                                && worth_switching(
-                                    super::monthly::method_score(&b.methods[mi as usize], profit),
-                                    // What stands is paid for: only the new method answers for
-                                    // its capital (`Method::capital`).
-                                    if rule.nuclear_capital {
-                                        current
-                                    } else {
-                                        super::monthly::method_score(now, current)
-                                    },
-                                    rule.real_loss,
-                                )
-                                && super::monthly::pays_wires(
-                                    super::monthly::wires(cat, p.kind as usize, mi, tfp),
-                                    profit - current,
-                                    &econ.markets[r.market as usize],
-                                ) =>
-                        {
-                            Some((mi, profit - current))
+    // With `lit` (the electricity's place among the goods), what those of a state with less than
+    // half the power it asks would want with all of it; the other states' want nothing here.
+    let look = |lit: Option<usize>| -> Vec<Vec<Option<(u8, Fixed)>>> {
+        econ.regions
+            .par_iter()
+            .enumerate()
+            .map(|(ri, r)| {
+                let m = &econ.markets[r.market as usize];
+                // Not its turn: the plants keep their methods.
+                let mut looks = turn.of(ri);
+                // Transport and power are judged at the state's price and supply.
+                let mut view =
+                    super::local::View::last_week(cat, m, r, &national[r.market as usize])
+                        .with_split(cat, super::split::of(&world.split_goods, ri))
+                        .with_received(cat, world.sales.of(ri));
+                if let Some(g) = lit {
+                    looks &= view.buy[g] < Fixed::from_ratio(1, 2);
+                    view.buy[g] = Fixed::ONE;
+                }
+                r.plants
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| {
+                        if moves.is_some() {
+                            let country = usize::from(r.market);
+                            let kind = usize::from(p.kind);
+                            return part(ri, i)
+                                .filter(|&(to, _)| {
+                                    let to = usize::from(to);
+                                    super::monthly::method_usable(
+                                        cat, kind, to, &unlocks, country, &view.buy,
+                                    )
+                                })
+                                .map(|(to, _)| (to, MANDATED));
                         }
-                        _ => None,
-                    }
-                })
-                .collect()
-        })
-        .collect();
+                        if !looks {
+                            return None;
+                        }
+                        let b = &cat.buildings[p.kind as usize];
+                        let wage = world.farm_pay.wage_for(
+                            b,
+                            usize::from(r.market),
+                            wages[r.market as usize],
+                        );
+                        let wage = match &relative {
+                            Some(rel) => wage * rel[ri],
+                            None => wage,
+                        };
+                        let tfp = plant_tfp(r, m, b);
+                        let now = &b.methods[p.method as usize];
+                        let family = if rule.family_hours {
+                            now.family_hands()
+                        } else {
+                            0
+                        };
+                        let price = view.plan_price();
+                        let current = now.profit_with_family(&price, tfp, wage, family);
+                        // A method the government fixed (`econ::industry`, M1): the plant moves
+                        // to it whatever it earns, ahead of the market's switches, or keeps its
+                        // method while it cannot run the fixed one.
+                        if let Some(fixed) = super::monthly::fixed_method(
+                            cat,
+                            world,
+                            rule.fixed_methods,
+                            p.kind as usize,
+                            &unlocks,
+                            ri,
+                            &price,
+                            &view.buy,
+                            tfp,
+                            wage,
+                        ) {
+                            return fixed
+                                .filter(|&(mi, _)| mi != p.method)
+                                .filter(|_| turn.orders() || !rule.weekly_orders)
+                                .map(|(mi, _)| (mi, MANDATED));
+                        }
+                        // What no order holds waits for its state's month.
+                        if turn.orders() {
+                            return None;
+                        }
+                        // Nobody modernizes a farm whose harvest finds no buyer.
+                        if unsold
+                            .as_ref()
+                            .is_some_and(|u| u[usize::from(r.market)][usize::from(p.kind)])
+                        {
+                            return None;
+                        }
+                        match best_method_with_family(
+                            cat,
+                            p.kind as usize,
+                            &unlocks,
+                            r.market as usize,
+                            &price,
+                            &view.buy,
+                            tfp,
+                            wage,
+                            family,
+                        ) {
+                            Some((mi, profit))
+                                if mi != p.method
+                                    && worth_switching(
+                                        super::monthly::method_score(
+                                            &b.methods[mi as usize],
+                                            profit,
+                                        ),
+                                        // What stands is paid for: only the new method answers for
+                                        // its capital (`Method::capital`).
+                                        if rule.nuclear_capital {
+                                            current
+                                        } else {
+                                            super::monthly::method_score(now, current)
+                                        },
+                                        rule.real_loss,
+                                    )
+                                    && super::monthly::pays_wires(
+                                        super::monthly::wires(cat, p.kind as usize, mi, tfp),
+                                        profit - current,
+                                        &econ.markets[r.market as usize],
+                                    ) =>
+                            {
+                                Some((mi, profit - current))
+                            }
+                            _ => None,
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    };
+    let candidates = look(None);
+    let lit = (cat.power_lines.as_deref())
+        .filter(|_| rule.deep_lack && moves.is_none() && !turn.orders())
+        .map(|rules| look(Some(usize::from(cat.local[rules.local_index()]))));
     // What the power lines could bring to the switches a state cannot feed by itself.
     let brought = cat.power_lines.as_deref().map(|rules| {
         let li = rules.local_index();
@@ -898,11 +920,16 @@ fn wishes(
                 (*li, arrives[ri], sent.unwrap_or(Fixed::ZERO))
             });
             let national = &national[r.market as usize];
-            let wanted: Vec<Option<(u8, Fixed)>> = if by_line.is_some() {
+            let mut wanted: Vec<Option<(u8, Fixed)>> = if by_line.is_some() {
                 candidates.clone()
             } else {
                 Vec::new()
             };
+            if let Some(lit) = &lit {
+                for (want, lit) in wanted.iter_mut().zip(&lit[ri]) {
+                    *want = lit.or(*want);
+                }
+            }
             let part = |i| part(ri, i);
             let (methods, held, left) =
                 power_at_hand(cat, r, m, national, by_line, candidates, part);

@@ -64,6 +64,7 @@ pub fn work(
         public: true,
         points,
         left: points,
+        unpaid: None,
     })
 }
 

@@ -31,6 +31,7 @@ fn yearly(d: &GameData, on: bool) -> Yearly {
         real_loss: false,
         if_sold: false,
         nuclear_capital: false,
+        deep_lack: false,
         cat: Arc::clone(&d.catalogue),
         tree: None,
         wage_floor: false,
@@ -264,6 +265,7 @@ fn the_first_builder_goes_up_and_no_money_is_made() {
         public,
         points: Fixed::from_int(60_000),
         left: Fixed::from_int(60_000),
+        unpaid: None,
     };
     let m = &mut w.econ.markets[mi];
     m.queue = vec![project(false)];
@@ -330,6 +332,7 @@ fn the_first_builder_needs_money_materials_and_land() {
             public: false,
             points: Fixed::from_int(60_000),
             left: Fixed::from_int(60_000),
+            unpaid: None,
         }];
         m.buy_ratio.fill(buy);
         m.pool = Fixed::from_int(pool);
@@ -369,6 +372,7 @@ fn a_short_material_does_not_keep_the_first_builder_from_ending() {
         public: false,
         points: Fixed::from_ratio(2_328_729, 10),
         left: Fixed::from_ratio(2_328_729, 10),
+        unpaid: None,
     }];
     m.buy_ratio.fill(Fixed::from_ratio(97, 100));
     m.buy_ratio[cat.good("tools").unwrap() as usize] = Fixed::ZERO;

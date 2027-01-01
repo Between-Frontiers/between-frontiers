@@ -544,8 +544,8 @@ fn lot(
     );
     if ask.top {
         out.lifts = (mine.iter().map(|&i| &queue[i]))
-            .find(|p| p.left < p.points)
-            .map(|p| 1.0 - p.left.to_f64_lossy() / p.points.to_f64_lossy());
+            .find(|p| p.lacking() < p.points)
+            .map(|p| 1.0 - p.lacking().to_f64_lossy() / p.points.to_f64_lossy());
     }
     Some(out)
 }

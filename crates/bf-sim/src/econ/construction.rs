@@ -151,7 +151,7 @@ pub fn deliver(m: &mut Market, share: Fixed, price: Fixed, w: Waiting<'_>) -> De
     }
     let (done, waiting): (Vec<Project>, Vec<Project>) = std::mem::take(&mut m.queue)
         .into_iter()
-        .partition(|p| p.left <= Fixed::ZERO);
+        .partition(|p| p.left <= Fixed::ZERO && p.unpaid.is_none());
     m.queue = waiting;
     out.done = done;
     out
@@ -169,6 +169,7 @@ mod tests {
             public,
             points: Fixed::from_int(points),
             left: Fixed::from_int(points),
+            unpaid: None,
         }
     }
 
@@ -177,6 +178,23 @@ mod tests {
             queue,
             ..Market::empty(0)
         }
+    }
+
+    /// A work whose last parts are still unpaid does not finish when it runs out of points.
+    #[test]
+    fn a_work_with_parts_to_pay_stays_in_the_queue() {
+        let mut p = project(2600, false);
+        p.left = Fixed::ZERO;
+        p.unpaid = Some(crate::econ::state::Unpaid {
+            points: Fixed::from_int(100),
+            goods: Vec::new(),
+            share: Fixed::from_ratio(1, 26),
+            month: Fixed::from_ratio(1, 26),
+            waited: 0,
+        });
+        let mut m = market(vec![p]);
+        let d = deliver(&mut m, Fixed::ONE, Fixed::ONE, Waiting::default());
+        assert!(d.done.is_empty() && m.queue.len() == 1);
     }
 
     #[test]

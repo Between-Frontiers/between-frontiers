@@ -62,6 +62,7 @@ fn switched(d: &GameData, mut w: GameWorld, if_sold: bool) -> (Vec<usize>, Vec<u
             tractor: false,
             if_sold,
             nuclear_capital: false,
+            deep_lack: false,
             state_levels: false,
             weekly_orders: false,
         },
@@ -142,6 +143,7 @@ fn the_bar_is_nine_tenths_of_the_levels_built_and_being_built() {
         public: false,
         points: Fixed::ONE,
         left: Fixed::ONE,
+        unpaid: None,
     });
     assert!(shut(&w, mi));
     // The use and the sales count together.
