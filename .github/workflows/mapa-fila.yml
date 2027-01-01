@@ -9,13 +9,13 @@ env:
   RUSTUP_TOOLCHAIN: 1.100.0
 jobs:
   colonies:
-    name: the Raj without a preference
+    name: the cost in troops to 1961
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: b69254f0048aae5822c4ab61fed50ddf410789bb
+        ref: 4e8941e037fc73afa1f52b4c4b26b188f768862b
         persist-credentials: false
     - uses: dtolnay/rust-toolchain@1.100.0
     - uses: Swatinem/rust-cache@v2
@@ -28,7 +28,7 @@ jobs:
 
         mkdir out
 
-        cargo test --release --locked -p bf-sim --test keep_probe --no-run 2>&1 | tee built.txt
+        cargo test --release --locked -p bf-sim --test press_probe --no-run 2>&1 | tee built.txt
 
         export EXE=$(sed -n ''s/.*Executable.*(\(.*\))$/\1/p'' built.txt); test -x "$EXE"
 
@@ -36,7 +36,7 @@ jobs:
 
         export -f go
 
-        { echo ''go B 0 0 holding_costs_troops off''; echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade on''; echo ''go B 4 0 holding_costs_troops off''; echo ''go B 4 0 holding_costs_troops,own_market_keeps_trade on''; echo ''go B -4 0 holding_costs_troops off''; echo ''go B -4 0 holding_costs_troops,own_market_keeps_trade on''; } > jobs.txt
+        { echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade B''; echo ''go B 0 1 holding_costs_troops,own_market_keeps_trade Boff''; echo ''go B 4 0 holding_costs_troops,own_market_keeps_trade B''; echo ''go B 4 1 holding_costs_troops,own_market_keeps_trade Boff''; echo ''go B -4 0 holding_costs_troops,own_market_keeps_trade B''; echo ''go B -4 1 holding_costs_troops,own_market_keeps_trade Boff''; echo ''go A 0 0 holding_costs_troops,own_market_keeps_trade A''; echo ''go A 0 1 holding_costs_troops,own_market_keeps_trade Aoff''; echo ''go A 4 0 holding_costs_troops,own_market_keeps_trade A''; echo ''go A 4 1 holding_costs_troops,own_market_keeps_trade Aoff''; echo ''go A -4 0 holding_costs_troops,own_market_keeps_trade A''; echo ''go A -4 1 holding_costs_troops,own_market_keeps_trade Aoff''; } > jobs.txt
 
         tr ''\n'' ''\0'' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
 
@@ -49,30 +49,21 @@ jobs:
         name: wake
         path: out
         retention-days: 7
-  tests:
-    name: tests of the switch
+  rd1:
+    name: rd1 hash over 10 years
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
     - uses: actions/checkout@v5
       with:
         ref: 882c945d1bafc70bfcf35228b70137684e8bf776
         persist-credentials: false
     - uses: dtolnay/rust-toolchain@1.100.0
-      with:
-        components: clippy, rustfmt
     - uses: Swatinem/rust-cache@v2
       with:
         shared-key: tests
         save-if: 'false'
-    - name: Format
-      run: cargo fmt --all -- --check
-    - name: Tests
-      if: always()
-      run: cargo test --locked -p bf-sim --no-fail-fast --test own_market_keeps_trade --test holding_costs_troops --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs --test foreign_flow --test foreign_contract
-    - name: Clippy
-      if: always()
-      run: cargo clippy --locked -p bf-sim --all-targets -- -D warnings
+    - run: cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4 | grep 'final hash'
 'on':
   push:
     branches:
