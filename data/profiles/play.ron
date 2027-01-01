@@ -59,7 +59,7 @@
         "payment_within_cash", "country_not_for_sale", "even_peace", "gone_countries_leave", "pact_by_reach", "war_will", "land_price_in_war", "payments_settle", "peace_army_by_class", "peace_army_budget",
         "peace_ask_wait", "peace_request_stays", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
         "law_needs_tech", "nuclear_capital", "tariff_offers", "peace_of_the_war", "mobilization_levels",
-        "peace_refill_by_class", "private_debt", "private_debt_follows", "radium", "rail_by_line", "relations",
+        "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
         "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
         "scorched_earth", "born_volunteers", "secession_debt", "secession_trade",
@@ -77,6 +77,8 @@
         "laws_take_hold", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
     ],
     left_out: {
+        "private_debt_follows":
+            "over 60 years the world's product falls further on the mean of three pairs than three runs without it differ by, in 1950 (0.32% against 0.10%) and in 1960 (3.53% against 2.94%); waits for the single calibration (docs/borders.pt-BR.md, \"Dívida privada na mudança de fronteira\")",
         "supply_contracts":
             "over 101 years the world's product ends 8.3% lower on the mean of three pairs (13.3, 3.5 and 7.9), beyond the 7.0% three runs without it differ by; on once the cause is found (docs/trade.pt-BR.md, \"Contratos de fornecimento\")",
         "colony_pace":

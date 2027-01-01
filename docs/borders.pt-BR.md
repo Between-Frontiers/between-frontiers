@@ -1331,7 +1331,7 @@ A chave fica desligada até a etapa de calibração decidir.
 
 ### Dívida privada na mudança de fronteira (2026-12-31)
 
-A chave é `private_debt_follows`: ligada no `play`, desligada no `rd1`. Precisa de `private_debt`.
+A chave é `private_debt_follows`: desligada no `rd1` e no `play`. Precisa de `private_debt`.
 
 **O defeito.** Toda mudança de dono reparte o fundo de investimento, mas a dívida que o fundo tem com
 quem poupou (`PrivateDebtState::stock`) ficava inteira com o antigo dono. O país que nascia levava o
@@ -1348,6 +1348,21 @@ que saem têm mais parte na renda que na poupança, quem poupa neles passa a rec
 contrário também vale.
 
 A conservação (`borders::Totals`) passa a contar a dívida privada.
+
+**O que foi medido.** `play`, 60 anos, três pares com e sem a chave (empurrões 0, 4 e −4 por mil nos
+fundos). O critério, fixado antes dos pares 4 e −4: a média da diferença do PIB do mundo não pode ser
+queda maior que a distância entre as três rodadas sem a chave (a maior menos a menor), no mesmo ano.
+
+| Ano | Par 0 | Par 4 | Par −4 | Média | Distância | Passa |
+|---|---|---|---|---|---|---|
+| 1940 | −0,33 % | 0,39 % | −0,31 % | −0,08 % | 0,56 % | sim |
+| 1950 | 0,00 % | 0,01 % | −0,98 % | −0,32 % | 0,10 % | não |
+| 1960 | −9,21 % | 0,59 % | −1,96 % | −3,53 % | 2,94 % | não |
+| 1970 | −0,13 % | 2,51 % | −1,02 % | 0,45 % | 3,27 % | sim |
+
+A regra faz o que promete: com ela, nenhuma dívida fica em país extinto nos três pares, e a soma do
+mundo é a mesma antes e depois de cada mudança (conferida nos pares 4 e −4). A causa da queda do PIB
+não foi procurada. Por isso a chave fica fora do `play` até a calibração única.
 
 ### Migração entre a metrópole e a colônia pela distância (NLD4, 2026-12-04)
 
