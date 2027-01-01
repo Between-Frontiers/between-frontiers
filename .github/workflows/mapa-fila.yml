@@ -28,19 +28,23 @@ jobs:
 
         mkdir out
 
+        sed -i ''s|^    let rules = d.rules();|    if env("BF_NO_DIVIDEND") > 0 { d.switches.peace_dividend = false; }\n    println!("DIVIDEND,{}", d.switches.peace_dividend);\n    let rules = d.rules();|'' crates/bf-sim/tests/purse_probe.rs
+
+        grep -q BF_NO_DIVIDEND crates/bf-sim/tests/purse_probe.rs
+
         cargo test --release --locked -p bf-sim --test purse_probe --no-run 2>&1 | tee built.txt
 
         export EXE=$(sed -n ''s/.*Executable.*(\(.*\))$/\1/p'' built.txt); test -x "$EXE"
 
-        go() { BF_CASE=$1 BF_PERTURB_PERMILLE=$2 BF_NO_HOLD=$3 BF_TIRED=0 BF_WITH=$4 $EXE --ignored --nocapture > out/$5.p$2.txt 2> out/$5.p$2.err; }
+        go() { BF_CASE=$1 BF_PERTURB_PERMILLE=$2 BF_NO_HOLD=$3 BF_TIRED=0 BF_WITH=$4 BF_NO_DIVIDEND=$6 $EXE --ignored --nocapture > out/$5.p$2.txt 2> out/$5.p$2.err; }
 
         export -f go
 
-        { echo ''go B 0 0 holding_costs_troops off''; echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade on''; } > jobs.txt
+        { echo ''go B 0 0 holding_costs_troops with 0''; echo ''go B 0 0 holding_costs_troops without 1''; } > jobs.txt
 
         tr ''\n'' ''\0'' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
 
-        grep -c GONE out/*.txt || true
+        grep -H DIVIDEND out/*.txt; grep -c GONE out/*.txt || true
 
         '
     - uses: actions/upload-artifact@v4
