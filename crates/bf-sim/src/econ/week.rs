@@ -1869,13 +1869,18 @@ impl Week {
             .collect();
         let goods: Vec<GoodFlows> = goods.into_iter().flatten().collect();
         // The player's trade, for the screen: no rule reads it.
-        let of_player = world.player.map(|p| {
-            let mut mine = super::trade::PartnerWeek::new(p.index());
-            for f in &goods {
-                mine.take(f.gi, nm, &f.value);
+        // Probe: every pair of three goods, as seller * 256 + buyer.
+        assert!(nm <= 256);
+        let mut mine = super::trade::PartnerWeek::new(0);
+        for f in &goods {
+            if ["rice", "cotton", "cocoa"].contains(&cat.goods[f.gi].key.as_str()) {
+                for &(pair, v) in &f.value {
+                    mine.bought
+                        .push((f.gi as u16, (pair / nm * 256 + pair % nm) as u16, v));
+                }
             }
-            Box::new(mine)
-        });
+        }
+        let of_player = Some(Box::new(mine));
         // The value by pair: one block of goods per thread adds its flows into a table of its own,
         // then the tables add up pair by pair, the pairs in parallel. The same exact sums as one
         // good after the other (integers far from the bounds).

@@ -1011,7 +1011,7 @@ pub struct InvestmentChanges {
 }
 
 /// Value added per level per week at base prices of a method (used for capital cost).
-pub(crate) fn base_value_added(cat: &Catalogue, kind: usize, method: usize) -> Fixed {
+pub fn base_value_added(cat: &Catalogue, kind: usize, method: usize) -> Fixed {
     cat.buildings[kind].methods[method]
         .value_added_at_base(&cat.goods)
         .max(Fixed::ZERO)
