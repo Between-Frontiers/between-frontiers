@@ -1,0 +1,50 @@
+name: Debt offer runs
+on:
+  push:
+    branches: [diag/oferta-divida]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 2, persist-credentials: false }
+      # The tested tree is this commit's parent; only this workflow is added to it.
+      - run: |
+          git rev-parse HEAD^
+          test "$(git diff --name-only HEAD^ HEAD)" = .github/workflows/oferta-divida.yml
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      - uses: actions/upload-artifact@v4
+        with: { name: bf-bench, path: target/release/bf-bench }
+  run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: rd1-10, args: "--profile rd1 --years 10", hash: 7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68 }
+          - { nome: rd1-101, args: "--profile rd1 --years 101", hash: 5e00c221fd5afa18f3af4eff933d4a6651fe772a7fc1289ffee852eda099de5d }
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: bf-bench, path: bin }
+      - run: |
+          chmod +x bin/bf-bench
+          n="${{ matrix.nudge }}"; if [ -n "$n" ] && [ "$n" != 0 ]; then export BF_PERTURB_PERMILLE=$n; fi
+          ./bin/bf-bench --game ${{ matrix.args }} --out rep.json --history-out history.json > log 2>&1 || { tail -40 log; exit 1; }
+          tail -n 25 log; grep -oE '"final_hash": *"[0-9a-f]+' rep.json; zstd -q --rm history.json
+          h="${{ matrix.hash }}"; [ -z "$h" ] || grep -q "\"final_hash\": *\"$h" rep.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oferta-${{ matrix.nome }}
+          path: |
+            rep.json
+            log
+            history.json.zst
