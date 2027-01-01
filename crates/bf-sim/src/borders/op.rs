@@ -849,6 +849,25 @@ fn shift(from: &mut Fixed, to: &mut Fixed, share: Fixed) {
 /// Moves `share` of market `from`'s investment fund to market `to` and, with
 /// `BorderRules::private_debt_follows`, the same share of what the fund owes the savers.
 fn move_fund(world: &mut GameWorld, rules: &BorderRules, from: usize, to: usize, share: Fixed) {
+    let sum = |w: &GameWorld| w.private_debt.stock.iter().fold(Fixed::ZERO, |s, x| s + *x);
+    let before = sum(world);
+    move_fund_now(world, rules, from, to, share);
+    if let Ok(path) = std::env::var("BF_BORDER_DEBT") {
+        use std::io::Write as _;
+        let after = sum(world);
+        let line = format!("sum,{before},{after},{}", after - before);
+        let f = std::fs::OpenOptions::new().create(true).append(true).open(path);
+        let _ = f.and_then(|mut f| writeln!(f, "{line}"));
+    }
+}
+
+fn move_fund_now(
+    world: &mut GameWorld,
+    rules: &BorderRules,
+    from: usize,
+    to: usize,
+    share: Fixed,
+) {
     let (a, b) = two(&mut world.econ.markets, from, to);
     shift(&mut a.pool, &mut b.pool, share);
     if let Ok(path) = std::env::var("BF_BORDER_DEBT") {
