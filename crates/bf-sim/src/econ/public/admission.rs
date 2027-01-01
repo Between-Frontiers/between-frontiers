@@ -153,7 +153,7 @@ impl Decision {
         } else {
             cat.buildings[self.kind].key.as_str()
         };
-        writeln!(MONTHS.lock().unwrap(),"{},{},{},{},{},{},{},{},{},{},{},{why},{name},{},{},{},{},{},{},{},{},{},{},{weight},{total},{},{},{},{}",
+        writeln!(MONTHS.lock().unwrap(),"{},{},{},{},{},{},{},{},{},{},{},{why},{name},{},{},{},{},{},{},{},{},{},{weight},{total},{},{},{},{}",
             self.date,self.area,self.sites,self.levels,self.demand,self.cap,self.tested,admitted,self.denials,unmet,self.exception,
             self.cost,self.at,self.other_fits,self.spent,self.queued,self.waiting,budget.raw(),allocation.raw(),left.raw(),
             credit.raw(),starts.raw(),reserve.raw(),dividend.raw()).unwrap();
