@@ -512,6 +512,7 @@ fn purchase_case(mille: u16, capacity: F, war: bool) -> Plan {
     m.budget.revenue_avg = n(87);
     let mut p = Plan {
         bills: bills(),
+        player_order: true,
         account: BudgetAccount {
             recent: n(87),
             ..Default::default()
@@ -554,6 +555,7 @@ fn d3_without_spare_credit_keeps_the_rule_and_both_works_envelopes() {
         m.levers.purchases = Some(level);
         let mut p = Plan {
             bills: bills(),
+            player_order: true,
             account: BudgetAccount {
                 recent: n(157),
                 ..Default::default()
@@ -694,4 +696,63 @@ fn a_year_of_idle_works_cannot_raise_d3_demand() {
         }
         assert_eq!(cash[0] - cash[1], n(20 * week));
     }
+}
+
+#[test]
+fn routine_extras_follow_receipts_without_cutting_funded_starts_or_normal_goods() {
+    // The same 232 with different sources. With 211 in taxes only 11 of the
+    // 21 left after normal purchases can be spent after ongoing works.
+    for (credit, extra) in [(0, 30), (21, 11), (42, 0), (70, 0)] {
+        let p = basket_case(100, n(0), n(credit));
+        assert_eq!(p.civil, n(60 + extra));
+        assert_eq!((p.want(), p.account.starts), (n(10), n(2)));
+        assert_eq!(p.account.pay, F::ONE);
+    }
+}
+
+#[test]
+fn a_cabinet_raise_cannot_spend_credit_as_an_explicit_player_order() {
+    for (player_order, war, expected) in
+        [(false, false, 60), (true, false, 110), (false, true, 110)]
+    {
+        let mut m = Market::empty(0);
+        m.budget.revenue_avg = n(185);
+        m.levers.purchases = Some(1500);
+        let mut p = Plan {
+            bills: Bills { war, ..bills() },
+            credit: n(70),
+            rule_credit: n(70),
+            account: BudgetAccount {
+                recent: n(185),
+                ..Default::default()
+            },
+            player_order,
+            ..Default::default()
+        };
+        p.allocate(&m, F::ONE);
+        assert_eq!(p.civil, n(expected));
+        assert_eq!(p.account.starts, n(20));
+    }
+}
+
+#[test]
+fn a_crisis_order_can_still_draw_on_credit_before_routine_goods() {
+    let mut m = Market::empty(0);
+    m.budget.revenue_avg = n(185);
+    m.queue = vec![work(0, 260)];
+    let mut p = Plan {
+        bills: bills(),
+        credit: n(21),
+        rule_credit: n(21),
+        works: Works::new(&m, Default::default(), None),
+        account: BudgetAccount {
+            recent: n(185),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    p.works.public[0].crisis = true;
+    p.works.crisis_credit = n(4);
+    p.allocate(&m, F::ONE);
+    assert_eq!((p.account.starts, p.want(), p.civil), (n(6), n(10), n(60)));
 }
