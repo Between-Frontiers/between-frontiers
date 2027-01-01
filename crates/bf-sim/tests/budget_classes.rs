@@ -240,3 +240,23 @@ fn measure_budget_classes() {
         );
     }
 }
+
+#[test]
+fn defence_and_the_peace_dividend_read_the_appropriated_basket() {
+    let data = play(true);
+    let mut m = bf_sim::econ::Market::empty(0);
+    m.budget.class_pay = Some(Fixed::ONE);
+    m.budget.class_basket = Some(Fixed::from_int(100));
+    m.levers.military = Some(400);
+    for works in [0, 100] {
+        m.budget.works = Fixed::from_int(works);
+        assert_eq!(
+            public::military_room(&m, &data.catalogue),
+            Fixed::from_int(40)
+        );
+        assert_eq!(
+            public::peace_dividend(&m, &data.catalogue, Fixed::from_int(50)),
+            Fixed::from_int(10)
+        );
+    }
+}

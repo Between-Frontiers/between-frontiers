@@ -621,3 +621,77 @@ fn laboratory_orders_are_neither_nuclear_nor_retooling_purchases() {
     plan.fund_orders(&mut orders, 1, 2);
     assert_eq!(orders, [(1, n(5)), (2, n(10)), (3, n(2))]);
 }
+
+fn basket_case(share: i64, dividend: F, credit: F) -> Plan {
+    // 145 protected (10 military), 45 normal and 42 left including 10 ongoing.
+    // 30 for extras, 2 for starts, 100 for the entire D3 basket.
+    let mut m = Market::empty(0);
+    m.queue = vec![work(0, 120)];
+    m.budget.revenue_avg = n(232) - credit;
+    let mut p = Plan {
+        bills: Bills {
+            military: n(10),
+            ..bills()
+        },
+        works: Works::new(&m, Default::default(), None),
+        account: BudgetAccount {
+            recent: m.budget.revenue_avg,
+            ..Default::default()
+        },
+        military_share: share,
+        dividend,
+        credit,
+        rule_credit: credit,
+        ..Default::default()
+    };
+    p.allocate(&m, F::ONE);
+    p
+}
+
+#[test]
+fn d3_reserves_only_the_unordered_military_share_and_keeps_the_dividend() {
+    for (share, dividend, civil) in [
+        (100, 0, 90),
+        (400, 0, 60),
+        (100, 12, 78),
+        (800, 15, 60),
+        (50, 0, 90),
+    ] {
+        let p = basket_case(share, n(dividend), n(0));
+        assert_eq!(p.account.basket, Some(n(100)));
+        assert_eq!(p.civil, n(civil));
+        assert_eq!(p.bills.military * p.commitment, n(10));
+        assert_eq!((p.want(), p.account.starts), (n(10), n(2)));
+        assert_eq!(p.account.pay, F::ONE);
+    }
+}
+
+#[test]
+fn a_year_of_idle_works_cannot_raise_d3_demand() {
+    let mut cash = [F::ZERO; 2];
+    let mut m = Market::empty(0);
+    m.budget.revenue_avg = n(255);
+    m.queue = vec![work(0, 260), work(1, 260), work(0, 260), work(1, 260)];
+    let mut markets = [m.clone(), m];
+    for week in 1..=52 {
+        for (i, stopped) in [true, false].into_iter().enumerate() {
+            let m = &mut markets[i];
+            m.treasury = cash[i];
+            let mut p = Plan {
+                bills: bills(),
+                military_share: 200,
+                works: Works::new(m, construction::Waiting::new(Some(&[stopped; 2])), None),
+                account: BudgetAccount {
+                    recent: n(255),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            p.allocate(m, F::ONE);
+            assert_eq!(p.civil, n(92));
+            let cost = p.deliver(m, F::ONE, F::ONE).public_cost;
+            cash[i] += n(255) - n(125) - p.civil - cost;
+        }
+        assert_eq!(cash[0] - cash[1], n(20 * week));
+    }
+}
