@@ -721,7 +721,7 @@ fn a_new_country_takes_its_share_of_the_private_debt() {
     assert_eq!(owed(&w, sov) + owed(&w, ukr), whole);
 
     let rule = data().private_debt.clone().expect("private_debt.ron");
-    let mut paid = |w: &mut GameWorld, cs: &[usize]| {
+    let paid = |w: &mut GameWorld, cs: &[usize]| {
         bf_sim::econ::private_debt::week(&rule, &mut w.private_debt, &mut w.econ, &[]);
         cs.iter().fold([Fixed::ZERO; 3], |x, &c| {
             let (interest, principal, arrears) = w.private_debt.paid[c];
