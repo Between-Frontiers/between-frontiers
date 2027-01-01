@@ -9,13 +9,13 @@ env:
   RUSTUP_TOOLCHAIN: 1.100.0
 jobs:
   colonies:
-    name: who presses the metropoles, to 1961
+    name: the British output of 1949, by part
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: 5323c6515dcf069225c114085007605239b56a41
+        ref: 4fe8e2d6a4cf2ed7770fe17b2eae4b9a636118e4
         persist-credentials: false
     - uses: dtolnay/rust-toolchain@1.100.0
     - uses: Swatinem/rust-cache@v2
@@ -28,7 +28,7 @@ jobs:
 
         mkdir out
 
-        cargo test --release --locked -p bf-sim --test press_probe --no-run 2>&1 | tee built.txt
+        cargo test --release --locked -p bf-sim --test gdp_probe --no-run 2>&1 | tee built.txt
 
         export EXE=$(sed -n ''s/.*Executable.*(\(.*\))$/\1/p'' built.txt); test -x "$EXE"
 
@@ -36,7 +36,7 @@ jobs:
 
         export -f go
 
-        { echo ''go B 0 0 0 B''; echo ''go B 0 1 0 Boff''; echo ''go B 0 0 10 B10''; } > jobs.txt
+        { echo ''go B 0 0 0 B''; echo ''go B 0 1 0 Boff''; echo ''go A 0 0 0 A''; } > jobs.txt
 
         tr ''\n'' ''\0'' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
 
