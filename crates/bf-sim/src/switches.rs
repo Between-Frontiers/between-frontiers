@@ -1306,6 +1306,12 @@ rules! {
         /// powers ends or one falls, and the hostility between them rises. Off: no rivalry is kept.
         Experiment power_rivalry = false,
             "Duas grandes potências de regimes opostos e tamanho próximo viram rivais ao longo de 10 anos depois que acaba uma guerra entre grandes potências ou que uma delas cai, e a hostilidade entre as duas sobe. A rivalidade se desfaz no mesmo ritmo quando um dos lados muda de regime, fica para trás ou assina um acordo com o outro.";
+        /// The private debt goes with the fund that owes it (docs/borders.pt-BR.md, "Dívida privada
+        /// na mudança de fronteira"): when land changes owner, the same share of the debt as of the
+        /// investment fund, all of it at an annexation. Needs `private_debt`; read with the rules
+        /// (`GameData::rules_with`). Off: the debt stays with the old owner, even one that is gone.
+        Experiment private_debt_follows = false,
+            "Quando um território muda de dono, a dívida privada vai junto com o fundo de investimento, na mesma proporção: o país que nasce leva a parte dele e a anexação leva tudo. Precisa de `private_debt`. Desligada, a dívida fica com o antigo dono, mesmo que ele tenha deixado de existir.";
         /// The relations' measures (`relations`, docs/ai.pt-BR.md, slice 1): power (the CINC),
         /// lost territory, hostility by pair, threat and role, read only, for the interface. Read
         /// at load (`data/diplomacy/relations.ron`). Off: not loaded.

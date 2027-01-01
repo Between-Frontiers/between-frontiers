@@ -649,6 +649,163 @@ fn a_dissolution_ends_the_country_and_conserves() {
     assert_eq!(w.borders.changes.last().unwrap().ended, Some(yug_ix as u16));
 }
 
+/// The rules with the private debt going with the fund, or not.
+fn private_debt_rules(on: bool) -> std::sync::Arc<op::BorderRules> {
+    let mut switches = bf_sim::game::Switches::shipped();
+    switches.private_debt_follows = on;
+    let rules = data().rules_with(switches).borders.expect("border rules");
+    assert_eq!(rules.private_debt_follows, on);
+    rules
+}
+
+/// The world with every fund owing the savers twice what it holds and one thousand more.
+fn indebted() -> GameWorld {
+    let mut w = world();
+    w.private_debt.stock = (w.econ.markets.iter())
+        .map(|m| m.pool.max(Fixed::ZERO) * 2 + Fixed::from_int(1_000))
+        .collect();
+    w
+}
+
+fn owed(w: &GameWorld, c: usize) -> Fixed {
+    w.private_debt.stock.get(c).copied().unwrap_or(Fixed::ZERO)
+}
+
+/// Runs one operation with the private debt following the fund: the world owes as much as
+/// before and no saver's money moves.
+fn run_indebted(w: &mut GameWorld, op: Operation) {
+    let savings = |w: &GameWorld| -> Vec<Fixed> {
+        let pops = w.econ.regions.iter().flat_map(|r| &r.pops);
+        pops.map(|p| p.savings).collect()
+    };
+    let (before, saved, done) = (Totals::of(w), savings(w), w.borders.changes.len());
+    assert!(before.private_debt > Fixed::ZERO);
+    w.borders.pending = vec![op];
+    op::run_pending(w, &private_debt_rules(true), Date::new(1925, 2, 1));
+    assert!(w.borders.refused.is_empty(), "{:?}", w.borders.refused);
+    assert_eq!(w.borders.changes.len(), done + 1);
+    let after = Totals::of(w);
+    assert_eq!(after.private_debt, before.private_debt, "the world's debt");
+    assert_eq!(after.pool, before.pool, "the world's funds");
+    assert_eq!(savings(w), saved, "the savers' money");
+}
+
+const UKRAINE: &[&str] = &["UKR-05", "UKR-09", "UKR-12"];
+
+fn ukraine() -> Operation {
+    Operation::Secede {
+        from: "SOV".into(),
+        states: s(UKRAINE),
+        tag: "UKR".into(),
+        overlord: None,
+        signatories: Vec::new(),
+        terms: Terms::default(),
+    }
+}
+
+/// `Switches::private_debt_follows`: a country that is born takes of the debt the share it takes
+/// of the fund, and in the week after the two funds together pay the savers what the one fund
+/// would.
+#[test]
+fn a_new_country_takes_its_share_of_the_private_debt() {
+    let mut w = indebted();
+    let sov = ix(&w, "SOV");
+    let whole = owed(&w, sov);
+    let preview = op::preview(&w, &data().border_rules, sov, &s(UKRAINE)).expect("preview");
+    let share = preview.fund_share;
+    assert!(share > Fixed::ZERO && share < Fixed::ONE);
+    let mut one = w.clone();
+    run_indebted(&mut w, ukraine());
+    let ukr = ix(&w, "UKR");
+    assert_eq!(owed(&w, ukr), whole * share);
+    assert_eq!(owed(&w, sov) + owed(&w, ukr), whole);
+
+    let rule = data().private_debt.clone().expect("private_debt.ron");
+    let paid = |w: &mut GameWorld, cs: &[usize]| {
+        bf_sim::econ::private_debt::week(&rule, &mut w.private_debt, &mut w.econ, &[]);
+        cs.iter().fold([Fixed::ZERO; 3], |x, &c| {
+            let (interest, principal, arrears) = w.private_debt.paid[c];
+            [x[0] + interest, x[1] + principal, x[2] + arrears]
+        })
+    };
+    let (a, b) = (paid(&mut one, &[sov]), paid(&mut w, &[sov, ukr]));
+    for (x, y) in a.iter().zip(&b) {
+        assert!((*x - *y).abs() <= Fixed::from_raw(8), "{a:?} against {b:?}");
+    }
+    assert!(a[0] > Fixed::ZERO, "the fund pays interest");
+}
+
+/// Off, as before: the debt of the land that leaves stays with the old owner.
+#[test]
+fn without_the_switch_the_private_debt_stays() {
+    let mut w = indebted();
+    let stock = w.private_debt.stock.clone();
+    w.borders.pending = vec![ukraine()];
+    op::run_pending(&mut w, &private_debt_rules(false), Date::new(1925, 2, 1));
+    assert!(w.borders.refused.is_empty(), "{:?}", w.borders.refused);
+    assert_eq!(w.private_debt.stock, stock);
+}
+
+/// A cession moves the share of the fund; an annexation joins the two debts and leaves none with
+/// the country that ended; a dissolution leaves all of it with the heirs.
+#[test]
+fn the_private_debt_goes_with_the_fund_in_every_operation() {
+    let mut w = indebted();
+    let (gbr, fra) = (ix(&w, "GBR"), ix(&w, "FRA"));
+    let (before, both) = (owed(&w, fra), owed(&w, gbr) + owed(&w, fra));
+    run_indebted(
+        &mut w,
+        Operation::Transfer {
+            from: "GBR".into(),
+            to: "FRA".into(),
+            states: s(&["GMB"]),
+            colony: None,
+            terms: Terms::default(),
+        },
+    );
+    assert!(owed(&w, fra) > before);
+    assert_eq!(owed(&w, gbr) + owed(&w, fra), both);
+
+    let (aut, ger) = (ix(&w, "AUT"), ix(&w, "GER"));
+    let joined = owed(&w, aut) + owed(&w, ger);
+    run_indebted(
+        &mut w,
+        Operation::Annex {
+            from: "AUT".into(),
+            into: "GER".into(),
+            colony: false,
+            terms: Terms::default(),
+        },
+    );
+    assert_eq!(owed(&w, aut), Fixed::ZERO);
+    assert_eq!(owed(&w, ger), joined);
+
+    let yug = ix(&w, "YUG");
+    let whole = owed(&w, yug);
+    let states: Vec<String> = (data().map.states.iter())
+        .filter(|s| s.owner == "YUG")
+        .map(|s| s.key.clone())
+        .collect();
+    let (a, b) = states.split_at(states.len() / 2);
+    let heir = |tag: &str, states: &[String]| bf_sim::borders::Heir {
+        tag: tag.into(),
+        states: states.to_vec(),
+        overlord: None,
+    };
+    run_indebted(
+        &mut w,
+        Operation::Dissolve {
+            from: "YUG".into(),
+            heirs: vec![heir("HRV", a), heir("SCG", b)],
+            terms: Terms::default(),
+        },
+    );
+    assert_eq!(owed(&w, yug), Fixed::ZERO);
+    let (hrv, scg) = (owed(&w, ix(&w, "HRV")), owed(&w, ix(&w, "SCG")));
+    assert!(hrv > Fixed::ZERO && scg > Fixed::ZERO);
+    assert_eq!(hrv + scg, whole);
+}
+
 /// The grade of a subject (`BorderRules::subject_of`): read from the scenario until the first
 /// operation; a subject that changes overlord keeps it, a sovereign country made a subject is a
 /// protectorate.
