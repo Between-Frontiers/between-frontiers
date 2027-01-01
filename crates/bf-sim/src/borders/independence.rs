@@ -437,7 +437,7 @@ pub(crate) fn cause(
             }
             _ => b,
         };
-        let mg = value.map_or(0, |v| margin(b, v, m.range()));
+        let mg = value.map_or(0, |v| margin(b, v, kind.range(i)));
         if mg > 0 && slowed.is_some_and(|(d, _)| matches!(m, Measure::Effect(e) if e == d)) {
             continue;
         }
@@ -2042,6 +2042,7 @@ mod community_tests {
                 Measure::Indicator(indicator_index("literacy").unwrap() as u8),
                 Bound::AtLeast(100),
             )],
+            full: Vec::new(),
             growth: 40,
             persistence: 60,
         }

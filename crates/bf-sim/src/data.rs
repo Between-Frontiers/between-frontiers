@@ -159,6 +159,9 @@ pub struct GameData {
     /// How long a law takes (`data/politics/bills.ron`); read only with
     /// `Switches::law_takes_time`.
     pub bills: Option<crate::bills::BillsFile>,
+    /// How a law is voted and the seats of 1925 (`data/politics/house.ron`,
+    /// `data/scenario/1925/house.ron`); read only with `Switches::laws_need_votes`.
+    pub house: Option<(crate::house::HouseFile, crate::house::SeatsFile)>,
     /// What a decree costs and when it is voted (`data/politics/decrees.ron`); read only with
     /// `Switches::rule_by_decree`.
     pub decrees: Option<crate::decrees::DecreesFile>,
@@ -1119,6 +1122,7 @@ impl GameData {
                 switches.banking_law,
                 switches.unemployment_law_apart,
                 switches.anti_war,
+                switches.cause_full_mark,
             );
             let mut politics = Politics::build(
                 &laws,
@@ -1194,6 +1198,8 @@ impl GameData {
         let governing = optional(&data.join("politics/governing.ron"))?
             .zip(optional(&scenario.join("governing.ron"))?);
         let bills = optional(&data.join("politics/bills.ron"))?;
+        let house =
+            optional(&data.join("politics/house.ron"))?.zip(optional(&scenario.join("house.ron"))?);
         let decrees = optional(&data.join("politics/decrees.ron"))?;
         let decisions =
             optional::<crate::decisions::DecisionRules>(&data.join("politics/decisions.ron"))?;
@@ -1410,6 +1416,7 @@ impl GameData {
             programmes,
             governing,
             bills,
+            house,
             decrees,
             decisions: decisions.map(Arc::new),
             rollout,
@@ -2789,7 +2796,8 @@ impl GameData {
         let start = crate::history_entries::parse_date(&self.countries.start_date)?;
         let setup =
             (self.programmes.as_ref()?).resolve(self.politics.as_deref()?, characters, start);
-        Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
+        let setup = setup.unwrap_or_else(|e| panic!("{e}"));
+        Some(Arc::new(setup.at_once(switches.street_regime_at_once)))
     }
 
     /// Who governs (`Switches::who_governs`). A name the data lacks is an error of the files, which
@@ -2817,8 +2825,17 @@ impl GameData {
         if !switches.law_takes_time || !switches.who_governs {
             return None;
         }
-        let setup = self.bills.as_ref()?.resolve(self.politics.as_deref()?);
-        Some(Arc::new(setup.unwrap_or_else(|e| panic!("bills.ron: {e}"))))
+        let p = self.politics.as_deref()?;
+        let setup = self.bills.as_ref()?.resolve(p);
+        let mut setup = setup.unwrap_or_else(|e| panic!("bills.ron: {e}"));
+        // An error of the file is caught by `tests/laws_need_votes.rs`.
+        if switches.laws_need_votes
+            && let (Some((house, seats)), Some((who, _))) = (&self.house, &self.governing)
+        {
+            let house = house.resolve(seats, who.discontent, p);
+            setup.house = Some(house.unwrap_or_else(|e| panic!("house.ron: {e}")));
+        }
+        Some(Arc::new(setup))
     }
 
     /// Ruling by decree (`Switches::rule_by_decree`); none without the laws that take time. An error

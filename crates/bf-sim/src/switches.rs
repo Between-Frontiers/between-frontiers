@@ -750,6 +750,12 @@ rules! {
         /// (`crate::remainders`, docs/rounding.pt-BR.md). Off: they are dropped, and small territories lose few people.
         Experiment carry_vital_rest = false,
             "A fração de nascimento e de morte de cada mês fica para o mês seguinte. Desligada, ela se perde, e em território de poucos milhares de pessoas morre gente de menos.";
+        /// Each condition of a movement's cause may say where it already holds in full
+        /// (`politics::FullMarks`, docs/politics.pt-BR.md, "Onde a condição já é plena"), short of the
+        /// end of its range, and the movement may then grow faster. Only the revisionists have marks.
+        /// Read at load. Off: a condition holds in full only at the end of its range.
+        Experiment cause_full_mark = false,
+            "Cada condição de um movimento diz onde já vale por inteiro. No revisionismo, perder terra com 10 % do povo e ter 25 % de desempregados já é a força toda, e o movimento cresce até 15 pontos por ano. Desligada, a força toda só viria com o país inteiro perdido e todos sem emprego, e o movimento quase não cresce.";
         /// H7, historical characters (`characters`, `data/history/characters.ron`,
         /// `docs/history-rails.pt-BR.md`): each appears with a chance of 1/24 a month in its window
         /// while its condition holds, dies with its country's mortality, and a head of government
@@ -835,6 +841,14 @@ rules! {
         /// as they are. Needs `who_governs`. Off: a law is in force the next day.
         Experiment law_takes_time = false,
             "Lei que leva tempo: a lei que o jogador pede vira uma proposta, uma por vez. O prazo depende da forma de governo, da legitimidade e da divisão de quem governa, e é refeito no dia 1 de cada mês; uma emergência ligada ao assunto apressa a lei que tem apoio. No fim há votação: com apoio de zero ou mais a lei entra, com menos ela cai e o assunto descansa dois anos. A forma de governo continua imediata, e os países sem jogador não mudam. Precisa de quem governa. Desligada, a lei pedida vale no dia seguinte.";
+        /// A bill of the player's is voted by a house, where there is a vote (`crate::house`,
+        /// `data/politics/house.ron`, docs/politics.pt-BR.md, "Votos, coalizão e negociação"): the
+        /// interest groups split between the government's bench and the others, a government short of
+        /// half the house may take in partners, and votes are won with promises that bind for two
+        /// years. The countries without a vote, or without a player, stay as they are. Needs
+        /// `law_takes_time`. Off: a bill passes when the support for it is zero or more.
+        Experiment laws_need_votes = false,
+            "Votos, coalizão e negociação: no país de quem joga, onde há voto, uma lei só passa com metade dos votos dados e 10 % da casa; mudança profunda pede 67 % e 33 %. Sentam com o governo 90 % do peso de cada grupo que governa e 20 % do de cada grupo de fora. O jogador vê os votos que faltam, promete obras, imposto, lei ou lugar no governo a até dois grupos por lei, e escolhe parceiros ou governa em minoria. Promessa quebrada tira 5 pontos de legitimidade e fecha a conversa com o grupo por cinco anos. Precisa de quem governa por grupos e do prazo das leis. Desligada, ou onde ninguém vota, a lei segue só o prazo.";
         /// The laws of land tenure, of the ownership of industry and of the civil service take hold
         /// little by little (`crate::rollout`, `data/politics/rollout.ron`, docs/politics.pt-BR.md, "Lei
         /// que entra aos poucos"): the country keeps the part of it under each law, and the economy reads
@@ -930,6 +944,12 @@ rules! {
         /// reckoned every month. Only a reading: nothing acts on it. Off: nothing is reckoned.
         Experiment state_tension = false,
             "Tensão por estado: todo mês o jogo mede quanto o povo de cada estado tem motivo para se revoltar, de 0 a 1000, e por quê: fome, terra, leis que discriminam, governo sem legitimidade, impostos, guerra que vai mal, homens em armas e vizinhos revoltados. A tensão sobe mais depressa do que desce. É só leitura: nada no jogo muda por causa dela. Desligada, nada é medido.";
+        /// A form of government a movement brings enacts, the January after, every law of its
+        /// programme already open to it (`crate::programmes`, docs/politics.pt-BR.md, "Programa de
+        /// governo"); the laws that wait for a settled government still wait. Needs
+        /// `government_programmes`. Off: one law at a time, at the programme's pace.
+        Experiment street_regime_at_once = false,
+            "Quando um movimento de rua derruba a forma de governo, o regime novo aprova de uma vez, no janeiro seguinte, todas as leis do programa dele que já pode aprovar. As que esperam um governo consolidado continuam esperando. Precisa da chave `government_programmes`. Desligada, sai uma lei por vez, no ritmo do programa.";
         /// Technologies the state orders, and public programmes for the practices
         /// (`crate::tech_orders`, `data/research/orders.ron`, docs/research.pt-BR.md, "Encomenda
         /// tecnológica"): a share of GDP and part of the country's researchers take one technology to

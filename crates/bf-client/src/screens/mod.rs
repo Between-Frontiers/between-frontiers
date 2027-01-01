@@ -40,6 +40,7 @@ pub mod keys_sheet;
 pub mod law_decree;
 pub mod law_hold;
 pub mod law_term;
+pub mod law_votes;
 pub mod laws;
 pub mod ledger;
 pub mod lens_panel;

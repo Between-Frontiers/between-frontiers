@@ -25,6 +25,7 @@ use bf_sim::scenario::CountriesFile;
 use laplace_schelling::calendar::Date;
 
 use crate::governing_view::{self, Board};
+use crate::house_view::Chamber;
 
 /// The player's politics, copied out of the world for the interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +52,8 @@ pub struct Live {
     pub locked: Vec<(u16, String, &'static str)>,
     /// The laws that take time (`law_takes_time`, [`Live::terms`]); `None` with the switch off.
     pub bills: Option<Bills>,
+    /// The house that votes them (`laws_need_votes`, [`Live::terms`]); `None` where there is none.
+    pub house: Option<Chamber>,
     /// Ruling by decree (`rule_by_decree`, [`Live::by_decree`]); `None` with the switch off.
     pub decrees: Option<Decrees>,
     /// How each law takes hold (`laws_take_hold`, [`Live::held`]); `None` with the switch off.
@@ -156,6 +159,7 @@ impl Live {
             changes: p.law_changes(c).cloned().collect(),
             locked: Vec::new(),
             bills: None,
+            house: None,
             decrees: None,
             holding: None,
             taxes: p.taxes.get(c).copied(),
@@ -204,6 +208,7 @@ impl Live {
             open: world.bills.of(c).cloned(),
             rests: world.bills.rests.iter().filter(resting).cloned().collect(),
         });
+        self.house = Chamber::read(world, politics, (bills, governing), c, date);
         self
     }
 
@@ -363,6 +368,7 @@ impl Catalogue {
             switches.banking_law,
             switches.unemployment_law_apart,
             switches.anti_war,
+            switches.cause_full_mark,
         );
         let politics = Politics::build(
             &laws,
@@ -808,6 +814,11 @@ impl LawsView {
         self.live.as_ref()?.bills.as_ref()
     }
 
+    /// The house that votes the laws of the country.
+    pub fn house(&self) -> Option<&Chamber> {
+        self.live.as_ref()?.house.as_ref()
+    }
+
     /// The bill for `law`, on its way.
     pub fn underway(&self, law: usize) -> Option<&Bill> {
         let bill = self.bills()?.open.as_ref();
@@ -1051,6 +1062,7 @@ mod tests {
             changes: Vec::new(),
             locked: Vec::new(),
             bills: None,
+            house: None,
             decrees: None,
             holding: None,
             taxes: None,
@@ -1089,6 +1101,7 @@ mod tests {
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), "prototype")],
             bills: None,
+            house: None,
             decrees: None,
             holding: None,
             taxes: None,
@@ -1210,6 +1223,7 @@ mod tests {
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), "prototype")],
             bills: None,
+            house: None,
             decrees: None,
             holding: None,
             taxes: None,

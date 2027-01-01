@@ -74,7 +74,7 @@
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
         "generation_choice", "first_year_trade", "march_to_the_line",
-        "laws_take_hold", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
+        "laws_take_hold", "laws_need_votes", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
     ],
     left_out: {
         "supply_contracts":
@@ -87,6 +87,10 @@
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "civil_war_any":
             "nearly every civil war ends after 57 days, the rebels giving up on the balance of strength alone; on once that is mended (docs/war.pt-BR.md, \"Guerra civil em qualquer país\")",
+        "cause_full_mark":
+            "passed its own measure (imposed crisis, three nudges); on together with the sides of the people, which will count the same joblessness (docs/politics.pt-BR.md, \"Onde a condição já é plena\")",
+        "street_regime_at_once":
+            "tested alone; on once a crisis can bring the regime down, which no rule does yet (docs/politics.pt-BR.md, \"Programa de governo\")",
         "state_tension":
             "on with the map lens that shows it (docs/politics.pt-BR.md, \"Tensão por estado\")",
         "legitimacy_at_home":
