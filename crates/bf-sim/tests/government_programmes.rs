@@ -30,13 +30,15 @@ fn index(w: &GameWorld, tag: &str) -> usize {
 /// The world of 10 January 1925, with the heads of government of the start in office.
 fn seated() -> &'static GameWorld {
     static WORLD: OnceLock<GameWorld> = OnceLock::new();
-    WORLD.get_or_init(|| {
-        let d = data();
-        let start = Date::new(1925, 1, 1);
-        let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
-        s.sim.run_until(Date::new(1925, 1, 10));
-        s.world().clone()
-    })
+    WORLD.get_or_init(|| seated_of(data()))
+}
+
+/// [`seated`] by the rules of `d`, which may have laws of their own.
+fn seated_of(d: &GameData) -> GameWorld {
+    let start = Date::new(1925, 1, 1);
+    let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
+    s.sim.run_until(Date::new(1925, 1, 10));
+    s.world().clone()
 }
 
 /// `w` through the first of January of `year`, with nobody mobilized (full legitimacy but for the
@@ -69,8 +71,13 @@ fn january_of(
 
 /// The laws a programme enacted in `tag`, in order, with their years.
 fn enacted(w: &GameWorld, tag: &str) -> Vec<(i32, String)> {
+    enacted_of(data(), w, tag)
+}
+
+/// [`enacted`] by the laws of `d`.
+fn enacted_of(d: &GameData, w: &GameWorld, tag: &str) -> Vec<(i32, String)> {
     let c = index(w, tag);
-    let p = data().politics.as_ref().unwrap();
+    let p = d.politics.as_ref().unwrap();
     (w.politics.changes.iter())
         .filter(|r| usize::from(r.country) == c && matches!(r.by, Enactor::Programme(_)))
         .map(|r| (r.date.year, p.laws[usize::from(r.to)].key.clone()))
@@ -201,8 +208,12 @@ fn a_new_regime_brings_a_programme_for_a_few_years() {
 
 /// Germany under a single party since June 1932, brought by `by`.
 fn single_party_germany(by: Enactor) -> GameWorld {
-    let mut w = seated().clone();
-    let (ger, p) = (index(&w, "GER"), data().politics.as_ref().unwrap());
+    single_party_of(data(), seated().clone(), by)
+}
+
+/// [`single_party_germany`] in `w`, by the laws of `d`.
+fn single_party_of(d: &GameData, mut w: GameWorld, by: Enactor) -> GameWorld {
+    let (ger, p) = (index(&w, "GER"), d.politics.as_ref().unwrap());
     let to = p.law("one_party_state").unwrap();
     let g = usize::from(p.laws[to].group);
     let from = w.politics.laws[ger][g].unwrap();
@@ -272,15 +283,15 @@ fn at_once_takes_one_law_of_each_group() {
 fn no_house_votes_the_programme_of_a_regime_from_the_street() {
     let before = ",street_regime_at_once,banking_law,who_governs,law_takes_time";
     let (off, on) = (load(before), load(&format!("{before},laws_need_votes")));
-    let street = single_party_germany(Enactor::Movement(0));
+    let street = single_party_of(&off, seated_of(&off), Enactor::Movement(0));
     let ger = index(&street, "GER");
     let run = |d: &GameData, player| january_of(d, &street, 1933, None, player);
     let (a, b) = (run(&off, None), run(&on, None));
-    assert!(enacted(&b, "GER").len() > 1);
-    assert_eq!(enacted(&a, "GER"), enacted(&b, "GER"));
+    assert!(enacted_of(&on, &b, "GER").len() > 1);
+    assert_eq!(enacted_of(&off, &a, "GER"), enacted_of(&on, &b, "GER"));
     assert!(b.house.is_empty());
     let played = run(&on, Some("GER"));
-    assert!(enacted(&played, "GER").is_empty());
+    assert!(enacted_of(&on, &played, "GER").is_empty());
     assert!(played.house.of(ger).is_some());
 }
 

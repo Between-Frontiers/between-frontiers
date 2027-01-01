@@ -841,6 +841,14 @@ rules! {
         /// as they are. Needs `who_governs`. Off: a law is in force the next day.
         Experiment law_takes_time = false,
             "Lei que leva tempo: a lei que o jogador pede vira uma proposta, uma por vez. O prazo depende da forma de governo, da legitimidade e da divisão de quem governa, e é refeito no dia 1 de cada mês; uma emergência ligada ao assunto apressa a lei que tem apoio. No fim há votação: com apoio de zero ou mais a lei entra, com menos ela cai e o assunto descansa dois anos. A forma de governo continua imediata, e os países sem jogador não mudam. Precisa de quem governa. Desligada, a lei pedida vale no dia seguinte.";
+        /// A bill of the player's is voted by a house, where there is a vote (`crate::house`,
+        /// `data/politics/house.ron`, docs/politics.pt-BR.md, "Votos, coalizão e negociação"): the
+        /// interest groups split between the government's bench and the others, a government short of
+        /// half the house may take in partners, and votes are won with promises that bind for two
+        /// years. The countries without a vote, or without a player, stay as they are. Needs
+        /// `law_takes_time`. Off: a bill passes when the support for it is zero or more.
+        Experiment laws_need_votes = false,
+            "Votos, coalizão e negociação: no país de quem joga, onde há voto, uma lei só passa com metade dos votos dados e 10 % da casa; mudança profunda pede 67 % e 33 %. Sentam com o governo 90 % do peso de cada grupo que governa e 20 % do de cada grupo de fora. O jogador vê os votos que faltam, promete obras, imposto, lei ou lugar no governo a até dois grupos por lei, e escolhe parceiros ou governa em minoria. Promessa quebrada tira 5 pontos de legitimidade e fecha a conversa com o grupo por cinco anos. Precisa de quem governa por grupos e do prazo das leis. Desligada, ou onde ninguém vota, a lei segue só o prazo.";
         /// The laws of land tenure, of the ownership of industry and of the civil service take hold
         /// little by little (`crate::rollout`, `data/politics/rollout.ron`, docs/politics.pt-BR.md, "Lei
         /// que entra aos poucos"): the country keeps the part of it under each law, and the economy reads
@@ -919,14 +927,6 @@ rules! {
         /// the command does nothing.
         Experiment rule_by_decree = false,
             "Decreto: numa emergência ligada ao assunto, ou com a lei de poderes de exceção, quem joga pode pôr uma lei em vigor no dia seguinte, sem votação. Custa legitimidade conforme a força dos grupos contrários, enquanto o decreto durar. Onde há eleição, a oposição pode derrubar o decreto dois meses depois; aos doze meses há votação. Derrubado, volta a lei anterior, o assunto descansa dois anos e a perda é cobrada de novo. Um decreto por vez, só no país de quem joga. Precisa da lei que leva tempo. Desligada, a ordem não faz nada.";
-        /// A bill of the player's is voted by a house, where there is a vote (`crate::house`,
-        /// `data/politics/house.ron`, docs/politics.pt-BR.md, "Votos, coalizão e negociação"): the
-        /// interest groups split between the government's bench and the others, a government short of
-        /// half the house may take in partners, and votes are won with promises that bind for two
-        /// years. The countries without a vote, or without a player, stay as they are. Needs
-        /// `law_takes_time`. Off: a bill passes when the support for it is zero or more.
-        Experiment laws_need_votes = false,
-            "Votos, coalizão e negociação: no país de quem joga, onde há voto, uma lei só passa com metade dos votos dados e 10 % da casa; mudança profunda pede 67 % e 33 %. Sentam com o governo 90 % do peso de cada grupo que governa e 20 % do de cada grupo de fora. O jogador vê os votos que faltam, promete obras, imposto, lei ou lugar no governo a até dois grupos por lei, e escolhe parceiros ou governa em minoria. Promessa quebrada tira 5 pontos de legitimidade e fecha a conversa com o grupo por cinco anos. Precisa de quem governa por grupos e do prazo das leis. Desligada, ou onde ninguém vota, a lei segue só o prazo.";
         /// Schooling by cohort and level and the adult literacy campaign (`demography::education`,
         /// docs/population.pt-BR.md, "Ensino por coorte"). Off, literacy follows the economy's yearly
         /// rule; a world that already has schooling keeps it.
