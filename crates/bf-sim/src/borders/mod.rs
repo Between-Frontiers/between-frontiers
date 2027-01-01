@@ -340,6 +340,8 @@ pub struct Totals {
     pub savings: laplace_schelling::Fixed,
     /// Investment pools of the markets.
     pub pool: laplace_schelling::Fixed,
+    /// What the investment pools owe the savers (`PrivateDebtState::stock`).
+    pub private_debt: laplace_schelling::Fixed,
     pub treasury: laplace_schelling::Fixed,
     /// Public debt by holder: at home, at the central bank, abroad in local currency, and in
     /// foreign currency (reference units).
@@ -370,6 +372,7 @@ impl Totals {
             }
             t.levels += r.plants.iter().map(|p| p.levels).sum::<i64>();
         }
+        t.private_debt = world.private_debt.stock.iter().copied().sum();
         t.community_people = world.demography.communities.iter().map(|r| r.total()).sum();
         for d in &world.demography.diaspora {
             t.diaspora += d.people;

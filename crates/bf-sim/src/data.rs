@@ -2261,13 +2261,16 @@ impl GameData {
             communities: self.community_table.clone(),
             // NLD3: the debt at a secession follows the income of every state that leaves.
             // LM1: a country born of a secession starts with a volunteer army.
+            // The private debt goes with the investment fund that owes it.
             borders: Some(
                 if switches.secession_debt
+                    || switches.private_debt_follows
                     || switches.born_volunteers
                     || switches.gone_countries_leave
                 {
                     Arc::new(crate::borders::BorderRules {
                         secession_debt: switches.secession_debt,
+                        private_debt_follows: switches.private_debt_follows,
                         gone_leave: switches.gone_countries_leave,
                         born_volunteers: self
                             .politics
