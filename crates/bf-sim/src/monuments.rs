@@ -497,7 +497,11 @@ fn ready(
     }
     let region = setup.check(world, year, ci, m).map_err(Wait::Refused)?;
     let market = &world.econ.markets[ci];
-    if purse(market, cg) < m.points * market.price[cg] {
+    let room = world.budget_classes.countries.get(ci).map_or_else(
+        || purse(market, cg),
+        |a| a.unpromised(market, market.price[cg]),
+    );
+    if room < m.points * market.price[cg] {
         return Err(Wait::Money);
     }
     Ok((owner, region))

@@ -137,6 +137,9 @@ pub struct MobiliseSetup {
     /// H6 (`Switches::history_agendas`): the agendas whose `rearm` adds to the drive; `None`
     /// with the switch off.
     pub agendas: Option<std::sync::Arc<crate::agendas::AgendasSetup>>,
+    /// `Switches::agenda_rearms`: who has an agenda that demands land goes at a full drive, and
+    /// straight to the strongest conscription.
+    pub agenda_rearms: bool,
 }
 
 impl MobiliseSetup {
@@ -151,11 +154,23 @@ impl MobiliseSetup {
         combat: bool,
     ) -> Option<u32> {
         let d = drive(&self.budget, mil, peace, cat, world, ci, combat)?;
+        if self.ambitious(world, ci) {
+            return Some(1000);
+        }
         Some(
             d.saturating_add(self.revisionist(world, ci))
                 .saturating_add(self.agenda(world, ci))
                 .min(1000),
         )
+    }
+
+    /// Whether `ci` arms for an agenda that demands land; never with `agenda_rearms` off.
+    pub fn ambitious(&self, world: &GameWorld, ci: usize) -> bool {
+        self.agenda_rearms
+            && self
+                .agendas
+                .as_deref()
+                .is_some_and(|g| g.demands(world).iter().any(|&(a, _)| usize::from(a) == ci))
     }
 
     /// H6: the drive the agendas that hold add in `ci`; 0 with the switch off.
@@ -240,6 +255,8 @@ fn law_step(
     year: i32,
     // MB1: the rule and this January's count.
     years: Option<(LawYearsRule, i16)>,
+    // It arms for an agenda: the strongest law at once, whatever the count and the rest.
+    ambitious: bool,
 ) -> Option<u16> {
     let people: i64 = world
         .econ
@@ -256,6 +273,11 @@ fn law_step(
     let now = s.law_in_force(ci, g)?;
     let at = p.groups[g].laws.iter().position(|&l| l == now)?;
     let laws = &p.groups[g].laws;
+    if ambitious {
+        let last = laws.last().copied().filter(|&l| l != now)?;
+        return (crate::polity::backing(p, s, ci, usize::from(last)) >= rule.up_backing)
+            .then_some(last);
+    }
     let (up, down, down_backing) = match years {
         Some((y, run)) => (
             run >= y.up_years,
@@ -357,7 +379,17 @@ impl AiMobilise {
                         let before = world.drive_years.of(ci);
                         (y, next_run(before, d, rule.law_up, y.low, war))
                     });
-                    law_step(rule, p, world, ci, d, war, year, years)
+                    law_step(
+                        rule,
+                        p,
+                        world,
+                        ci,
+                        d,
+                        war,
+                        year,
+                        years,
+                        self.setup.ambitious(world, ci),
+                    )
                 });
                 let months = self.months(world, ci, d).filter(|_| {
                     delegation::ai_moves(world, self.setup.folders, ci, Lever::ServiceMonths)

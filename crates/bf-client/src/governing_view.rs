@@ -11,6 +11,7 @@ use bf_sim::characters::HEAD_LEGITIMACY;
 use bf_sim::decrees::DecreesSetup;
 use bf_sim::econ::prof::P;
 use bf_sim::game::{GameWorld, Rules};
+use bf_sim::house::HouseSetup;
 use bf_sim::monuments;
 use bf_sim::politics::{Among, Bound, GoalRef, INDICATORS, Measure, Politics, Scope, effect_index};
 use laplace_schelling::calendar::Date;
@@ -110,6 +111,10 @@ pub struct Board {
     pub decree: Option<i32>,
     /// The part of `decree` the measure already counted.
     pub decree_then: i32,
+    /// Taken by the promises the government broke (`laws_need_votes`), from the day each broke.
+    pub broken: i32,
+    /// The part of `broken` the measure already counted.
+    pub broken_then: i32,
     /// Taken by the movements without an answer: the sum of their rows.
     pub movements: i32,
     pub civil: Option<Civil>,
@@ -147,6 +152,8 @@ impl Board {
         let strike =
             (rules.strikes.as_deref()).map(|r| january_strike(world, c, date, &r.rules.answers));
         let decrees = rules.decrees.as_deref();
+        let house = rules.bills.as_deref().and_then(|b| b.house.as_ref());
+        let (broken, broken_then) = house.map_or((0, 0), |h| broken(world, h, c, date));
         let yearly = mobilized.iter().filter(|m| !m.weekly);
         let movements = yearly.map(|m| m.cost).sum();
         let civil = (rules.fight.as_deref())
@@ -161,6 +168,8 @@ impl Board {
             strike,
             decree: decrees.map(|d| d.dent(&world.decrees, c)),
             decree_then: decrees.map_or(0, |d| january_decree(world, d, c, date)),
+            broken,
+            broken_then,
             movements,
             civil: civil
                 .filter(|s| s.any.is_some() || s.rebels_of(tag).is_some())
@@ -202,8 +211,9 @@ impl Board {
     /// What the parts of the legitimacy come to before its ceiling and its floor. What the decrees
     /// took or gave back since the measure moves the figure already cut that day.
     pub fn sum(&self) -> i32 {
-        let measured = self.rows() + self.decree.unwrap_or(0) - self.decree_then;
-        match self.decree.unwrap_or(0) - self.decree_then {
+        let moved = self.decree.unwrap_or(0) - self.decree_then + self.broken - self.broken_then;
+        let measured = self.rows() + moved;
+        match moved {
             0 => measured,
             moved => measured.clamp(0, WHOLE) - moved,
         }
@@ -214,6 +224,7 @@ impl Board {
         WHOLE + self.head_adds.unwrap_or(0) + self.monuments.unwrap_or(0) + self.sales
             - self.strike.unwrap_or(0)
             - self.decree.unwrap_or(0)
+            - self.broken
             - self.movements
     }
 
@@ -301,6 +312,21 @@ fn january_strike(
         return 0;
     }
     (i64::from(lost) * then / whole) as i32
+}
+
+/// What the broken promises take from `c` since the measure of the year, and what that measure
+/// counted: one broken later is charged whole on its day.
+fn broken(world: &GameWorld, setup: &HouseSetup, c: usize, date: Date) -> (i32, i32) {
+    // The last day played: on 1 January the measure is still to come.
+    let last = Date::from_days(date.to_days() - 1);
+    let first = Date::new(last.year, 1, 1);
+    let mut before = world.house.clone();
+    before.grudges.retain(|x| x.since <= first);
+    let then = before.dent(setup, c, first);
+    let later = (world.house.grudges.iter())
+        .filter(|x| usize::from(x.country) == c && x.since > first)
+        .count() as i32;
+    (then + later * i32::from(setup.file.broken.legitimacy), then)
 }
 
 /// What the decrees took on the last 1 January: the one that stands if it did that day, and those
@@ -463,7 +489,8 @@ fn cabinet(world: &GameWorld, p: &Politics, c: usize) -> Option<Cabinet> {
     let g = world.governing.countries.get(c)?;
     g.form?;
     Some(Cabinet {
-        groups: g.groups.clone(),
+        // The partners of the player's house govern with them.
+        groups: bf_sim::house::seated(world, &world.house, c),
         since: g.since,
         moved: (0..p.interest_groups.len())
             .map(|k| world.governing.satisfaction(p, &world.politics, c, k))

@@ -339,6 +339,9 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, WorldError> {
     let w = &mut out.world;
     // The markets carry a copy of the levers, not saved.
     w.levers.sync(&mut w.econ.markets);
+    for (m, a) in w.econ.markets.iter_mut().zip(&w.budget_classes.countries) {
+        m.budget.class_pay = Some(a.pay);
+    }
     w.confidence.sync(&mut w.econ.markets);
     w.tech_orders.sync(&mut w.econ.markets);
     w.exchange.arrival.sync(&mut w.econ.markets);

@@ -236,6 +236,26 @@ por renda: sem voto só o dinheiro fala; com sufrágio universal, cabeça e dinh
 - Movimentos de comunidade (`Targeted`) ficam parados até as comunidades entrarem nos pops;
   `independence` e `revisionism` crescem mas nunca vencem (pedem fronteira e guerra).
 
+### Onde a condição já é plena (chave `cause_full_mark`, desligada)
+
+A força de um movimento vai de zero, no limite de cada condição, a 1000, no fim da régua dela, e a
+condição mais fraca é a que manda. Para a terra perdida, o fim da régua é o país inteiro: a
+Alemanha, com 97 por mil do povo de 1925 em terra perdida, fica com força 49 por mais que o
+desemprego suba, e o revisionismo cresce no máximo 3 por mil ao ano.
+
+Com a chave, cada condição pode dizer onde já vale por inteiro (`full` em
+`data/politics/movements.ron`). O começo não muda. Por ora só o revisionismo tem marcas:
+
+| Condição | Começa | Plena sem a chave | Plena com a chave |
+|---|---:|---:|---:|
+| Terra perdida, por mil do povo | 50 | 1000 | 100 |
+| Desemprego, por mil de quem o movimento recruta | 80 | 1000 | 250 |
+| Crescimento por ano com força plena, por mil | – | 60 | 150 |
+
+São valores de desenho. A régua é o partido nazista, com 37 % dos votos em julho de 1932
+(`docs/ai.pt-BR.md`): três anos de crise plena levam o movimento a cerca de 45 % de quem ele
+recruta. A conta vale também para os movimentos das colônias, que ainda não têm marcas.
+
 ### Desemprego em lei própria (PV1, chave `unemployment_law_apart`, desligada)
 
 Hoje a lei de previdência traz dois efeitos juntos, a aposentadoria (`pension`) e o auxílio ao
@@ -443,6 +463,12 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
   e esperam: o chefe com 5 anos completos no cargo **e** a legitimidade acima do piso do arquivo (500 por mil, a linha em que o movimento de mudança de regime ganha causa). Sem chefe
   com nome, contam os anos da forma de governo adotada na campanha. Enquanto uma delas espera, as
   seguintes da lista esperam também.
+- **Regime trazido pela rua (chave `street_regime_at_once`, desligada).** Quando um movimento derruba
+  a forma de governo, o regime novo aprova de uma vez, no janeiro seguinte, todas as leis do programa
+  dele que já pode aprovar, uma por assunto. As que esperam a consolidação continuam esperando, e o que sobra segue no
+  ritmo da tabela. Regime que veio de guerra, dos grupos ou de decisão do jogador não corre. Sem a
+  chave, a Alemanha que muda de regime em 1933 só acaba com as eleições em 1937, e a agenda contra
+  Versalhes, que pede essa lei, espera junto.
 - **Valores de desenho:** a ordem das listas, o ritmo, a consolidação e quem recebe cada programa. Os
   atos vêm de `laws.ron`, citados no campo `source`.
 
@@ -585,6 +611,61 @@ vigor depois de votada.
   medida.
 - **Limites.** O jogador pode pular degraus do grupo, como antes.
 - **Save 123.** Os anteriores abrem sem proposta nenhuma.
+
+### Votos, coalizão e negociação (chave `laws_need_votes`, ligada no perfil `play`, desligada no `rd1`)
+
+`crates/bf-sim/src/house.rs`, `data/politics/house.ron`, testes em `tests/laws_need_votes.rs`. Precisa de
+`who_governs` e `law_takes_time`. Vale só para o país de quem joga, e só onde há voto: sem jogador, ou num
+país em que ninguém vota, nada muda, e um teste compara o mundo inteiro com a chave ligada e desligada.
+Todo número é valor de desenho.
+
+- **A bancada:** um grupo não vota inteiro. Do grupo que governa, 90 % do peso senta com o governo; do que
+  está fora, 20 %. A parte que senta com o governo vota com a média entre a vontade do grupo e a do
+  governo; a outra vota como o grupo quer.
+- **O voto:** a favor com vontade de +20 ou mais, contra com −20 ou menos, abstenção no meio. No governo,
+  quem não tem posição acompanha o governo, na proporção da legitimidade, salvo se estiver descontente
+  (`governing.ron`) ou com uma promessa quebrada. Manifestantes que pedem a lei somam até 10 pontos.
+- **O que a lei precisa:** metade dos votos dados e 10 % da casa. Mudança profunda (a lista das pesadas do
+  prazo, ou dois passos ou mais dentro do assunto): 67 % dos votos dados e 33 % da casa. Com emergência
+  ligada ao assunto, metade dos votos dados basta. A proposta que tem menos da metade do que precisa cai
+  antes da votação, pela conta de meses sem saída do prazo das leis.
+- **Quem entra no governo:** no primeiro dia da campanha, um governo com menos de metade da casa já tem até
+  dois parceiros, os mais afins (a semelhança entre o que os dois querem das leis abertas, de 0,3 para
+  cima) com 3 % da casa ou mais. Governo formado depois começa só: o jogador chama parceiros ou governa em
+  minoria. País com fonte para as cadeiras de 1925 (`data/scenario/1925/house.ron`) começa com a parte da
+  casa que a fonte dá e sem parceiro, porque governava só; a conta muda quando um parceiro entra.
+- **A promessa** (`NegotiateLaw`): compra 30 pontos da vontade de um grupo para a proposta em curso. São
+  até duas por proposta e quatro ao mesmo tempo no país. Não há acordo com quem é contra por princípio
+  (−60 ou menos). O governo pode oferecer:
+  - **obras:** o peso de uma categoria sobe um passo e não desce por dois anos;
+  - **imposto:** a alíquota de uma classe não sobe por dois anos (só com a alíquota fixada pelo jogador);
+  - **lei:** propor em até 12 meses a lei que o grupo mais quer, e não a retirar;
+  - **lugar no governo.**
+- **Quando vale:** a oferta passa a obrigar no dia em que a proposta passa. Se ela cai ou é retirada, a
+  oferta some sem custo.
+- **O parceiro** (`SetPartner`) entra ao preço de uma promessa de obras, imposto ou lei. Tirado do governo
+  com a promessa aberta, conta como promessa quebrada.
+- **Promessa quebrada:** 5 pontos de legitimidade, que voltam aos poucos em cinco anos; nesse tempo o
+  grupo fica fora do governo e não negocia. Governo novo não responde pela palavra do anterior.
+- **Com o regime trazido pela rua (`street_regime_at_once`):** as duas regras não se cruzam. O programa de
+  governo é só do país sem jogador, e a casa é só do país de quem joga. O regime novo de um país sem
+  jogador aprova o programa sem votação, seja ditadura ou abertura democrática. O país de quem joga não
+  recebe programa: cada lei é do jogador, e a casa vota enquanto a lei de voto em vigor der voto a alguém,
+  mesmo que a rua tenha trazido uma ditadura. O governo novo começa sem parceiros e sem as promessas do
+  anterior.
+  **Em aberto:** ditadura ou partido único trazido pela rua no país do jogador ainda depende da casa até
+  acabar com as eleições. Hoje nenhuma regra derruba o regime do jogador. Quem a escrever resolve isso no
+  mesmo PR: a casa deixa de votar enquanto a forma de governo for uma dessas duas.
+- **O que fica de fora:** igreja, militares e funcionalismo não têm obra a pedir; os países sem jogador
+  seguem a regra de apoio; não há saída do parceiro por vontade própria, obstrução nem voto de confiança;
+  onde ninguém vota, vale o prazo das leis sem mudança.
+- **Medida dentro do jogo, com as ofertas que ele de fato permite:** das leis comuns que um governo
+  legítimo e unido quer, 85,1 % passam em 1927 e 1947 e 86,3 % em 1928 e 1938, para um limite de 85 %.
+- **Risco conhecido:** a folga é pequena, e nos 12 países acompanhados de perto a parte é menor: 79,3 % e
+  81,7 %. Neles o jogador vai ver mais lei boa cair do que na média. Mudança em `house.ron` ou nas ofertas
+  pede a medida de novo.
+- **Tela:** a lei mostra a favor, abstenção e contra, o que falta e os grupos a convencer; a pasta Governo
+  mostra a parte da casa, os parceiros, o preço de cada candidato e as promessas em aberto.
 
 ### Lei presa a pesquisa (chave `law_needs_tech`, desligada)
 

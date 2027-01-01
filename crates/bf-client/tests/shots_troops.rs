@@ -110,7 +110,14 @@ fn three_enemies() {
         assert!(click(&mut h, "Reserva"));
         shot(&mut h, "E-second-step");
         assert!(click(&mut h, "Mandar assim"));
-        go(&mut h, None);
+        // The screen opens again where it was left: up to the list of places.
+        for _ in 0..3 {
+            if game(&h).troops().is_some_and(|l| l.open.is_none()) {
+                break;
+            }
+            h.key_press(egui::Key::Escape);
+            settle(&mut h);
+        }
         assert!(click(&mut h, "A caminho"));
         shot(&mut h, "F-under-way");
         let _ = std::fs::remove_dir_all(&user);

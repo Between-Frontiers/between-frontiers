@@ -265,15 +265,16 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 chosen.title(ui);
                 let taken = ui.cursor().top() - top + if slim { 0.0 } else { under };
                 column(ui, "laws-stances", stances_w, page - taken, |ui| {
-                    chosen.show(ui);
+                    command = chosen.show(ui);
                 });
                 if !slim && foot > 0.0 {
-                    command = chosen.foot(ui, stances_w - space::MD, false, &mut leads);
+                    command = (chosen.foot(ui, stances_w - space::MD, false, &mut leads))
+                        .or(command.take());
                 }
             });
         });
         if slim && foot > 0.0 {
-            command = chosen.foot(ui, width, true, &mut leads);
+            command = (chosen.foot(ui, width, true, &mut leads)).or(command.take());
         }
     });
     if let Some(command) = command {
@@ -853,10 +854,11 @@ impl Chosen<'_> {
         });
     }
 
-    fn show(&self, ui: &mut Ui) {
+    /// What the law does and how it would be voted; a promise made for its votes.
+    fn show(&self, ui: &mut Ui) -> Option<GameCommand> {
         let (i18n, view, law) = (self.i18n, self.view, self.law);
         super::law_hold::show(ui, i18n, view, law, self.date);
-        super::law_term::show(ui, i18n, view, law, self.date);
+        let asked = super::law_term::show(ui, i18n, view, law, self.date);
         super::law_decree::show(ui, i18n, view, law, self.date);
         // What the law in force does is in the table.
         let current = view.in_force(view.law_group(law));
@@ -892,6 +894,7 @@ impl Chosen<'_> {
             bf_ui_kit::gap(ui, space::XS);
             bf_ui_kit::small(ui, &i18n.tr_args("laws-holds-in", &at));
         }
+        asked
     }
 
     /// Every effect the change moves, in the order of the table.

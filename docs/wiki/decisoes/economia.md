@@ -138,6 +138,17 @@ detalhe está em [`economy.pt-BR.md`](../../economy.pt-BR.md) e em
   o calote pode, pagando com austeridade.
 - **Estado:** desenho ([`state.pt-BR.md`, "Alavancas do orçamento e da dívida"](../../state.pt-BR.md#alavancas-do-orçamento-e-da-dívida-desenho)); o código entra em quatro fatias.
 
+### Obras novas param antes dos salários
+
+- **Decisão (2026-12-31)** O governo escolhe um só limite de déficit para compras e obras.
+  Se o dinheiro faltar, o Tesouro suspende obras novas e compras extras, reduz as compras
+  normais e desacelera as obras em andamento antes de atrasar salários.
+- **Efeito no jogo** Pedir mais de 100 % das compras civis acima do mínimo só aumenta o gasto
+  se sobrar crédito depois dos compromissos e da parcela das obras. A tela mostra o pedido,
+  o valor que coube e o motivo do corte.
+- **Estado** Em prova com `budget_classes`, desligada nas partidas normais até a comparação
+  de salários, compras e obras. Veja [Compras do Estado](../../state.pt-BR.md#d3-compras-do-estado-e-a-parte-militar).
+
 ### O governo fixa o método de produção e constrói indústria
 
 - **Decisão (2026-11-28):** o governo pode fixar o método de produção de um tipo de prédio e

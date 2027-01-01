@@ -211,6 +211,7 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         tractor: false,
         peace_dividend: false,
         annual_compound: false,
+        budget_classes: false,
         rate_by_law: false,
         default_needs_debt: false,
         cat: rules.catalogue.clone(),

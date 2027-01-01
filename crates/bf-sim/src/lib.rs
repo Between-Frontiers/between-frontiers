@@ -28,6 +28,7 @@ pub mod game;
 pub mod governing;
 pub mod history_entries;
 pub mod history_pressure;
+pub mod house;
 pub mod indicators;
 pub mod influence;
 pub mod initial;

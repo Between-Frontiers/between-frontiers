@@ -123,6 +123,9 @@ pub enum Operation {
         heirs: Vec<Heir>,
         terms: Terms,
     },
+    /// The bond of subject `tag` changes its grade under the same overlord (a crown colony made a
+    /// dominion). Nothing happens to a country that is no subject by then.
+    Grade { tag: Tag, kind: SubjectKind },
 }
 
 /// The terms an operation carries, if it carries any.
@@ -133,7 +136,7 @@ pub fn terms_mut(op: &mut Operation) -> Option<&mut Terms> {
         | Operation::Annex { terms, .. }
         | Operation::Terms { terms }
         | Operation::Dissolve { terms, .. } => Some(terms),
-        Operation::Status { .. } => None,
+        Operation::Status { .. } | Operation::Grade { .. } => None,
     }
 }
 
@@ -292,6 +295,9 @@ pub struct BorderRules {
     /// every state that leaves, colonies included (the Round Table of 1949). Off: only the
     /// metropole states take debt, and a colony is born without.
     pub secession_debt: bool,
+    /// `Switches::private_debt_follows`: what the investment fund owes the savers goes with the
+    /// fund ([`move_fund`]). Off: it stays with the old owner.
+    pub private_debt_follows: bool,
     /// LM1 (`Switches::born_volunteers`): the law group and the law of the volunteer army a
     /// country born of a secession takes in place of its parent's conscription. `None` off.
     pub born_volunteers: Option<(usize, u16)>,
@@ -352,6 +358,7 @@ impl BorderRules {
             recognition: None,
             colonial_kinds: Vec::new(),
             secession_debt: false,
+            private_debt_follows: false,
             born_volunteers: None,
             gone_leave: false,
         }
@@ -533,7 +540,7 @@ impl Holdings {
                     }
                 }
             }
-            Operation::Status { .. } | Operation::Terms { .. } => {}
+            Operation::Status { .. } | Operation::Grade { .. } | Operation::Terms { .. } => {}
         }
     }
 }
@@ -737,6 +744,7 @@ fn check_on(now: &Holdings, rules: &BorderRules, op: &Operation) -> Result<(), W
             }
             Ok(())
         }
+        Operation::Grade { tag, .. } => alive(tag).map(|_| ()),
         Operation::Terms { terms } => {
             if terms.is_empty() {
                 return Err(Why::other("no terms"));
@@ -840,6 +848,23 @@ fn shift(from: &mut Fixed, to: &mut Fixed, share: Fixed) {
     let x = *from * share;
     *from -= x;
     *to += x;
+}
+
+/// Moves `share` of market `from`'s investment fund to market `to` and, with
+/// `BorderRules::private_debt_follows`, the same share of what the fund owes the savers.
+fn move_fund(world: &mut GameWorld, rules: &BorderRules, from: usize, to: usize, share: Fixed) {
+    let (a, b) = two(&mut world.econ.markets, from, to);
+    shift(&mut a.pool, &mut b.pool, share);
+    let debt = &mut world.private_debt.stock;
+    if !rules.private_debt_follows || debt.is_empty() {
+        return;
+    }
+    // A country born today has no row until the week adds it (`private_debt::week`).
+    if debt.len() < world.econ.markets.len() {
+        debt.resize(world.econ.markets.len(), Fixed::ZERO);
+    }
+    let (a, b) = two(debt, from, to);
+    shift(a, b, share);
 }
 
 fn two<T>(v: &mut [T], a: usize, b: usize) -> (&mut T, &mut T) {
@@ -1000,6 +1025,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.governing.forget(c);
     world.slump.forget(c);
     world.bills.forget(c);
+    world.house.forget(c);
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
     world.tech_orders.forget(c);
@@ -1362,9 +1388,9 @@ fn execute(
                 .map(|&r| (r, TerritoryId::of(&world.econ.regions[r])))
                 .collect();
             let (w, p) = weights(world, f, &rs);
+            move_fund(world, rules, f, t, w);
             {
                 let (a, b) = two(&mut world.econ.markets, f, t);
-                shift(&mut a.pool, &mut b.pool, w);
                 shift(&mut a.money.foreign_assets, &mut b.money.foreign_assets, p);
             }
             move_regions(world, rules, f, t, &rs, *colony);
@@ -1398,9 +1424,9 @@ fn execute(
             {
                 *l = Some(law);
             }
+            move_fund(world, rules, f, c, w);
             {
                 let (a, b) = two(&mut world.econ.markets, f, c);
-                shift(&mut a.pool, &mut b.pool, w);
                 shift(&mut a.money.foreign_assets, &mut b.money.foreign_assets, p);
                 shift(&mut a.gdp_running, &mut b.gdp_running, w);
                 shift(&mut a.gdp_last_year, &mut b.gdp_last_year, w);
@@ -1489,10 +1515,10 @@ fn execute(
                 .iter()
                 .map(|&r| (r, TerritoryId::of(&world.econ.regions[r])))
                 .collect();
+            move_fund(world, rules, f, t, Fixed::ONE);
             {
                 let (a, b) = two(&mut world.econ.markets, f, t);
                 for (x, y) in [
-                    (&mut a.pool, &mut b.pool),
                     (&mut a.treasury, &mut b.treasury),
                     (&mut a.gdp_running, &mut b.gdp_running),
                     (&mut a.gdp_last_year, &mut b.gdp_last_year),
@@ -1547,6 +1573,13 @@ fn execute(
                 }
             });
         }
+        Operation::Grade { tag, kind } => {
+            let c = ix(world, tag);
+            if let Some(s) = &mut world.borders.subjects[c] {
+                s.kind = kind.clone();
+                s.since = date;
+            }
+        }
         Operation::Terms { terms } => apply_terms(world, rules, terms),
         Operation::Dissolve { from, heirs, terms } => {
             let f = ix(world, from);
@@ -1589,10 +1622,10 @@ fn execute(
                 if i == main_heir {
                     main_ix = Some(c);
                 }
+                move_fund(world, rules, f, c, w);
                 {
                     let (a, b) = two(&mut world.econ.markets, f, c);
                     for (x, y) in [
-                        (&mut a.pool, &mut b.pool),
                         (&mut a.treasury, &mut b.treasury),
                         (&mut a.gdp_running, &mut b.gdp_running),
                         (&mut a.gdp_last_year, &mut b.gdp_last_year),

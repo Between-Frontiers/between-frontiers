@@ -232,8 +232,8 @@ impl PoliticsState {
     /// Fits a loaded state to the catalogue of `p`, which a switch may have given law groups
     /// after the save was made: they are the last ones, so what the save holds keeps its place.
     /// Each country takes the first law of a new group, but for unemployment (PV1), where it
-    /// takes the law its social insurance gave; the movements for the new laws and the one against
-    /// the war start with no support. False when the catalogue differs in any other way: laws and
+    /// takes the law its social insurance gave; the movements for the new laws, the one against
+    /// the war and the one for a planned economy start with no support. False when the catalogue differs in any other way: laws and
     /// movements are held by position, and would be read as others.
     #[must_use]
     pub fn fit(&mut self, p: &Politics) -> bool {
@@ -255,18 +255,25 @@ impl PoliticsState {
             return false;
         }
         // The movements the save may lack: those for the laws of the new groups and the one against
-        // the war (`Switches::anti_war`), which is not at the end.
+        // the war (`Switches::anti_war`), which is not at the end, and the one for a planned economy
+        // (`Switches::regime_contrast`). A save that lacks one of these two is taken to lack the
+        // later one: states hold no key to tell them apart.
         let group_of = |law: u16| usize::from(p.laws[usize::from(law)].group);
         let of_new_law = |g: GoalRef| matches!(g, GoalRef::Law(l) if group_of(l) >= had);
-        let new = |peace: bool| -> Vec<bool> {
-            let new = |g| of_new_law(g) || (peace && g == GoalRef::Peace);
-            p.movements.iter().map(|m| new(m.goal)).collect()
+        let new = |(peace, planned): (bool, bool)| -> Vec<bool> {
+            let new = |m: &crate::politics::MovementKind| {
+                of_new_law(m.goal)
+                    || (peace && m.goal == GoalRef::Peace)
+                    || (planned && m.key == crate::politics::PLANNED_MOVEMENT)
+            };
+            p.movements.iter().map(new).collect()
         };
+        let lacks = [(false, false), (false, true), (true, false), (true, true)];
         let fits = |new: &Vec<bool>| {
             let kept = new.iter().filter(|n| !**n).count();
             self.movements.iter().all(|m| m.len() == kept)
         };
-        let Some(new) = [new(false), new(true)].into_iter().find(fits) else {
+        let Some(new) = lacks.into_iter().map(new).find(fits) else {
             return false;
         };
         for laws in &mut self.laws {
@@ -505,6 +512,7 @@ pub fn effects_in_force(
     }
 }
 
+pub mod contrast;
 pub(crate) mod measure;
 mod pressure;
 mod system;
@@ -512,8 +520,8 @@ mod system;
 pub use pressure::{AGITATOR_SHARE, Pressure, PressureTerm};
 
 pub use system::{
-    COOLDOWN_YEARS, PUSH_WEIGHT, PoliticsSystem, REGIME_YEARS, STANCE_UNIT, ScoreRow, Scoreboard,
-    backing, score_against_history,
+    COOLDOWN_YEARS, PLAN_RETURN, PUSH_WEIGHT, PoliticsSystem, REGIME_YEARS, STANCE_UNIT, ScoreRow,
+    Scoreboard, backing, score_against_history,
 };
 
 #[cfg(test)]

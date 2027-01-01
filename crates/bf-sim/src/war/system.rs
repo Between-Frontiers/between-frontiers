@@ -33,6 +33,7 @@ pub struct Forces {
     pub arms: Option<Arc<super::arms::ArmsRules>>,
     /// The player's country has its defence folder (`Switches::folder_delegation`).
     pub folders: bool,
+    pub budget_classes: bool,
     /// The great powers, by the relations' measures, and the communities they read (for
     /// `Switches::mobilization_levels`); `None`: no country is one.
     pub relations: Option<Arc<super::budget::BudgetSetup>>,
@@ -100,7 +101,7 @@ fn add(list: &mut Vec<(u16, Fixed)>, g: u16, q: Fixed) {
     }
 }
 
-fn held(list: &[(u16, Fixed)], g: u16) -> Fixed {
+pub(crate) fn held(list: &[(u16, Fixed)], g: u16) -> Fixed {
     list.iter()
         .find(|(k, _)| *k == g)
         .map_or(Fixed::ZERO, |e| e.1)
@@ -376,6 +377,7 @@ impl Forces {
             fight,
             arms: None,
             folders: false,
+            budget_classes: false,
             relations: None,
             communities: None,
         }
@@ -466,18 +468,7 @@ impl Forces {
             let mut q = p.clone();
             q.share = q.share.min(rule.max_share as u16);
             // Last week's purchases, as the market delivered them.
-            let delivered = |list: &[(u16, Fixed)]| -> Fixed {
-                list.iter()
-                    .map(|(g, x)| {
-                        *x * m.price[*g as usize]
-                            * m.buy_ratio.get(*g as usize).copied().unwrap_or(Fixed::ZERO)
-                    })
-                    .sum()
-            };
-            let research = delivered(&p.research);
-            let all = delivered(&p.buying);
-            q.month = q.month * 3 / 4 + research;
-            q.spent += all;
+            q.credit_delivery(m);
             // This week's money.
             let money = weekly_money(m.gdp_last_year, q.share);
             let ready = warhead.is_some_and(|ty| can_equip(mil, world, ci, ty, 0));
@@ -1703,8 +1694,19 @@ impl Forces {
         // At war on land (`Switches::war`), the forces order the ammunition of combat.
         let combat = self.fight.is_some() && in_a_war(world, ci);
         let needs = |c: &CountryWar| needs_of(mil, &self.peace, c, combat, Some((world, ci)));
-        let (first, _) = needs(&c);
-        let mut spare = room - price(&first);
+        let first = needs(&c);
+        let mut spare = room - price(&first.0);
+        if self.budget_classes && !combat {
+            // Raising recruits precedes the weekly clearing. Require an appropriation
+            // before committing them. The economy prices their first order as expansion.
+            let limit = world
+                .budget_classes
+                .countries
+                .get(ci)
+                .map_or(Fixed::ZERO, |a| a.extras);
+            spare = spare.min(limit);
+            c.maintenance = first;
+        }
         // The room over the needs: what goes to the depot when nothing else takes it.
         let surplus = spare;
         let before: Vec<(Fixed, Fixed)> = c
@@ -1790,7 +1792,9 @@ impl Forces {
         }
         let cost = price(&orders);
         let mut upgrade: Vec<(u16, Fixed)> = Vec::new();
-        if cost > room && cost.is_positive() {
+        // Under spending classes the weekly treasury, not the old goods ceiling,
+        // decides how much of the existing forces can be maintained.
+        if cost > room && cost.is_positive() && !self.budget_classes {
             // Short of the budget, everything is cut alike, so what is ordered is what is bought.
             let cut = room / cost;
             for (_, q) in orders.iter_mut().chain(repair.iter_mut()) {
@@ -2528,6 +2532,9 @@ impl System<GameWorld> for Forces {
             for (owner, by, amount) in &week.transfers {
                 if let Some(m) = world.econ.markets.get_mut(*owner as usize) {
                     m.treasury -= *amount;
+                    if let Some(a) = world.budget_classes.countries.get_mut(*owner as usize) {
+                        a.due += *amount;
+                    }
                 }
                 if let Some(m) = world.econ.markets.get_mut(*by as usize) {
                     m.treasury += *amount;
@@ -2672,7 +2679,7 @@ impl System<GameWorld> for Forces {
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
             }
             crate::treaty_table::drop_requests(world, ended, ctx.date);
-            leave_wars(world, ended);
+            leave_wars(world, ended, ctx.date);
         }
         if let Some(s) = changes.soldiers {
             world.war.soldiers = s;
@@ -2743,15 +2750,16 @@ impl System<GameWorld> for Forces {
 
 /// Closes the wars of `ended`: out of the war, out of the support and of the fronts (the next war
 /// lays them down anew), and who is in no other war goes home from mobilization.
-fn leave_wars(world: &mut GameWorld, ended: &[u32]) {
-    let war = &mut world.war;
-    let (over, wars): (Vec<_>, Vec<_>) = std::mem::take(&mut war.conflicts.wars)
+fn leave_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
+    let (over, wars): (Vec<_>, Vec<_>) = std::mem::take(&mut world.war.conflicts.wars)
         .into_iter()
         .partition(|w| ended.contains(&w.id));
     let fights = |c: u16| {
         wars.iter()
             .any(|w| w.side_a.contains(&c) || w.side_b.contains(&c))
     };
+    super::memory::at_peace(world, &over, date);
+    let war = &mut world.war;
     if wars.is_empty() {
         war.fighting.last_week.clear();
     }
@@ -2821,7 +2829,7 @@ fn end_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
         c.peace |= ended.contains(&c.war);
     }
     crate::treaty_table::drop_requests(world, ended, date);
-    leave_wars(world, ended);
+    leave_wars(world, ended, date);
 }
 
 /// Records the wars that end this week, with the land each side still held from the other: before

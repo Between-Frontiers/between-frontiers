@@ -106,6 +106,8 @@ pub struct ProgrammesSetup {
     /// The group of each law.
     groups: Vec<usize>,
     characters: Option<Arc<CharactersSetup>>,
+    /// `Switches::street_regime_at_once`.
+    at_once: bool,
 }
 
 impl ProgrammesFile {
@@ -193,6 +195,7 @@ impl ProgrammesFile {
             government,
             groups,
             characters,
+            at_once: false,
         })
     }
 }
@@ -203,6 +206,33 @@ fn full_years(since: (i32, u8, u8), date: Date) -> i32 {
 }
 
 impl ProgrammesSetup {
+    /// The same programmes, with a regime the street brought enacting its own in one January
+    /// (`Switches::street_regime_at_once`).
+    pub fn at_once(mut self, on: bool) -> Self {
+        self.at_once = on;
+        self
+    }
+
+    /// Whether `d` comes with a form of government that a movement brought in the year before
+    /// `date`, and no law of a programme has followed it yet.
+    fn fresh_from_the_street(
+        &self,
+        d: &Programme,
+        world: &GameWorld,
+        country: usize,
+        date: Date,
+    ) -> bool {
+        (world.politics.changes.iter().rev())
+            .filter(|r| usize::from(r.country) == country)
+            .take_while(|r| !matches!(r.by, Enactor::Programme(_)))
+            .find(|r| self.groups[usize::from(r.to)] == self.government)
+            .is_some_and(|r| {
+                matches!(r.by, Enactor::Movement(_) | Enactor::Led(..))
+                    && d.after.contains(&r.to)
+                    && date.year - r.date.year <= 1
+            })
+    }
+
     /// The date `country` last changed a law of `group` in the campaign.
     fn last_change(&self, world: &GameWorld, country: usize, group: usize) -> Option<Date> {
         (world.politics.changes.iter().rev())
@@ -243,7 +273,9 @@ impl ProgrammesSetup {
         legitimacy > self.legitimacy && since.is_some_and(|s| full_years(s, date) >= self.years)
     }
 
-    /// The law the programme of `country` enacts now, if any, and the programme's index.
+    /// The laws the programme of `country` enacts now and the programme's index: one at most, or
+    /// with [`Self::at_once`] all that are open to a regime fresh from the street, the first of
+    /// each group.
     /// `legitimacy` is the one just measured.
     ///
     /// Laws in force, laws that would undo more than they do, laws of a group changed less than
@@ -257,30 +289,38 @@ impl ProgrammesSetup {
         date: Date,
         legitimacy: i32,
         unemployment: Fixed,
-    ) -> Option<(u16, u16)> {
+    ) -> Vec<(u16, u16)> {
         // On the first day nobody holds a post yet and no job is filled: every country would read
         // as headless and idle.
         if date.year <= self.start.year {
-            return None;
+            return Vec::new();
         }
-        let (i, d) = (self.programmes.iter().enumerate())
-            .find(|(_, d)| self.applies(d, world, country, date, unemployment))?;
+        let Some((i, d)) = (self.programmes.iter().enumerate())
+            .find(|(_, d)| self.applies(d, world, country, date, unemployment))
+        else {
+            return Vec::new();
+        };
+        let fresh = self.at_once && self.fresh_from_the_street(d, world, country, date);
         let paced = (world.politics.changes.iter().rev())
             .find(|r| usize::from(r.country) == country && matches!(r.by, Enactor::Programme(_)))
             .is_none_or(|r| date.year - r.date.year >= d.every_years);
-        if !paced {
-            return None;
+        if !paced && !fresh {
+            return Vec::new();
         }
         let laws = world.politics.laws_in_force(country);
-        let step = d.steps.iter().find(|s| {
+        let mut groups = std::collections::BTreeSet::new();
+        let open = d.steps.iter().filter(|s| {
             (laws.get(s.group).copied().flatten()).is_some_and(|l| s.from.contains(&l))
                 && politics.law_open(&world.research, country, usize::from(s.law))
                 && self
                     .last_change(world, country, s.group)
                     .is_none_or(|c| date.year - c.year >= COOLDOWN_YEARS)
-        })?;
-        (!step.waits || self.consolidated(world, country, date, legitimacy))
-            .then_some((step.law, i as u16))
+                && groups.insert(s.group)
+        });
+        open.take(if fresh { usize::MAX } else { 1 })
+            .take_while(|s| !s.waits || self.consolidated(world, country, date, legitimacy))
+            .map(|s| (s.law, i as u16))
+            .collect()
     }
 }
 

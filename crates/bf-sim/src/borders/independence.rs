@@ -9,6 +9,10 @@
 //! (legitimacy, the international cost, the pressure of the anticolonial countries' influence).
 //! A player metropole answers by [`crate::game::GameCommand::AnswerDemand`].
 //!
+//! With `Switches::subjects_break_away` the countries under an overlord are units too, on the same
+//! movement, account and answer; what ends is the bond, and no country is made
+//! (docs/borders.pt-BR.md, "O súdito também pede").
+//!
 //! Everything is integer fixed point and free of randomness. Runs every January 2nd, after the
 //! politics has moved the movements of the country on the 1st.
 
@@ -26,6 +30,7 @@ use crate::game::GameWorld;
 use crate::politics::{Measure, Politics, Scope, margin};
 use crate::polity::MovementState;
 use crate::polity::measure::{self, Facts};
+use crate::scenario::SubjectKind;
 use crate::treaty::{Clause, ClauseCatalogue, ClauseKind, Proposal, Side};
 
 /// The state of the independence movements by unit.
@@ -67,6 +72,23 @@ pub struct IndependenceRules {
     /// The support by community (switch `community_support`, section 12).
     #[serde(default)]
     pub community: CommunityRules,
+    /// What a war adds to the movements (switch `war_wakes_colonies`).
+    #[serde(default)]
+    pub wake: WakeRules,
+}
+
+/// What a war adds to the support of a movement that has its cause
+/// (`Switches::war_wakes_colonies`; docs/borders.pt-BR.md, "A guerra acorda a colônia").
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WakeRules {
+    /// Support a year at a whole push, per mille.
+    pub rate: u16,
+    /// The push of a metropole at war with all its reserve called up, per mille.
+    pub promise: u16,
+    /// The push of a theatre whose dependent people have all left in the last years, per mille.
+    pub example: u16,
+    /// How many years an exit is an example.
+    pub example_years: u16,
 }
 
 /// What the metropole answers.
@@ -118,12 +140,17 @@ pub struct Unit {
     /// Tag of the catalogue's candidate.
     pub key: String,
     pub owner: u16,
-    /// Region indices of the unit held as colonies by the owner.
+    /// Region indices of the unit held as colonies by the owner; of a subject country
+    /// (`Switches::subjects_break_away`), its own home regions.
     pub regions: Vec<u32>,
     pub movement: MovementState,
     /// Per mille of the unit's people mobilized.
     pub mobilized: u16,
     pub demand: Option<Demand>,
+    /// What the unit remembers of its own people under an enemy, per mille
+    /// (`Switches::war_wakes_colonies`); 0 while the switch is off.
+    #[serde(default)]
+    pub seized: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -207,6 +234,10 @@ impl laplace_schelling::hash::HashState for IndependenceState {
                     }
                 }
             }
+            if u.seized > 0 {
+                h.write_str("seized");
+                h.write_u16(u.seized);
+            }
         }
         h.write_len(self.history.len());
         for r in &self.history {
@@ -277,9 +308,240 @@ pub struct IndependenceSetup {
         u32,
         Option<Arc<crate::demography::communities::CommunityTable>>,
     )>,
+    /// `Switches::subjects_break_away`: the subject countries are units too ([`subject_units`]).
+    pub subjects: bool,
+    /// `Switches::war_wakes_colonies`; `None` while it is off.
+    pub wake: Option<Arc<WakeSetup>>,
+}
+
+/// What [`Push`] reads besides the world.
+#[derive(Clone, Debug)]
+pub struct WakeSetup {
+    pub military: crate::war::Military,
+    pub theatres: Arc<crate::war::theatres::Theatres>,
+}
+
+/// What pushes a unit in a year, each per mille of a whole push. They do not add up: the largest
+/// is the push.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Push {
+    /// The larger memory of war: the metropole's (its dead, its people under the enemy), the
+    /// unit's own people under an enemy, or a subject country's own.
+    pub spent: u16,
+    /// The metropole is at war with another state and calls up its reserve.
+    pub promise: u16,
+    /// The share of the theatre's dependent people who left in the last years.
+    pub example: u16,
+}
+
+impl Push {
+    pub fn whole(&self) -> u16 {
+        self.spent.max(self.promise).max(self.example).min(1000)
+    }
+
+    /// The support it adds in a year, per mille.
+    pub fn support(&self, rules: &WakeRules) -> u16 {
+        (u32::from(rules.rate) * u32::from(self.whole()) / 1000) as u16
+    }
+}
+
+/// Whether war `id` is between states: neither a colonial war nor a civil one, both kept in
+/// `war.colonial`.
+fn between_states(world: &GameWorld, id: u32) -> bool {
+    !world.war.colonial.iter().any(|k| k.war == id)
+}
+
+/// Whether `against` broke away from `country` in a war, as its colony or as the rebels of its
+/// civil war: what `country` remembers of it is not a war between states. A third country that
+/// fought `against` remembers it as any other war.
+fn broke_away(world: &GameWorld, country: u16, against: u16) -> bool {
+    world.war_memory.broke_away(country, against)
+        || (world.war.colonial.iter()).any(|k| k.owner == country && k.colony == against)
+}
+
+/// The share of the unit's people under a state at war with its owner, or with the unit itself
+/// when it is a country, per mille. Land that rebels hold does not count, nor land the owner
+/// holds in its own subject: neither is an occupation.
+fn under_enemy(world: &GameWorld, u: &Unit) -> u16 {
+    let home = country_of(world, u).map_or(u.owner, |c| c as u16);
+    let enemy = |x: u16| {
+        world.war.conflicts.wars.iter().any(|w| {
+            let ours = |side: &[u16]| side.contains(&home) || side.contains(&u.owner);
+            (w.side_a.contains(&x) && ours(&w.side_b) || w.side_b.contains(&x) && ours(&w.side_a))
+                && between_states(world, w.id)
+        })
+    };
+    let (mut all, mut taken) = (0i64, 0i64);
+    for &ri in &u.regions {
+        let p = world.econ.regions[ri as usize].population();
+        all += p;
+        let by = world.war.fighting.controller(ri, home);
+        if by != home && enemy(by) {
+            taken += p;
+        }
+    }
+    if all > 0 {
+        (taken * 1000 / all).clamp(0, 1000) as u16
+    } else {
+        0
+    }
+}
+
+/// The people of each theatre who left an owner in the last `years` years, and those who still
+/// depend on one (a dominion does neither).
+fn exits_by_theatre(
+    setup: &IndependenceSetup,
+    theatres: &crate::war::theatres::Theatres,
+    world: &GameWorld,
+    units: &[Unit],
+    year: i32,
+    years: u16,
+) -> BTreeMap<u8, (i64, i64)> {
+    let mut out: BTreeMap<u8, (i64, i64)> = BTreeMap::new();
+    let mut dependent = BTreeSet::new();
+    let regions = &world.econ.regions;
+    for u in units {
+        if setup.bond_in(world, &u.key) == Some(SubjectKind::Dominion) {
+            continue;
+        }
+        for &ri in &u.regions {
+            let r = &regions[ri as usize];
+            if let Some(t) = theatres.of(r.state)
+                && dependent.insert(r.state)
+            {
+                out.entry(t).or_default().1 += r.population();
+            }
+        }
+    }
+    let mut left = BTreeSet::new();
+    for x in &world.independence.history {
+        if x.how == How::Dominion || year - x.date.year > i32::from(years) {
+            continue;
+        }
+        let candidate = setup
+            .borders
+            .candidates
+            .countries
+            .iter()
+            .find(|c| c.tag == x.unit);
+        if let Some(c) = candidate {
+            left.extend(
+                c.states
+                    .iter()
+                    .filter_map(|s| setup.borders.state_ids.get(s)),
+            );
+        }
+        if let Some(m) = world.countries.iter().position(|(_, c)| c.tag == x.unit) {
+            left.extend(
+                regions
+                    .iter()
+                    .filter(|r| usize::from(r.market) == m && !r.colony)
+                    .map(|r| r.state),
+            );
+        }
+    }
+    for r in regions {
+        if left.contains(&r.state)
+            && !dependent.contains(&r.state)
+            && let Some(t) = theatres.of(r.state)
+        {
+            out.entry(t).or_default().0 += r.population();
+        }
+    }
+    out
+}
+
+/// The push of `u` this year; `exits` is [`exits_by_theatre`].
+fn push_of(
+    rules: &WakeRules,
+    wake: &WakeSetup,
+    world: &GameWorld,
+    u: &Unit,
+    exits: &BTreeMap<u8, (i64, i64)>,
+) -> Push {
+    let memory = |c: u16| {
+        let pairs = world.war_memory.pairs.iter();
+        let term = pairs
+            .filter(|m| m.country == c && !broke_away(world, c, m.against))
+            .map(|m| m.term())
+            .max();
+        term.unwrap_or(0).clamp(0, 1000) as u16
+    };
+    let own = country_of(world, u).map_or(0, |c| memory(c as u16));
+    // A war against another state: a colonial war is not a promise to the colonies.
+    let at_war = world.war.conflicts.wars.iter().any(|w| {
+        (w.side_a.contains(&u.owner) || w.side_b.contains(&u.owner)) && between_states(world, w.id)
+    });
+    let called = world
+        .war
+        .countries
+        .get(usize::from(u.owner))
+        .filter(|_| at_war)
+        .map_or(0, |c| crate::war::levels::called_share(&wake.military, c));
+    let mut here: BTreeMap<u8, i64> = BTreeMap::new();
+    for &ri in &u.regions {
+        let r = &world.econ.regions[ri as usize];
+        if let Some(t) = wake.theatres.of(r.state) {
+            *here.entry(t).or_default() += r.population();
+        }
+    }
+    let theatre = here
+        .iter()
+        .max_by_key(|&(t, p)| (*p, std::cmp::Reverse(*t)));
+    let gone = theatre
+        .and_then(|(t, _)| exits.get(t))
+        .filter(|(left, _)| *left > 0)
+        .map_or(0, |&(left, stay)| left * 1000 / (left + stay));
+    Push {
+        spent: memory(u.owner).max(own).max(u.seized),
+        promise: (called.min(1000) * u32::from(rules.promise) / 1000) as u16,
+        example: (gone * i64::from(rules.example) / 1000) as u16,
+    }
+}
+
+/// The push of `u` as the world stands, for the screens and the measures; zero with the switch
+/// off.
+pub fn push(setup: &IndependenceSetup, world: &GameWorld, u: &Unit, year: i32) -> Push {
+    let Some(w) = &setup.wake else {
+        return Push::default();
+    };
+    let rules = &setup.rules.wake;
+    let units = &world.independence.units;
+    let exits = exits_by_theatre(setup, &w.theatres, world, units, year, rules.example_years);
+    push_of(rules, w, world, u, &exits)
 }
 
 impl IndependenceSetup {
+    /// [`Self::bond_of`] in the world as it stands: of a subject country, the bond it has today.
+    pub fn bond_in(&self, world: &GameWorld, key: &str) -> Option<SubjectKind> {
+        let of_country = || {
+            let c = world.countries.iter().position(|(_, x)| x.tag == key)?;
+            self.borders.subject_of(world, c).map(|s| s.kind.clone())
+        };
+        let bond = self.bond_of(key)?;
+        Some(self.subjects.then(of_country).flatten().unwrap_or(bond))
+    }
+
+    /// The people of the countries under `overlord` (of every overlord with `None`) that are not
+    /// dominions: what a subject weighs against, with the colonies.
+    fn subject_people(&self, world: &GameWorld, overlord: Option<usize>) -> i64 {
+        let counts: Vec<bool> = (0..world.econ.markets.len())
+            .map(|c| {
+                self.borders.subject_of(world, c).is_some_and(|s| {
+                    s.kind != SubjectKind::Dominion
+                        && overlord.is_none_or(|o| usize::from(s.overlord) == o)
+                })
+            })
+            .collect();
+        world
+            .econ
+            .regions
+            .iter()
+            .filter(|r| !r.colony && counts.get(usize::from(r.market)) == Some(&true))
+            .map(|r| r.population())
+            .sum()
+    }
+
     /// I2: the bond of unit `key` to its owner; `None` while `self_rule_by_bond` is off.
     pub fn bond_of(&self, key: &str) -> Option<crate::scenario::SubjectKind> {
         self.bonds.as_ref().map(|b| {
@@ -291,7 +553,7 @@ impl IndependenceSetup {
 
     /// I2: whether `owner` granted self-rule to the bond of unit `key`.
     pub fn granted(&self, world: &GameWorld, owner: u16, key: &str) -> bool {
-        self.bond_of(key)
+        self.bond_in(world, key)
             .is_some_and(|k| world.self_rule_grants.contains(&(owner, k)))
     }
 }
@@ -381,9 +643,75 @@ pub fn units_of(setup: &IndependenceSetup, world: &GameWorld, previous: &[Unit])
             movement: old.map(|u| u.movement).unwrap_or_default(),
             mobilized: old.map_or(0, |u| u.mobilized),
             demand: old.and_then(|u| u.demand.clone()),
+            seized: old.map_or(0, |u| u.seized),
         });
     }
+    if setup.subjects {
+        subject_units(setup, world, previous, &mut out);
+    }
     out
+}
+
+/// The countries under an overlord as units (`Switches::subjects_break_away`): each on its home
+/// regions, its own colonies apart. An overlord without a colonial law gives no cause, so its
+/// subjects (the satellites of 1925) are left out.
+fn subject_units(
+    setup: &IndependenceSetup,
+    world: &GameWorld,
+    previous: &[Unit],
+    out: &mut Vec<Unit>,
+) {
+    let laws = &setup.politics.laws;
+    let Some(group) = setup
+        .trusteeship
+        .and_then(|l| laws.get(usize::from(l)))
+        .map(|l| usize::from(l.group))
+    else {
+        return;
+    };
+    for (c, (_, country)) in world.countries.iter().enumerate() {
+        let Some(bond) = setup.borders.subject_of(world, c) else {
+            continue;
+        };
+        let owner = bond.overlord;
+        let ruled = (world.politics.laws.get(usize::from(owner)))
+            .is_some_and(|l| l.get(group).is_some_and(Option::is_some));
+        if !ruled {
+            continue;
+        }
+        let regions: Vec<u32> = world
+            .econ
+            .regions
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| usize::from(r.market) == c && !r.colony)
+            .map(|(i, _)| i as u32)
+            .collect();
+        if regions.is_empty() {
+            continue;
+        }
+        let old = previous
+            .iter()
+            .find(|u| u.key == country.tag && u.owner == owner);
+        out.push(Unit {
+            key: country.tag.clone(),
+            owner,
+            regions,
+            movement: old.map(|u| u.movement).unwrap_or_default(),
+            mobilized: old.map_or(0, |u| u.mobilized),
+            demand: old.and_then(|u| u.demand.clone()),
+            seized: old.map_or(0, |u| u.seized),
+        });
+    }
+}
+
+/// The country `unit` already is, when it is a subject country and not a colony: the one that
+/// holds its regions under its own tag.
+pub fn country_of(world: &GameWorld, unit: &Unit) -> Option<usize> {
+    let r = world.econ.regions.get(*unit.regions.first()? as usize)?;
+    let c = usize::from(r.market);
+    let (_, country) = world.countries.iter().nth(c)?;
+    (country.tag == unit.key).then_some(c)
 }
 
 /// Recruits of a movement kind, per mille of each profession.
@@ -437,7 +765,7 @@ pub(crate) fn cause(
             }
             _ => b,
         };
-        let mg = value.map_or(0, |v| margin(b, v, m.range()));
+        let mg = value.map_or(0, |v| margin(b, v, kind.range(i)));
         if mg > 0 && slowed.is_some_and(|(d, _)| matches!(m, Measure::Effect(e) if e == d)) {
             continue;
         }
@@ -487,7 +815,9 @@ fn mobilized(f: &Facts, row: &[u16; P], support: u16) -> u16 {
 }
 
 /// One year of the unit's movement: the same rule as the politics' (`polity::system`), measured
-/// on the unit's people under the owner's colonial laws. Returns the mobilization, per mille.
+/// on the unit's people under the owner's colonial laws, and what a war adds (`woken`). Returns
+/// the mobilization, per mille.
+#[allow(clippy::too_many_arguments)]
 fn advance(
     kind: &crate::politics::MovementKind,
     st: &mut MovementState,
@@ -496,9 +826,13 @@ fn advance(
     effects: &[i32],
     legitimacy: i32,
     self_rule: Option<SelfRule>,
+    woken: u16,
 ) -> u16 {
     let (pressure, weakest) = cause(kind, f, row, effects, legitimacy, self_rule);
     st.support = grow(kind, st.support, pressure, 1_000_000);
+    if pressure > 0 {
+        st.support = (st.support + woken).min(1000);
+    }
     st.pressure = pressure as u16;
     st.weakest = weakest;
     mobilized(f, row, st.support)
@@ -730,14 +1064,23 @@ pub fn value_terms(
     unit: &Unit,
 ) -> Option<ColonyTerms> {
     let (share, table) = setup.full_value.as_ref()?;
-    Some(colony_terms(
+    let terms = colony_terms(
         &setup.cat,
         world,
         usize::from(unit.owner),
         &unit.regions,
         *share,
         table.as_deref(),
-    ))
+    );
+    // A subject country pays no colonial tribute, and its owners of land and plants are its own.
+    Some(match country_of(world, unit) {
+        Some(_) => ColonyTerms {
+            tribute: Fixed::ZERO,
+            capital: Fixed::ZERO,
+            ..terms
+        },
+        None => terms,
+    })
 }
 
 /// With `account_by_people` (`IndependenceSetup::by_people`), `unit`'s share of the world's
@@ -762,7 +1105,9 @@ pub fn world_colonial_part(
         .iter()
         .filter(|x| x.colony)
         .map(|x| x.population())
-        .sum();
+        .sum::<i64>()
+        // What a colony weighs does not change with the subjects: only a subject counts them.
+        + country_of(world, unit).map_or(0, |_| setup.subject_people(world, None));
     Some(if all > 0 {
         Fixed::from_ratio(unit_people.min(all), all)
     } else {
@@ -788,6 +1133,7 @@ pub fn account(
     }
     let value = match value_terms(setup, world, unit) {
         Some(terms) => terms.total() / gdp_o,
+        None if country_of(world, unit).is_some() => Fixed::ZERO,
         None => colony_value(&setup.cat, world, o, &unit.regions),
     };
     // The unit's part of the country's colonial mobilization, at the politics' loss of 3 per
@@ -798,7 +1144,8 @@ pub fn account(
         .iter()
         .filter(|x| x.colony && usize::from(x.market) == o)
         .map(|x| x.population())
-        .sum();
+        .sum::<i64>()
+        + country_of(world, unit).map_or(0, |_| setup.subject_people(world, Some(o)));
     let unit_people: i64 = unit
         .regions
         .iter()
@@ -880,6 +1227,12 @@ pub struct Changes {
     goodwill: Vec<((u16, u16), Fixed)>,
     /// The lines by community of the year (switch `community_support`).
     community: Option<CommunityState>,
+    /// Subject countries let go: (overlord, country, whether by agreement). By agreement the old
+    /// overlord recognises it as sovereign; without one it does not.
+    freed: Vec<(u16, u16, bool)>,
+    /// Colonies let go as dominions, by tag (`Switches::subjects_break_away`): the secession makes
+    /// every new subject a protectorate, which would ask to leave again.
+    dominions: Vec<String>,
 }
 
 impl IndependenceSystem {
@@ -924,7 +1277,7 @@ impl IndependenceSystem {
         match a {
             // I2: self-rule for the owner's units of this unit's bond, not the law of every
             // colony; the movement reads the grant.
-            Answer::SelfRule => match self.setup.bond_of(&u.key) {
+            Answer::SelfRule => match self.setup.bond_in(world, &u.key) {
                 Some(k) => out.grants.push((u.owner, k)),
                 None => {
                     if let Some(l) = trusteeship {
@@ -956,6 +1309,24 @@ impl IndependenceSystem {
 
     /// Carry out an answer that lets the unit go.
     fn release(&self, world: &GameWorld, u: &Unit, how: How, out: &mut Changes) {
+        if let Some(c) = country_of(world, u) {
+            // A subject is a country already: the bond ends, or changes its grade. Its debts, its
+            // army, its currency and its other treaties are its own and stay.
+            out.ops.push(match how {
+                How::Dominion => Operation::Grade {
+                    tag: u.key.clone(),
+                    kind: SubjectKind::Dominion,
+                },
+                How::Agreement | How::Revolt => Operation::Status {
+                    tag: u.key.clone(),
+                    overlord: None,
+                },
+            });
+            if how != How::Dominion {
+                out.freed.push((u.owner, c as u16, how == How::Agreement));
+            }
+            return;
+        }
         let owner = Self::tag(world, usize::from(u.owner));
         // A revolt in a colonial war (G6): the movement proclaims only where the garrison does
         // not hold (`war::colonial::partition`).
@@ -989,6 +1360,9 @@ impl IndependenceSystem {
             }),
             How::Agreement | How::Dominion => {
                 let dominion = how == How::Dominion;
+                if dominion && self.setup.subjects {
+                    out.dominions.push(u.key.clone());
+                }
                 // The metropole gives and, for a dominion, receives the bond; the new country is
                 // side B (the settlement does not list it as a signatory of its own creation).
                 let proposal = Proposal {
@@ -1040,7 +1414,12 @@ impl System<GameWorld> for IndependenceSystem {
     }
 
     fn access(&self) -> Access {
-        Access::new()
+        let access = if self.setup.subjects {
+            Access::new().write(crate::treaty_system::TREATIES)
+        } else {
+            Access::new()
+        };
+        let access = access
             .read(crate::econ::week::ECON)
             .read(crate::polity::POLITY)
             .write(crate::polity::POLITY)
@@ -1049,7 +1428,12 @@ impl System<GameWorld> for IndependenceSystem {
             .read(crate::borders::op::BORDERS)
             .write(crate::borders::op::BORDERS)
             .read(INDEPENDENCE)
-            .write(INDEPENDENCE)
+            .write(INDEPENDENCE);
+        if self.setup.wake.is_some() {
+            access.read(crate::war::state::WAR)
+        } else {
+            access
+        }
     }
 
     fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> Changes {
@@ -1098,7 +1482,12 @@ impl System<GameWorld> for IndependenceSystem {
         let mut units = if yearly {
             units_of(s, world, &state.units)
         } else {
-            state.units.clone()
+            // A subject may have left its overlord another way since January.
+            let bound = |u: &&Unit| {
+                country_of(world, u)
+                    .is_none_or(|c| s.borders.overlord_of(world, c) == Some(usize::from(u.owner)))
+            };
+            state.units.iter().filter(bound).cloned().collect()
         };
         let mut history = state.history.clone();
         let stance = stances(&s.rules, world);
@@ -1149,10 +1538,25 @@ impl System<GameWorld> for IndependenceSystem {
                             .map(|m| m.state.clone())
                     })
                 });
+            let wake = &s.rules.wake;
+            let exits = s.wake.as_ref().map(|w| {
+                let year = date.year;
+                exits_by_theatre(s, &w.theatres, world, &units, year, wake.example_years)
+            });
             for u in units.iter_mut() {
                 if gone.contains(&u.key) {
                     continue;
                 }
+                let woken = match (&s.wake, &exits, kind_ix) {
+                    (Some(w), Some(exits), Some(k)) => {
+                        // The unit's own memory falls by the movement's half-life.
+                        let half = 1000 * u32::from(p.movements[k].persistence.max(1));
+                        let fall = (u32::from(u.seized) * 693).div_ceil(half) as u16;
+                        u.seized = (u.seized - fall.min(u.seized)).max(under_enemy(world, u));
+                        push_of(wake, w, world, u, exits).support(wake)
+                    }
+                    _ => 0,
+                };
                 let o = usize::from(u.owner);
                 let Some(k) = kind_ix else { break };
                 let kind = &p.movements[k];
@@ -1167,7 +1571,18 @@ impl System<GameWorld> for IndependenceSystem {
                     f.gdp_growth = of[1].gdp_growth;
                     f.immigrant_share = of[1].immigrant_share;
                 }
-                let effects = p.effects(&laws_of(o, &u.key), Scope::Colonies);
+                let mut effects = p.effects(&laws_of(o, &u.key), Scope::Colonies);
+                // A dominion governs itself in full: past any bound of the cause, which literacy
+                // lifts to 900 at most.
+                let dominion = country_of(world, u)
+                    .and_then(|c| s.borders.subject_of(world, c))
+                    .is_some_and(|b| b.kind == SubjectKind::Dominion);
+                if dominion
+                    && let Some(e) = crate::politics::effect_index("colonial_self_rule")
+                        .and_then(|e| effects.get_mut(e))
+                {
+                    *e = 1000;
+                }
                 let legitimacy =
                     i32::from(world.politics.legitimacy.get(o).copied().unwrap_or(1000));
                 u.mobilized = match &s.community {
@@ -1189,6 +1604,7 @@ impl System<GameWorld> for IndependenceSystem {
                                 .map(|(_, id)| *id)
                                 .collect(),
                             initial.as_deref(),
+                            woken,
                         );
                         community_out.units.insert(u.key.clone(), lines);
                         m
@@ -1201,6 +1617,7 @@ impl System<GameWorld> for IndependenceSystem {
                         &effects,
                         legitimacy,
                         s.self_rule,
+                        woken,
                     ),
                 };
                 let m = *materials
@@ -1358,11 +1775,25 @@ impl System<GameWorld> for IndependenceSystem {
             }
         }
         world.borders.pending.extend(changes.ops);
+        for (overlord, country, agreed) in changes.freed {
+            if agreed {
+                world.treaties.recognition.grant(overlord, country);
+            } else {
+                world.treaties.recognition.withhold(overlord, country);
+            }
+        }
         for s in &changes.settlements {
             let Some(cat) = self.setup.clauses.as_deref() else {
                 break;
             };
             crate::treaty_exec::queue_or_refuse(world, cat, s, ctx.date);
+        }
+        // After the secessions they name.
+        for tag in changes.dominions {
+            world.borders.pending.push(Operation::Grade {
+                tag,
+                kind: SubjectKind::Dominion,
+            });
         }
         for (key, v) in changes.goodwill {
             world.influence.goodwill.entry(key).or_default().add(v);
@@ -1511,6 +1942,7 @@ pub fn demands_of(setup: &IndependenceSetup, world: &GameWorld, owner: u16) -> V
                 held: setup
                     .partition
                     .as_ref()
+                    .filter(|_| country_of(world, u).is_none())
                     .map(|(garrison, coastal, port_held)| {
                         let (kept, released) = crate::war::colonial::partition(
                             world, &u.regions, coastal, *garrison, *port_held,
@@ -1525,12 +1957,18 @@ pub fn demands_of(setup: &IndependenceSetup, world: &GameWorld, owner: u16) -> V
                         };
                         (names(kept), names(released))
                     }),
-                port: setup.partition.as_ref().and_then(|(_, coastal, _)| {
-                    crate::war::colonial::first_port(world, &u.regions, coastal).and_then(|ri| {
-                        ids.get(&world.econ.regions[ri as usize].state)
-                            .map(|s| (*s).clone())
-                    })
-                }),
+                port: setup
+                    .partition
+                    .as_ref()
+                    .filter(|_| country_of(world, u).is_none())
+                    .and_then(|(_, coastal, _)| {
+                        crate::war::colonial::first_port(world, &u.regions, coastal).and_then(
+                            |ri| {
+                                ids.get(&world.econ.regions[ri as usize].state)
+                                    .map(|s| (*s).clone())
+                            },
+                        )
+                    }),
             })
         })
         .collect()
@@ -1802,6 +2240,7 @@ pub(crate) fn community_year(
     row: &[u16; P],
     legitimacy: i32,
     self_rule: Option<SelfRule>,
+    woken: u16,
     proximity: impl Fn(CommunityId, CommunityId) -> u16,
 ) -> (u16, u16, u8) {
     let orgs: Vec<(CommunityId, u16)> = lines.iter().map(|l| (l.id, l.organization)).collect();
@@ -1829,6 +2268,13 @@ pub(crate) fn community_year(
                 + i64::from(l.carry);
             l.support = (i64::from(l.support) + ppm / 1000).clamp(0, 1000) as u16;
             l.carry = (ppm % 1000) as u16;
+        }
+        // What the war adds is not the movement's own pace: the reach does not slow it, the loyal
+        // organization does. The parties and militias born of it stay as organization.
+        if woken > 0 && pressure > 0 {
+            let more = (u32::from(woken) * (1000 - u32::from(l.rival.min(1000))) / 1000) as u16;
+            l.support = (l.support + more).min(1000);
+            l.organization = l.organization.max((l.organization + more).min(l.support));
         }
         // The organization follows the support at the pace of the reach: a community far from
         // the core organizes slowly, and stays slow (CM1, CM2).
@@ -1899,6 +2345,7 @@ impl IndependenceSystem {
         previous: Option<&Vec<CommunitySupport>>,
         granted: &BTreeSet<CommunityId>,
         initial: Option<&[crate::demography::communities::RegionRows]>,
+        woken: u16,
     ) -> (u16, Vec<CommunitySupport>) {
         let s = &self.setup;
         let p = &*s.politics;
@@ -2018,6 +2465,7 @@ impl IndependenceSystem {
             &row,
             legitimacy,
             s.self_rule,
+            woken,
             |a, b| cs.proximity(rules, a, b),
         );
         u.movement.support = support;
@@ -2042,6 +2490,7 @@ mod community_tests {
                 Measure::Indicator(indicator_index("literacy").unwrap() as u8),
                 Bound::AtLeast(100),
             )],
+            full: Vec::new(),
             growth: 40,
             persistence: 60,
         }
@@ -2128,7 +2577,7 @@ mod community_tests {
         let ten = |fx: &[i32], pace| {
             let mut st = MovementState::default();
             for _ in 0..10 {
-                advance(&k, &mut st, &f, &row, fx, 1000, rule(pace));
+                advance(&k, &mut st, &f, &row, fx, 1000, rule(pace), 0);
             }
             st.support
         };
@@ -2156,7 +2605,7 @@ mod community_tests {
         let mut today = MovementState::default();
         let mut lines = vec![CommunitySupport::default()];
         for _ in 0..40 {
-            advance(&k, &mut today, &f, &row, &[], 1000, None);
+            advance(&k, &mut today, &f, &row, &[], 1000, None, 0);
             let (s, p, w) = community_year(
                 &k,
                 &neutral(),
@@ -2166,6 +2615,7 @@ mod community_tests {
                 &row,
                 1000,
                 None,
+                0,
                 |_, _| 1000,
             );
             assert_eq!((s, p, w), (today.support, today.pressure, today.weakest));
@@ -2193,7 +2643,7 @@ mod community_tests {
             })
             .collect();
         for _ in 0..40 {
-            advance(&k, &mut today, &whole, &row, &[], 1000, None);
+            advance(&k, &mut today, &whole, &row, &[], 1000, None, 0);
             let (s, _, _) = community_year(
                 &k,
                 &neutral(),
@@ -2203,6 +2653,7 @@ mod community_tests {
                 &row,
                 1000,
                 None,
+                0,
                 |_, _| 300,
             );
             assert!(s.abs_diff(today.support) <= 1, "{s} {}", today.support);
@@ -2256,6 +2707,7 @@ mod community_tests {
             &row,
             1000,
             None,
+            0,
             prox,
         );
         assert!(lines[0].support > lines[1].support, "{lines:?}");
@@ -2276,8 +2728,80 @@ mod community_tests {
             &row,
             1000,
             None,
+            0,
             |_, _| 1000,
         );
         assert!(c[0].support < 500);
+    }
+
+    /// What a war adds comes on top of the pace, the reach does not slow it and the loyal
+    /// organization does; without a cause there is nothing to wake.
+    #[test]
+    fn the_war_adds_where_there_is_a_cause() {
+        let k = kind();
+        let row = recruits(&k);
+        let year = |literacy: i128, rival: u16, woken: u16| {
+            let mut lines = vec![CommunitySupport {
+                support: 100,
+                rival,
+                ..Default::default()
+            }];
+            let f = facts(1_000_000, literacy);
+            community_year(
+                &k,
+                &CommunityRules::default(),
+                &mut lines,
+                std::slice::from_ref(&f),
+                &[Vec::new()],
+                &row,
+                1000,
+                None,
+                woken,
+                |_, _| 1000,
+            );
+            (lines[0].support, lines[0].organization)
+        };
+        assert_eq!(year(400, 0, 25).0, year(400, 0, 0).0 + 25);
+        assert_eq!(year(400, 500, 24).0, year(400, 500, 0).0 + 12);
+        assert!(year(400, 0, 25).1 >= year(400, 0, 0).1 + 20);
+        assert_eq!(year(0, 0, 25), year(0, 0, 0));
+        let alone = |literacy, woken| {
+            let mut st = MovementState {
+                support: 100,
+                ..Default::default()
+            };
+            let f = facts(1_000_000, literacy);
+            advance(&k, &mut st, &f, &row, &[], 1000, None, woken);
+            st.support
+        };
+        assert_eq!(alone(400, 25), alone(400, 0) + 25);
+        assert_eq!(alone(0, 25), alone(0, 0));
+    }
+
+    /// The largest of the three is the push, not their sum; the dose of 25 a year.
+    #[test]
+    fn the_largest_push_counts() {
+        let rules = WakeRules {
+            rate: 25,
+            promise: 500,
+            example: 300,
+            example_years: 10,
+        };
+        let of = |spent, promise, example| {
+            Push {
+                spent,
+                promise,
+                example,
+            }
+            .support(&rules)
+        };
+        assert_eq!(of(1000, 500, 300), 25);
+        assert_eq!(of(1000, 0, 0), 25);
+        assert_eq!(of(0, 500, 300), of(0, 500, 0));
+        assert_eq!(of(0, 0, 300), 7);
+        assert_eq!(of(0, 0, 0), 0);
+        // Neither the promise of six years nor a whole theatre's example of ten takes a unit from
+        // nothing to the demand (80).
+        assert!(6 * of(0, 500, 0) < 80 && 10 * of(0, 0, 300) < 80);
     }
 }

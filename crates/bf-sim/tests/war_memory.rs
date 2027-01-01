@@ -102,6 +102,7 @@ fn an_occupation_leaves_its_memory() {
     let m = *w.war_memory.of(pol, cze).expect("Poland remembers");
     eprintln!("{:?}: Poland {m:?}", s.sim.clock().date);
     assert!(m.occupation > 0);
+    assert!(w.war_memory.peaces.is_none(), "`peace_memory` is off");
     assert_eq!(w.war_memory.occupation(pol), (m.occupation / 1000) as i32);
     let off = data("");
     let mut s = at_war(&off);

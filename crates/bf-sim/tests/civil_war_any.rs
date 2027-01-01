@@ -4,15 +4,22 @@
 
 use std::path::PathBuf;
 
+use bf_sim::borders::independence::push;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::war::civil::{CivilSetup, Goal};
+use bf_sim::war::memory::Memory;
 use bf_sim::war::{civil_any, colonial};
 use laplace_schelling::Date;
 
 fn load(on: bool, tweak: impl FnOnce(&mut GameData)) -> GameData {
+    load_with("", on, tweak)
+}
+
+/// As [`load`], with the switches `rules` on since the load: theirs read more data.
+fn load_with(rules: &str, on: bool, tweak: impl FnOnce(&mut GameData)) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut d = GameData::load(&root).unwrap_or_else(|e| panic!("{e}"));
+    let mut d = GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"));
     d.enable_crisis();
     d.switches.war = true;
     d.switches.civil_war = true;
@@ -250,4 +257,52 @@ fn the_rebels_win_and_the_country_takes_their_law() {
     s.sim.step();
     s.sim.step();
     assert!(!s.world().econ.regions.iter().any(|x| x.market == r));
+}
+
+/// A civil war over, with the rebels standing, still wakes no colony of the old owner; it does
+/// those of a third country that fought the rebels (`Switches::war_wakes_colonies`).
+#[test]
+fn a_civil_war_over_wakes_no_colony_of_its_country() {
+    let rules = "independence,war_memory,war_wakes_colonies";
+    let d = load_with(rules, true, any_legitimacy);
+    assert!(d.rules().war_memory.unwrap().keeps_apart);
+    let (mut s, por) = rise(&d, "POR", 600);
+    let (r, gbr) = (rebels(s.world(), por), index(s.world(), "GBR"));
+    let memory = |country| Memory {
+        country,
+        against: r,
+        losses: 400_000,
+        occupation: 0,
+    };
+    let w = s.sim.world_mut();
+    w.war_memory.pairs.extend([memory(por), memory(gbr)]);
+    w.war_memory.pairs.sort_by_key(|m| (m.country, m.against));
+    // Past the month's step, with the war under way; then it ends and the week forgets it.
+    for _ in 0..35 {
+        s.sim.step();
+    }
+    let w = s.sim.world_mut();
+    assert!(w.civil.wars.iter().any(|x| x.owner == por), "still at war");
+    w.war.conflicts.wars.clear();
+    w.war.colonial.clear();
+    // The movement goes home too, or it would proclaim another war the same week.
+    for m in &mut w.politics.movements[usize::from(por)] {
+        m.support = 0;
+    }
+    for _ in 0..8 {
+        s.sim.step();
+    }
+    let w = s.world();
+    assert!(w.war_memory.broke_away(por, r), "kept after the war");
+    let left = w.civil.wars.iter().find(|x| x.owner == por);
+    assert!(left.is_none(), "forgotten: {left:?}");
+    assert!(w.econ.regions.iter().any(|x| x.market == r), "standing");
+    let setup = d.rules().independence.unwrap();
+    let spent = |key: &str| {
+        let u = w.independence.units.iter().find(|u| u.key == key).unwrap();
+        push(&setup, w, u, 1925).spent
+    };
+    assert!(w.war_memory.of(por, r).unwrap().term() > 390);
+    assert_eq!(spent("AGO"), 0);
+    assert!(spent("NGA") > 390);
 }

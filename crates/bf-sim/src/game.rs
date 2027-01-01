@@ -409,6 +409,10 @@ pub struct GameWorld {
     /// `rule_by_decree`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub decrees: crate::decrees::DecreesState,
+    /// Who sits with the player's government and what it promised for votes (`crate::house`, switch
+    /// `laws_need_votes`); empty while it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub house: crate::house::HouseState,
     /// How much of each country already lives under each law of the subjects that take hold little
     /// by little (`crate::rollout`, switch `laws_take_hold`): only what is on its way, empty while
     /// it is off. Written with the politics (`POLITY`).
@@ -448,6 +452,9 @@ pub struct GameWorld {
     /// while none is in force.
     #[serde(default)]
     pub supply: crate::econ::supply::SupplyState,
+    /// Weekly spending limits carried across cadences. Empty without budget_classes.
+    #[serde(default)]
+    pub budget_classes: crate::econ::budget::BudgetState,
 }
 
 impl HashState for GameWorld {
@@ -771,10 +778,15 @@ impl HashState for GameWorld {
             h.section("decrees");
             self.decrees.hash_state(h);
         }
+        if !self.house.is_empty() {
+            h.section("house");
+            self.house.hash_state(h);
+        }
         if !self.rollouts.is_empty() {
             h.section("rollouts");
             self.rollouts.hash_state(h);
         }
+        self.budget_classes.hash_state(h);
         if !self.state_methods.is_empty() {
             h.section("state_methods");
             self.state_methods.hash_state(h);
@@ -978,6 +990,7 @@ impl GameWorld {
             bills: Default::default(),
             crisis_orders: Default::default(),
             decrees: Default::default(),
+            house: Default::default(),
             rollouts: Default::default(),
             state_methods: Default::default(),
             tech_orders: Default::default(),
@@ -987,6 +1000,7 @@ impl GameWorld {
             tension: Default::default(),
             state_sales: Default::default(),
             supply: Default::default(),
+            budget_classes: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1604,6 +1618,19 @@ pub enum GameCommand {
         levels: u16,
         floor: u16,
     },
+    /// Promises interest group `group` the concession `offer` for its votes on the bill on its way
+    /// (`crate::house`, switch `laws_need_votes`), or with `None` takes the offer back. It binds
+    /// when the bill passes. A no-op without a bill, or where `house::HouseSetup::offers` does not
+    /// list it.
+    NegotiateLaw {
+        tag: String,
+        group: u16,
+        offer: Option<crate::house::Concession>,
+    },
+    /// Takes interest group `group` into the government at its price (`on`), or sends a partner
+    /// away (`crate::house`, switch `laws_need_votes`). Sent away while something is owed to it,
+    /// the word is broken.
+    SetPartner { tag: String, group: u16, on: bool },
 }
 
 /// Fixes the method of `kind` in the whole country `ci`, or hands it back to the owners: either way
@@ -1997,6 +2024,25 @@ impl Command<GameWorld> for GameCommand {
             GameCommand::DecreeLaw { tag, law } => {
                 if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
                     world.decrees.asked = vec![(ci as u16, *law)];
+                }
+            }
+            GameCommand::NegotiateLaw { tag, group, offer } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    let ask = match offer {
+                        Some(o) => crate::house::Ask::Offer(*group, *o),
+                        None => crate::house::Ask::Retract(*group),
+                    };
+                    world.house.asked.push((ci as u16, ask));
+                }
+            }
+            GameCommand::SetPartner { tag, group, on } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    let ask = if *on {
+                        crate::house::Ask::Invite(*group)
+                    } else {
+                        crate::house::Ask::Dismiss(*group)
+                    };
+                    world.house.asked.push((ci as u16, ask));
                 }
             }
             GameCommand::SetGeneration {
@@ -3257,6 +3303,8 @@ pub fn schedule_with_diag(
                     .with_lost_territory(lost_territory.clone())
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
+                    .with_regime_contrast(switches.regime_contrast)
+                    .with_plan_reinvests(switches.plan_reinvests)
                     .with_legitimacy_at_home(switches.legitimacy_at_home)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())
@@ -3319,6 +3367,7 @@ pub fn schedule_with_diag(
                 fight,
             );
             forces.arms = arms.clone();
+            forces.budget_classes = switches.budget_classes;
             forces.folders = switches.folder_delegation;
             forces.relations = budget_relations;
             forces.communities = communities.clone();
@@ -3360,6 +3409,7 @@ pub fn schedule_with_diag(
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             peace_dividend: switches.peace_dividend,
+            budget_classes: switches.budget_classes,
             annual_compound: switches.annual_rate_compound,
             rate_by_law: switches.folder_delegation,
             default_needs_debt: switches.default_needs_debt,
@@ -3843,6 +3893,13 @@ impl Rules {
     /// Hands the world the rules that a command reads from it. They are not state: neither saved
     /// nor hashed, so a session takes them as it starts, new or loaded.
     fn mark(&self, world: &mut GameWorld) {
+        if !self.switches.budget_classes && !world.budget_classes.countries.is_empty() {
+            // A profile change must take effect before the first monthly or military order.
+            world.budget_classes = Default::default();
+            for m in &mut world.econ.markets {
+                m.budget.class_pay = None;
+            }
+        }
         world.borders.defence = self.overlord_defends.clone();
         let crisis = self.war.as_ref().and(self.crisis.as_ref());
         world.war.ai_calls = crisis.is_some_and(|c| c.rules.ai_honour.is_some());

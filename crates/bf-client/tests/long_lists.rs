@@ -144,6 +144,14 @@ const PAGES: &[Page] = &[
     ),
     page("keys_sheet.rs", 1, &[("keys-sheet", Tools)]),
     page(
+        "law_votes.rs",
+        0,
+        &[(
+            "groups to win for a bill",
+            Short("at most the eight interest groups of the catalogue"),
+        )],
+    ),
+    page(
         "laws.rs",
         1,
         &[(
@@ -288,6 +296,7 @@ const PAGES: &[Page] = &[
         "troops.rs",
         6,
         &[
+            // The sheet scrolls whole on a low screen; the list inside filters, sorts and pages.
             ("the divisions of a group", Own),
             (
                 "places, destinations and those on their way",

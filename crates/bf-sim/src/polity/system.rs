@@ -60,6 +60,7 @@ struct Wired {
     rent: usize,
     ownership: usize,
     profit_to_treasury: usize,
+    investment: usize,
     tariff: usize,
     frontier: usize,
     foreign_investment: usize,
@@ -88,6 +89,7 @@ impl Wired {
             rent: e("landowner_rent"),
             ownership: e("state_ownership"),
             profit_to_treasury: e("state_profit_to_treasury"),
+            investment: e("state_investment_share"),
             tariff: e("tariff"),
             frontier: e("frontier_access"),
             foreign_investment: e("foreign_investment"),
@@ -131,6 +133,10 @@ pub struct PoliticsSystem {
     own_plot: bool,
     /// The movements read who lost a living (`Switches::lost_living`).
     lost_living: bool,
+    /// The movements read the advantage of the other regime (`Switches::regime_contrast`).
+    regime_contrast: bool,
+    /// The state gives part of its firms' profit back to works (`Switches::plan_reinvests`).
+    plan_reinvests: bool,
     /// The legitimacy counts only the movements of the metropole's own people
     /// (`Switches::legitimacy_at_home`).
     at_home: bool,
@@ -151,6 +157,12 @@ pub struct PoliticsSystem {
     /// The civil war in any country (`Switches::civil_war_any`); `None` off.
     civil: Option<Arc<crate::war::civil::CivilSetup>>,
 }
+
+/// What goes back to works of the state firms' profit where the state makes all the investment
+/// (`state_investment_share` whole), of what the law sends to the treasury; less in proportion.
+/// Chosen by the Soviet investment rate of 1937 and 1940, not by growth
+/// (docs/regime-contrast.pt-BR.md, "O plano reinveste").
+pub const PLAN_RETURN: Fixed = milli(500);
 
 impl PoliticsSystem {
     pub fn new(politics: Arc<Politics>, cat: Arc<Catalogue>) -> Self {
@@ -201,6 +213,8 @@ impl PoliticsSystem {
             lost: None,
             own_plot: false,
             lost_living: false,
+            regime_contrast: false,
+            plan_reinvests: false,
             at_home: false,
             characters: None,
             strikes: None,
@@ -237,6 +251,20 @@ impl PoliticsSystem {
     /// The same system with the peasant on his own plot at work (`Switches::own_plot_is_work`).
     pub fn with_own_plot(mut self, on: bool) -> Self {
         self.own_plot = on;
+        self
+    }
+
+    /// The same system with the advantage of the other regime measured
+    /// (`Switches::regime_contrast`).
+    pub fn with_regime_contrast(mut self, on: bool) -> Self {
+        self.regime_contrast = on;
+        self
+    }
+
+    /// The same system with the state giving part of its firms' profit back to works
+    /// (`Switches::plan_reinvests`).
+    pub fn with_plan_reinvests(mut self, on: bool) -> Self {
+        self.plan_reinvests = on;
         self
     }
 
@@ -390,6 +418,11 @@ impl PoliticsSystem {
             if let Some(v) = share(w.profit_to_treasury) {
                 e.state_profit_to_treasury = v;
             }
+            // What the state invests of its firms' profit stays in the fund that pays the works
+            // (`econ::week`); the treasury gets the rest.
+            if let Some(v) = share(w.investment).filter(|_| self.plan_reinvests) {
+                e.state_profit_to_treasury *= Fixed::ONE - v * PLAN_RETURN;
+            }
             if let Some(v) = share(w.tariff) {
                 e.tariff = v;
             }
@@ -498,7 +531,7 @@ impl PoliticsSystem {
                     Measure::Indicator(x) => f.indicator(usize::from(x), row),
                     Measure::Effect(e) => Some(effects[scope][usize::from(e)]),
                 };
-                let mg = value.map_or(0, |v| margin(b, v, m.range()));
+                let mg = value.map_or(0, |v| margin(b, v, kind.range(i)));
                 if mg < pressure {
                     pressure = mg;
                     weakest = i as u8;
@@ -587,10 +620,14 @@ impl PoliticsSystem {
         let decrees = (self.decrees.as_deref()).map_or(0, |d| {
             d.dent(out.decrees.as_ref().unwrap_or(&world.decrees), c)
         });
+        let house = (self.bills.as_deref().and_then(|b| b.house.as_ref())).map_or(0, |h| {
+            (out.house.as_ref().unwrap_or(&world.house)).dent(h, c, date)
+        });
         let sales = crate::econ::state_sales::reaction(p, world, c, date.year - 1);
         let legitimacy = (1000 - mobilized_total * LEGITIMACY_LOSS + head + monuments + sales
             - strike
-            - decrees)
+            - decrees
+            - house)
             .clamp(0, 1000);
         out.movements.push((c, movements, legitimacy as u16));
         if !decide {
@@ -654,14 +691,17 @@ impl PoliticsSystem {
             })
         });
         // The government's own programme decides first, and its law group waits for nobody.
-        let asked = (self.programmes.as_deref())
-            .and_then(|x| x.next(world, p, c, date, legitimacy, idle))
+        let asked: Vec<usize> = (self.programmes.as_deref())
+            .map(|x| x.next(world, p, c, date, legitimacy, idle))
+            .unwrap_or_default()
+            .into_iter()
             .map(|(l, i)| {
                 out.enact.push((c as u16, l, Enactor::Programme(i)));
                 usize::from(p.laws[usize::from(l)].group)
-            });
+            })
+            .collect();
         for (g, group) in p.groups.iter().enumerate() {
-            if laws[g].is_none() || asked == Some(g) || self.resting(s, c, g, date) {
+            if laws[g].is_none() || asked.contains(&g) || self.resting(s, c, g, date) {
                 continue;
             }
             let mut best: Option<(u16, Enactor, i32)> = None;
@@ -725,7 +765,7 @@ impl PoliticsSystem {
         }
     }
 
-    /// The people of `f` movement kind `k` draws from.
+    /// The people of `f` movement kind `k` draws from: the one place that says who they are.
     fn recruits(&self, f: &Facts, k: usize) -> i64 {
         (0..P)
             .map(|q| (i128::from(f.size[q]) * i128::from(self.recruits[k][q]) / 1000) as i64)
@@ -913,6 +953,9 @@ pub struct Changes {
     /// give back that day.
     decrees: Option<crate::decrees::DecreesState>,
     dents: Vec<(usize, i32)>,
+    house: Option<crate::house::HouseState>,
+    /// Public works promised to a group: a step up.
+    works: Vec<(usize, crate::house::Works)>,
     /// The laws on their way to hold, on the first of the month while there is any.
     rollouts: Option<crate::rollout::RolloutState>,
     /// (country, movement) whose law the government refuses this year, and the land movement by
@@ -962,6 +1005,7 @@ impl System<GameWorld> for PoliticsSystem {
             out.governing = g.step(p, world, ctx.date);
         }
         // The bills move on the first of the month, before one is asked for.
+        let mut passed = Vec::new();
         let first = ctx.date.day == 1;
         let player =
             (world.player).and_then(|id| world.countries.iter().position(|(i, _)| i == id));
@@ -970,7 +1014,8 @@ impl System<GameWorld> for PoliticsSystem {
             && !world.bills.is_empty()
         {
             let mut state = world.bills.clone();
-            for (c, l) in b.month(g, p, world, ctx.date, &mut state) {
+            passed = b.month(g, p, world, ctx.date, &mut state);
+            for &(c, l) in &passed {
                 out.enact.push((c, l, Enactor::Command));
             }
             out.bills = Some(state);
@@ -1024,6 +1069,23 @@ impl System<GameWorld> for PoliticsSystem {
                 }
             }
         }
+        // Who sits in the house and what it was promised, after the vote and the new bills.
+        if let (Some(b), Some(g)) = (self.bills.as_deref(), self.governing.as_deref())
+            && let Some(h) = &b.house
+        {
+            let bills = out.bills.as_ref().unwrap_or(&world.bills);
+            if let Some((state, works)) = h.day(b, g, p, world, bills, &passed, ctx.date) {
+                for x in &state.houses {
+                    let c = usize::from(x.country);
+                    let more = state.dent(h, c, ctx.date) - world.house.dent(h, c, ctx.date);
+                    if more > 0 {
+                        out.dents.push((c, more));
+                    }
+                }
+                out.house = Some(state);
+                out.works = works;
+            }
+        }
         if ctx.date.day != 1 || world.econ.regions.is_empty() {
             return out;
         }
@@ -1039,6 +1101,9 @@ impl System<GameWorld> for PoliticsSystem {
         // DEP1: who lost a living. The labour market keeps the stock too, with `laid_off_wait`.
         if self.lost_living {
             measure::add_lost_living(&mut facts, world);
+        }
+        if self.regime_contrast {
+            super::contrast::add(&mut facts, &self.cat, world);
         }
         // The lost territory, for the year's movements (FN18).
         if let Some(l) = self.lost.as_deref().filter(|_| ctx.date.month == 1) {
@@ -1138,6 +1203,15 @@ impl System<GameWorld> for PoliticsSystem {
         if let Some(b) = changes.bills {
             world.bills = b;
         }
+        if let Some(h) = changes.house {
+            world.house = h;
+        }
+        for (c, w) in changes.works {
+            if let Some(m) = world.econ.markets.get_mut(c) {
+                let weight = &mut m.budget.priority[w as usize];
+                *weight = (*weight + 1).min(public::MAX_PRIORITY);
+            }
+        }
         if let Some(d) = changes.decrees {
             world.decrees = d;
         }
@@ -1150,6 +1224,7 @@ impl System<GameWorld> for PoliticsSystem {
         }
         // Asked for with the switch off, it is dropped.
         world.decrees.asked.clear();
+        world.house.asked.clear();
         let s = &mut world.politics;
         let mut changed = Vec::new();
         for (c, l, by) in changes.enact {

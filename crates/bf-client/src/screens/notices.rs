@@ -841,6 +841,9 @@ fn border(i18n: &I18n, op: &Operation) -> Vec<String> {
             tag,
             overlord: None,
         } => i18n.tr_args("notices-border-free", &[name("country", tag)]),
+        Operation::Grade { tag, .. } => {
+            i18n.tr_args("notices-border-grade", &[name("country", tag)])
+        }
         Operation::Dissolve { from, .. } => {
             i18n.tr_args("notices-border-dissolve", &[name("country", from)])
         }

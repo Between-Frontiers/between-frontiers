@@ -12,6 +12,11 @@ use laplace_schelling::named::{Added, Changes, Renamed, Retired};
 const ADDED: &[Added] = &[
     Added {
         ty: "GameWorld",
+        field: "budget_classes",
+        why: "no weekly appropriations existed and the old spending rule remains the default",
+    },
+    Added {
+        ty: "GameWorld",
         field: "tech_orders",
         why: "no state ordered a technology before the orders existed",
     },
@@ -37,6 +42,12 @@ const ADDED: &[Added] = &[
               no war, no law refused and no movement for the land",
     },
     Added {
+        ty: "WarMemory",
+        field: "peaces",
+        why: "how a country stood when it left a war was lost at the peace; the first month with the \
+              switch on starts the record",
+    },
+    Added {
         ty: "GameWorld",
         field: "tension",
         why: "no state's tension was reckoned; the first month with the switch on reckons it",
@@ -60,6 +71,22 @@ const ADDED: &[Added] = &[
         ty: "Market",
         field: "contracted",
         why: "no good left a market under contract before they existed",
+    },
+    Added {
+        ty: "Unit",
+        field: "seized",
+        why: "no unit remembered an occupation before the rule that reads it",
+    },
+    Added {
+        ty: "WarMemory",
+        field: "apart",
+        why: "who broke away in a war was not kept; the first month with the switch on writes down \
+              the wars under way",
+    },
+    Added {
+        ty: "GameWorld",
+        field: "house",
+        why: "no house voted the laws; the first day with the switch on seats the player's",
     },
 ];
 

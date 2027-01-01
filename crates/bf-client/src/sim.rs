@@ -2140,6 +2140,7 @@ fn names(op: &bf_sim::borders::op::Operation, tag: &str) -> bool {
         Op::Secede { from, overlord, .. } => from == tag || overlord.as_deref() == Some(tag),
         Op::Annex { from, into, .. } => from == tag || into == tag,
         Op::Status { tag: t, overlord } => t == tag || overlord.as_deref() == Some(tag),
+        Op::Grade { tag: t, .. } => t == tag,
         Op::Dissolve { from, .. } => from == tag,
         Op::Terms { .. } => false,
     }
@@ -2434,10 +2435,11 @@ fn purchases_of(session: &Seen<'_>, rules: &Rules) -> Option<bf_sim::econ::lever
     let tag = session.player()?;
     let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     let m = w.econ.markets.get(ci)?;
-    Some(bf_sim::econ::levers::purchases_view(
-        m,
-        &rules.as_ref()?.catalogue,
-    ))
+    let view = bf_sim::econ::levers::purchases_view(m, &rules.as_ref()?.catalogue);
+    Some(match w.budget_classes.countries.get(ci) {
+        Some(account) => view.with_budget(account),
+        None => view,
+    })
 }
 
 /// The state's payroll with what its months ahead need, for its page in the budget.

@@ -7,6 +7,7 @@
 // lot. The weakest condition sets the pace (MovementKind::pressure): `growth` per mille of those
 // people join per year at the widest margin. When the cause stops holding, support halves every
 // `persistence` years: a movement outlives its cause, and comes back stronger if the cause does.
+// `full` (switch `cause_full_mark`): where a condition already holds in full, and the growth then.
 //
 // `among`: Everyone (the metropole, by profession), Colonies (colonial regions, and every region
 // of a subject country, measured on the overlord's colonial laws) or Targeted (the communities a
@@ -315,6 +316,10 @@
             cause: [("lost_territory", AtLeast(50)), ("unemployment", AtLeast(80))],
             growth: 60,
             persistence: 40,
+            // Switch `cause_full_mark`. DESIGN VALUES: Germany's losses of 1919 (97 per mille here)
+            // and the joblessness of 1932 are to be near the whole, and the growth to take the
+            // movement in three such years to the 37 % of the vote of July 1932 (docs/ai.pt-BR.md).
+            full: Some((at: [("lost_territory", 100), ("unemployment", 250)], growth: 150)),
         ),
         // Deposit insurance (C3a, switch `banking_law`; without it the movement is not in the
         // catalogue): the savers of the towns want the state behind their deposits when they fear
@@ -346,6 +351,21 @@
             ],
             growth: 60,
             persistence: 20,
+        ),
+        // The planned economy (switch `regime_contrast`; without it the movement is not in the
+        // catalogue): those without a way out look at the country of the other regime
+        // (`polity::contrast`). DESIGN VALUES: the bars and the pace are to give the German
+        // communist vote's rise with a fifth to a third of the workers jobless (10.6 % in 1928,
+        // 13.1 % in 1930, 16.9 % in November 1932), not a revolution in every country in crisis.
+        (
+            key: "planned_economy",
+            goal: Law("planned_economy"),
+            professions: [
+                ("laborer", 1000), ("skilled_worker", 1000), ("farm_laborer", 700), ("peasant", 500),
+            ],
+            cause: [("unemployment", AtLeast(100)), ("regime_contrast", AtLeast(100))],
+            growth: 250,
+            persistence: 10,
         ),
     ],
 )

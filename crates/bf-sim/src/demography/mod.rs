@@ -1216,7 +1216,18 @@ impl Demography {
                             places,
                             asked,
                             target: [primary, secondary, tertiary],
-                            campaign: if campaign { rules.campaign.yearly() } else { 0 },
+                            campaign: if campaign {
+                                let full = rules.campaign.yearly();
+                                world
+                                    .budget_classes
+                                    .countries
+                                    .get(usize::from(r.market))
+                                    .map_or(full, |a| {
+                                        (i64::from(full) * a.reach.raw() / 1000) as u32
+                                    })
+                            } else {
+                                0
+                            },
                             informal: u32::from(s.informal),
                         },
                     );
@@ -2058,6 +2069,17 @@ impl Demography {
                 (reach * per * price * n) / 12
             } else {
                 Fixed::ZERO
+            };
+            let cost = if let Some(a) = world.budget_classes.countries.get_mut(m) {
+                let covered = if a.campaign.is_positive() {
+                    cost * a.reach
+                } else {
+                    Fixed::ZERO
+                };
+                a.campaign = cost;
+                covered
+            } else {
+                cost
             };
             ed.campaign_cost[m] = cost;
             if cost > Fixed::ZERO {

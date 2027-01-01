@@ -328,6 +328,10 @@ pub struct CountryWar {
     /// Military goods the state buys this week, by good: what the forces consume and what makes
     /// good their equipment. Paid before the rest of the state's goods.
     pub orders: Vec<(u16, Fixed)>,
+    /// The two lists from needs_of before raising or upgrading formations. Only
+    /// carried from Forces to the economy on the same Monday, never across ticks.
+    #[serde(skip)]
+    pub maintenance: (super::system::Goods, super::system::Goods),
     /// Of `orders`, the part that goes to the equipment (the rest is consumed).
     pub repair: Vec<(u16, Fixed)>,
     /// Of `orders`, equipment bought above what the formations need: the rest of the military
@@ -1478,6 +1482,7 @@ impl From<WarStateBeforeOrders> for WarState {
                     depot: c.depot,
                     queue: Vec::new(),
                     next_order: 0,
+                    maintenance: Default::default(),
                     choices: Vec::new(),
                 })
                 .collect(),
@@ -1735,6 +1740,7 @@ impl From<CountryWarV124> for CountryWar {
             depot: c.depot,
             queue: Vec::new(),
             next_order: 0,
+            maintenance: Default::default(),
             choices: Vec::new(),
         };
         // The numbers follow the places, which is what an old `CancelOrder` names.
