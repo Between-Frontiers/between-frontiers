@@ -467,6 +467,7 @@ pub(super) struct Plan {
     extras: Fixed,
     credit: Fixed,
     rule_credit: Fixed,
+    player_order: bool,
     military_share: i64,
     military_additions: Fixed,
     dividend: Fixed,
@@ -552,7 +553,18 @@ impl Plan {
         a.purchase_wanted = a
             .purchase_rule
             .mul_ratio(i64::from(m.levers.purchases.unwrap_or(1000)), 1000);
-        let discretionary = a.purchase_wanted.min(a.purchase_rule + spare);
+        let mut discretionary = a.purchase_wanted.min(a.purchase_rule + spare);
+        if !self.player_order && !self.bills.war && discretionary > grant.normal {
+            // Split receipts by the same 5:2 rule before works draw their share.
+            // Works, including crisis orders, may borrow. Stalling one cannot
+            // release its unspent credit for a routine civilian purchase.
+            let mut receipts = (grant.room - self.credit).max(Fixed::ZERO);
+            if m.treasury < Fixed::ZERO {
+                receipts = receipts / 2;
+            }
+            let extra = (receipts - grant.normal).max(Fixed::ZERO).mul_ratio(5, 7);
+            discretionary = discretionary.min(grant.normal + extra);
+        }
         a.purchase_funded = discretionary;
         self.civil = grant.civil_min + discretionary;
         let new_works: Fixed = self
@@ -781,7 +793,11 @@ pub(super) fn plans<'a>(
         .map(|i| markets[i].gdp_last_year)
         .sum();
     let income = markets.iter().map(|m| m.gdp_last_year).sum::<Fixed>() / people.max(1);
+    let player = crate::delegation::player(world);
     for (mi, (m, p)) in markets.iter().zip(&mut plans).enumerate() {
+        p.player_order = player == Some(mi)
+            && m.levers.purchases.is_some()
+            && crate::delegation::taken(world, mi, crate::delegation::Lever::Purchases);
         p.works = Works::new(m, waiting(mi), world.levers.order(mi));
         if let Some(a) = world
             .crisis_orders
