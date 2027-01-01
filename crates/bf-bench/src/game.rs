@@ -2084,6 +2084,21 @@ pub fn main(
                 })
                 .collect();
             println!("private debt / GDP: {}", line.join(", "));
+            let gone = bf_sim::econ::confidence::stateless(&w.econ);
+            let (mut all, mut ghosts) = (0.0, 0.0);
+            for (mi, (_, c)) in w.countries.iter().enumerate() {
+                let d = w
+                    .private_debt
+                    .stock
+                    .get(mi)
+                    .map_or(0.0, |d| d.to_f64_lossy());
+                all += d;
+                if gone[mi] {
+                    ghosts += d;
+                    println!("ghost {} {d:.0}", c.tag);
+                }
+            }
+            println!("private debt: world {all:.0}, of countries that are gone {ghosts:.0}");
         }
     }
     if let (Some(e), Some(path)) = (events, events_out) {

@@ -1,0 +1,46 @@
+name: arquitetura divida
+on:
+  push:
+    branches: ["diag/arq-debt"]
+concurrency: { group: arquitetura-divida, cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      - uses: actions/upload-artifact@v4
+        with: { name: bf-bench, path: target/release/bf-bench }
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nome: rd1-10, args: "--profile rd1 --years 10" }
+          - { nome: play-on, args: "--profile play --years 60" }
+          - { nome: play-off, args: "--profile play --years 60", off: "sim" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: bf-bench, path: bin }
+      - run: |
+          chmod +x bin/bf-bench
+          [ -z "${{ matrix.off }}" ] || sed -i 's/ "private_debt_follows",//' data/profiles/play.ron
+          export BF_BORDER_DEBT=$PWD/fronteira.csv; touch fronteira.csv
+          ./bin/bf-bench --game ${{ matrix.args }} --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
+          grep -a 'hash\|ghost\|private debt' saida.txt | tail -40; wc -l fronteira.csv; zstd -q --rm history.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: divida-${{ matrix.nome }}
+          path: |
+            fronteira.csv
+            history.json.zst
+            rep.json
+            saida.txt

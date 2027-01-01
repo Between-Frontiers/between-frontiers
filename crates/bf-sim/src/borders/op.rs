@@ -851,6 +851,26 @@ fn shift(from: &mut Fixed, to: &mut Fixed, share: Fixed) {
 fn move_fund(world: &mut GameWorld, rules: &BorderRules, from: usize, to: usize, share: Fixed) {
     let (a, b) = two(&mut world.econ.markets, from, to);
     shift(&mut a.pool, &mut b.pool, share);
+    if let Ok(path) = std::env::var("BF_BORDER_DEBT") {
+        use std::io::Write as _;
+        let owed = world.private_debt.stock.get(from).copied();
+        let tag = |c: usize| world.countries.iter().nth(c).map(|(_, c)| c.tag.clone());
+        let m = &world.econ.markets;
+        let line = format!(
+            "{},{},{:.4},{:.0},{:.0},{:.0}",
+            tag(from).unwrap_or_default(),
+            tag(to).unwrap_or_default(),
+            share.to_f64_lossy(),
+            owed.unwrap_or(Fixed::ZERO).to_f64_lossy(),
+            (owed.unwrap_or(Fixed::ZERO) * share).to_f64_lossy(),
+            m[to].pool.to_f64_lossy(),
+        );
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path);
+        let _ = f.and_then(|mut f| writeln!(f, "{line}"));
+    }
     let debt = &mut world.private_debt.stock;
     if !rules.private_debt_follows || debt.is_empty() {
         return;
