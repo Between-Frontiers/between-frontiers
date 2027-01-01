@@ -700,9 +700,9 @@ fn a_year_of_idle_works_cannot_raise_d3_demand() {
 
 #[test]
 fn routine_extras_follow_receipts_without_cutting_funded_starts_or_normal_goods() {
-    // The same 232 with different sources. With 211 in taxes only 11 of the
-    // 21 left after normal purchases can be spent after ongoing works.
-    for (credit, extra) in [(0, 30), (21, 11), (42, 0), (70, 0)] {
+    // The same 232 with different sources. With 211 in taxes, 5/7 of the
+    // remaining 21 can buy extras. Works may use the credit for the balance.
+    for (credit, extra) in [(0, 30), (21, 15), (42, 0), (70, 0)] {
         let p = basket_case(100, n(0), n(credit));
         assert_eq!(p.civil, n(60 + extra));
         assert_eq!((p.want(), p.account.starts), (n(10), n(2)));
@@ -755,4 +755,27 @@ fn a_crisis_order_can_still_draw_on_credit_before_routine_goods() {
     p.works.crisis_credit = n(4);
     p.allocate(&m, F::ONE);
     assert_eq!((p.account.starts, p.want(), p.civil), (n(6), n(10), n(60)));
+}
+
+#[test]
+fn a_stalled_work_cannot_release_credit_to_the_receipts_only_basket() {
+    let mut m = Market::empty(0);
+    m.budget.revenue_avg = n(199);
+    m.queue = vec![work(0, 120), work(1, 120)];
+    for stopped in [true, false] {
+        let mut p = Plan {
+            bills: bills(),
+            credit: n(56),
+            rule_credit: n(56),
+            account: BudgetAccount {
+                recent: n(199),
+                ..Default::default()
+            },
+            works: Works::new(&m, construction::Waiting::new(Some(&[stopped; 2])), None),
+            ..Default::default()
+        };
+        p.allocate(&m, F::ONE);
+        assert_eq!(p.civil, n(70));
+        assert_eq!(p.want(), if stopped { n(0) } else { n(20) });
+    }
 }
