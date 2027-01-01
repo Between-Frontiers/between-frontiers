@@ -27,6 +27,7 @@ pub const CLASS_OF: [usize; P] = {
 
 /// Public investment categories, in the order of `Budget::priority`.
 pub const INFRASTRUCTURE: usize = 0;
+pub mod admission;
 pub const EDUCATION: usize = 1;
 pub const HEALTH: usize = 2;
 pub const HOUSING: usize = 3;
@@ -918,8 +919,30 @@ fn market_works(
     let spare = order.map(|_| cands.clone());
     let colonial = colonial_purse(econ, m, regions);
     let mut out = Vec::new();
+    let probe_date = admission::date(mi);
     for c in 0..PUBLIC_CATEGORIES {
+        let mut probe =
+            admission::Decision::snapshot(probe_date, c, &cands[c], level_cap(c), cat, m);
+        let report = |d: &admission::Decision, allocation, rest, started, all| {
+            if probe_date != 0 {
+                d.finish(
+                    cat,
+                    budget,
+                    allocation,
+                    rest,
+                    started,
+                    all,
+                    weights[c],
+                    total,
+                    super::money::borrowing_room(m),
+                    account.map_or(Fixed::ZERO, |a| a.starts),
+                    m.treasury - reserve,
+                    dividend,
+                );
+            }
+        };
         if weights[c] == 0 || budget <= Fixed::ZERO {
+            report(&probe, Fixed::ZERO, Fixed::ZERO, 0, out.len());
             continue;
         }
         let mut money = budget.mul_ratio(weights[c], total);
@@ -944,6 +967,7 @@ fn market_works(
                 money -= held[0] + held[1];
             }
         }
+        let allocation = money + colony_money;
         let list = &mut cands[c];
         let cap = level_cap(c);
         let mut started = 0;
@@ -964,7 +988,9 @@ fn market_works(
             } else {
                 &mut money
             };
+            probe.tested += 1;
             if points <= Fixed::ZERO {
+                probe.refuse("no_points", kind, cost, *purse);
                 break;
             }
             // One school at a time: the next waits until this one is up.
@@ -977,6 +1003,27 @@ fn market_works(
                 && !(m.queue.iter().enumerate())
                     .any(|(i, p)| p.public && usual(i) && school(p.kind as usize));
             if cost > *purse && !on_account {
+                if probe_date != 0 {
+                    if probe.first.is_empty() {
+                        for &(value, place, k, me, _) in list.iter() {
+                            if !value.is_positive() {
+                                continue;
+                            }
+                            let other = &econ.regions[place];
+                            if services && other.colony != r.colony {
+                                continue;
+                            }
+                            let t = super::plant_tfp(
+                                other,
+                                &econ.markets[other.market as usize],
+                                &cat.buildings[k],
+                            );
+                            let q = level_points(cat, k, usize::from(me), cg, t);
+                            probe.other_fits += usize::from(q.is_positive() && q * price <= *purse);
+                        }
+                    }
+                    probe.refuse("area_budget", kind, cost, *purse);
+                }
                 if !services {
                     break;
                 }
@@ -988,6 +1035,10 @@ fn market_works(
                     }
                 }
                 continue;
+            }
+            if probe_date != 0 {
+                probe.spent += cost.raw();
+                probe.exception += usize::from(cost > *purse);
             }
             *purse -= cost;
             out.push(Project {
@@ -1005,6 +1056,7 @@ fn market_works(
                 list[best].0 = score - per_level;
             }
         }
+        report(&probe, allocation, money + colony_money, started, out.len());
     }
     let step = order.zip(own).zip(spare).map(|(((o, short), own), cands)| {
         let paid = own.delivered * price;
