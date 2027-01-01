@@ -92,12 +92,12 @@ impl<'a> Waiting<'a> {
     }
 
     /// Points `p` can take this week.
-    fn want(self, p: &Project) -> Fixed {
+    pub(super) fn want(self, p: &Project) -> Fixed {
         want_over(p, least_weeks(p, self.slow))
     }
 }
 
-fn waits(p: &Project, w: Waiting<'_>) -> bool {
+pub(super) fn waits(p: &Project, w: Waiting<'_>) -> bool {
     if let Some((h, mi)) = w.holders {
         return h.get(p.region as usize).is_some_and(|&by| by != mi);
     }

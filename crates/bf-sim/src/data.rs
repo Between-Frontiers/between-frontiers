@@ -3863,6 +3863,19 @@ impl GameData {
             }
             crate::war::station_soldiers(&w.military, &mut world);
         }
+        if self.switches.budget_classes {
+            for m in &mut world.econ.markets {
+                m.budget.class_pay = Some(Fixed::ONE);
+                world
+                    .budget_classes
+                    .countries
+                    .push(crate::econ::budget::BudgetAccount {
+                        recent: m.budget.revenue_avg,
+                        pay: Fixed::ONE,
+                        ..Default::default()
+                    });
+            }
+        }
         // GV1: the governments of 1925 already have their agendas (`Switches::agenda_tension`).
         if let Some(setup) = self.agenda_tension_setup(&self.switches) {
             world.agenda_tension = crate::agenda_tension::start(&setup, &world);

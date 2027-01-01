@@ -289,6 +289,9 @@ pub fn queue(
         };
         if a != b && a < world.econ.markets.len() && b < world.econ.markets.len() {
             world.econ.markets[a].treasury -= *amount;
+            if let Some(account) = world.budget_classes.countries.get_mut(a) {
+                account.due += *amount;
+            }
             world.econ.markets[b].treasury += *amount;
             world.payments.transfer(a, b, year, *amount);
             world.records.transfer(

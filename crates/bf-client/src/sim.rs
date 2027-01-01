@@ -2435,10 +2435,11 @@ fn purchases_of(session: &Seen<'_>, rules: &Rules) -> Option<bf_sim::econ::lever
     let tag = session.player()?;
     let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     let m = w.econ.markets.get(ci)?;
-    Some(bf_sim::econ::levers::purchases_view(
-        m,
-        &rules.as_ref()?.catalogue,
-    ))
+    let view = bf_sim::econ::levers::purchases_view(m, &rules.as_ref()?.catalogue);
+    Some(match w.budget_classes.countries.get(ci) {
+        Some(account) => view.with_budget(account),
+        None => view,
+    })
 }
 
 /// The state's payroll with what its months ahead need, for its page in the budget.

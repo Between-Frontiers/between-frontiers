@@ -365,7 +365,13 @@ pub struct LeversView {
     pub uncollected: Option<f64>,
 }
 
-/// What the budget screen reads for country `ci`.
+/// Last week's D3 amounts, before goods were rationed on the market.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PurchaseAmounts {
+    pub wanted: Fixed,
+    pub funded: Fixed,
+}
+
 /// The state's purchases (D3) as the budget screen shows them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PurchasesView {
@@ -379,6 +385,23 @@ pub struct PurchasesView {
     /// This week's goods budget and military ceiling (`public::military_room`), in real units.
     pub budget: f64,
     pub military_room: f64,
+    /// Only when the weekly spending classes are active.
+    pub classes: Option<PurchaseAmounts>,
+}
+
+impl PurchasesView {
+    pub fn with_budget(mut self, account: &super::budget::BudgetAccount) -> Self {
+        self.classes = Some(PurchaseAmounts {
+            wanted: account.purchase_wanted,
+            funded: account.purchase_funded,
+        });
+        self.budget = account.purchase_rule.raw() as f64 / 1000.0;
+        self.goods.week_effect = self
+            .goods
+            .fixed
+            .map(|_| (account.purchase_rule - account.purchase_funded).raw() as f64 / 1000.0);
+        self
+    }
 }
 
 /// What the budget screen reads of the state's purchases of country market `m` (D3).
@@ -411,6 +434,7 @@ pub fn purchases_view(m: &Market, cat: &super::catalogue::Catalogue) -> Purchase
         },
         budget,
         military_room: room,
+        classes: None,
     }
 }
 
@@ -522,7 +546,7 @@ pub fn view(m: &Market) -> LeversView {
         surplus_fixed: l.surplus.is_some(),
         deficit_cap: with(
             line(
-                f(super::money::DEFICIT_TARGET) * 1000.0,
+                f(super::money::target(m)) * 1000.0,
                 l.deficit_cap,
                 DEFICIT_CAP_MILLE,
             ),

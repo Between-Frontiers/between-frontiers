@@ -461,8 +461,24 @@ impl LineWorks {
             .map(|p| p.left)
             .sum::<Fixed>()
             + world.power_lines.promised(&world.econ, mi, true);
-        let free = m.treasury - m.budget.revenue_avg * m.levers.reserve_weeks() - promised * price
-            + super::money::borrowing_room(m);
+        let free = match world.budget_classes.countries.get(mi) {
+            Some(a) => {
+                a.unpromised(m, price)
+                    - world
+                        .power_lines
+                        .works
+                        .iter()
+                        .filter(|w| {
+                            w.public && w.left == w.points && one_hand(world, w.a, w.b) == Some(mi)
+                        })
+                        .map(|w| w.left * price)
+                        .sum::<Fixed>()
+            }
+            None => {
+                m.treasury - m.budget.revenue_avg * m.levers.reserve_weeks() - promised * price
+                    + super::money::borrowing_room(m)
+            }
+        };
         let total: i64 = m.budget.priority.iter().map(|p| i64::from(*p)).sum();
         if total == 0 || !free.is_positive() {
             return Fixed::ZERO;

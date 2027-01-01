@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::budget::AiBudgetRule;
 use crate::econ::levers::Levers;
-use crate::econ::money::{DEFICIT_TARGET, deficit_room_with};
+use crate::econ::money::{deficit_room_with, target};
 use crate::econ::public::{self, ADJUST_CEILING, MAX_TAX};
 use crate::econ::state::{Market, TAX_CLASSES};
 
@@ -128,7 +128,7 @@ pub fn pay(
     let mut l: Levers = m.levers;
     l.deficit_cap = None;
     let rule_room = raw(deficit_room_with(m, &l));
-    let rule_cap = raw(DEFICIT_TARGET);
+    let rule_cap = raw(target(m));
     let full = i128::from(rule.threat_full.max(1));
     let above =
         (i128::from(rule.war_deficit) - rule_cap).max(0) * i128::from(threat).min(full) / full;

@@ -702,8 +702,7 @@ impl laplace_schelling::schedule::System<GameWorld> for AiBudget {
                 let moved = (of(old.military), of(l.military));
                 delegation::military_moved(world, ci, moved, why, ctx.date);
                 // At the rule: its deficit, and its purchases.
-                let rule =
-                    (crate::econ::money::DEFICIT_TARGET * Fixed::from_int(1000)).to_int_round();
+                let rule = crate::econ::money::target(&world.econ.markets[ci]).raw();
                 let of = |x: Option<u16>, rule: i32| x.map_or(rule, i32::from);
                 let cap = (
                     of(old.deficit_cap, rule as i32),

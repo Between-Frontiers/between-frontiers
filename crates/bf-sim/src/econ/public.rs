@@ -94,6 +94,9 @@ pub fn austerity(m: &Market) -> Fixed {
 /// the treasury no longer covers. Steep enough that the cash settles above zero, interest
 /// included.
 pub fn pay_share(m: &Market) -> Fixed {
+    if let Some(pay) = m.budget.class_pay {
+        return pay;
+    }
     let reserve = m.budget.revenue_avg * PAY_RESERVE_WEEKS;
     if m.treasury >= reserve || m.budget.revenue_avg <= Fixed::ZERO {
         return Fixed::ONE;
@@ -196,7 +199,13 @@ pub fn military_share(m: &Market, cat: &Catalogue) -> i64 {
 /// The week's military ceiling: the goods budget times the military share (D3). What the forces
 /// read (`docs/war.pt-BR.md`, "Forças em paz"); the civilian basket takes the rest.
 pub fn military_room(m: &Market, cat: &Catalogue) -> Fixed {
-    goods_budget(m)
+    let mut levers = m.levers;
+    if m.budget.class_pay.is_some() {
+        // D3 increases are conditional on spare credit at appropriation time.
+        // They cannot create a prior military commitment on the order book.
+        levers.purchases = levers.purchases.map(|level| level.min(1000));
+    }
+    goods_budget_with(m, &levers)
         .max(Fixed::ZERO)
         .mul_ratio(military_share(m, cat), 1000)
 }
@@ -583,6 +592,7 @@ pub fn public_works(
     dividend: Option<(&DividendRule, &[Fixed])>,
     on_account: bool,
     orders: Option<(&crate::slump::OrdersState, &super::gold::GoldState)>,
+    budgets: &[super::budget::BudgetAccount],
 ) -> (Vec<Project>, Vec<AccountStep>) {
     let kinds = PublicKinds::new(cat);
     let Some(cg) = kinds.construction else {
@@ -617,6 +627,7 @@ pub fn public_works(
                 dividend.map(|(rule, refs)| (rule, refs.get(mi).copied().unwrap_or(Fixed::ZERO))),
                 on_account,
                 orders.and_then(|(o, g)| Some((o.countries.get(mi)?, g.short(mi)))),
+                budgets.get(mi),
             )
         })
         .collect();
@@ -634,14 +645,19 @@ pub type AccountStep = (usize, WorksAccount, Fixed);
 
 /// The works of `queue` that the order began (`WorksAccount::works`), as they are now, and which
 /// of the queue they are. What is gone from it was finished, unless its land changed hands.
-struct OwnWorks {
-    in_queue: Vec<bool>,
+pub(super) struct OwnWorks {
+    pub(super) in_queue: Vec<bool>,
     works: Vec<OrderedWork>,
     /// Points the building trade delivered them since they were last read.
     delivered: Fixed,
 }
 
-fn own_works(econ: &Economy, mi: usize, queue: &[Project], account: &WorksAccount) -> OwnWorks {
+pub(super) fn own_works(
+    econ: &Economy,
+    mi: usize,
+    queue: &[Project],
+    account: &WorksAccount,
+) -> OwnWorks {
     let mut own = OwnWorks {
         in_queue: vec![false; queue.len()],
         works: Vec::new(),
@@ -701,6 +717,7 @@ fn market_works(
     dividend: Option<(&DividendRule, Fixed)>,
     on_account: bool,
     order: Option<(&crate::slump::Response, bool)>,
+    account: Option<&super::budget::BudgetAccount>,
 ) -> (Vec<Project>, Option<AccountStep>) {
     let price = m.price[cg as usize];
     // The public works already promised; at the construction's base price with the loop's fix
@@ -722,7 +739,21 @@ fn market_works(
     // are low.
     // The works' part of the peace dividend (DP1) is the works' own, above the reserve's rule.
     let dividend = dividend.map_or(Fixed::ZERO, |(d, r)| dividend_works(m, cat, d, r));
-    let mut budget = m.treasury - reserve - committed + super::money::borrowing_room(m) + dividend;
+    let mut budget = match account {
+        // The weekly plan already pays for works under way. Only queued starts
+        // compete with this month's candidates for the remaining 26-week envelope.
+        Some(a) => {
+            a.starts * super::construction::MIN_WEEKS
+                - m.queue
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, p)| p.public && p.left == p.points && usual(*i))
+                    .map(|(_, p)| p.left * price)
+                    .sum::<Fixed>()
+        }
+        None => m.treasury - reserve - committed + super::money::borrowing_room(m) + dividend,
+    };
+    let on_account = on_account && account.is_none();
     // What is left to pay of a school on account holds back the education's share alone, by purse
     // (home, colonies): the other categories share the budget as if it were not promised. Such a
     // school goes up alone; where several do, each was paid whole by its month's share, and they

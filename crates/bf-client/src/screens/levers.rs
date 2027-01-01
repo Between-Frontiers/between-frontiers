@@ -425,11 +425,16 @@ pub fn show(
         let lever = Lever::Purchases;
         let (own, told) = of(cx, &l, lever, l.purchases.is_some());
         let names = ("lever-purchases", "gov.lever.purchases");
+        let (basis, note) = if p.classes.is_some() {
+            ("lever-purchases-class-rule", "lever-purchases-class-note")
+        } else {
+            ("lever-purchases-rule", "lever-purchases-note")
+        };
         let rule = i18n.tr_args(
-            "lever-purchases-rule",
+            basis,
             &[("budget", arg(crate::text::money(i18n, p.budget)))],
         );
-        let texts = (rule, "lever-purchases-note");
+        let texts = (rule, note);
         let fixed = open(ui, i18n, lever, names, texts, own, told);
         if fixed != own {
             put(&mut l, view, purchases, lever, fixed);
@@ -455,6 +460,20 @@ pub fn show(
         }
         if fixed {
             week_effect(ui, i18n, &p.goods);
+        }
+
+        if let Some(amounts) = p.classes.filter(|a| a.wanted > a.funded) {
+            let money = |raw: i64| arg(crate::text::money(i18n, raw as f64 / 1000.0));
+            bf_ui_kit::small(
+                ui,
+                &i18n.tr_args(
+                    "lever-purchases-limited",
+                    &[
+                        ("wanted", money(amounts.wanted.raw())),
+                        ("funded", money(amounts.funded.raw())),
+                    ],
+                ),
+            );
         }
 
         // With the folders on, the share is a lever of the defence folder, on the forces' tab.

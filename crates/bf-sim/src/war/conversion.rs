@@ -111,6 +111,17 @@ pub struct Batch {
     pub weekly_cost: Fixed,
 }
 
+impl Batch {
+    /// Carry a fraction of a paid month with this batch, including across saves.
+    fn advance(&mut self, remainder: &mut Fixed, share: Fixed) {
+        *remainder += share;
+        if *remainder >= Fixed::ONE {
+            *remainder -= Fixed::ONE;
+            self.months_left = self.months_left.saturating_sub(1);
+        }
+    }
+}
+
 /// Levels of a military plant that came from a civilian one, to go back to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Converted {
@@ -494,11 +505,35 @@ impl System<GameWorld> for WarEconomy {
         let mut st = std::mem::take(&mut world.war_economy);
         // The batches under way: a month less; those done arrive.
         let mut done = Vec::new();
-        for b in &mut st.batches {
-            b.months_left = b.months_left.saturating_sub(1);
+        let budgets = &mut world.budget_classes;
+        let progress = &mut budgets.conversion_months;
+        if !budgets.countries.is_empty() {
+            progress.resize(st.batches.len(), Fixed::ZERO);
+        }
+        let mut kept = 0;
+        for (i, b) in st.batches.iter_mut().enumerate() {
+            let ci = world.econ.regions[b.region as usize].market as usize;
+            if let Some(a) = budgets.countries.get(ci) {
+                let share = if b.weekly_cost.is_positive() {
+                    a.retool_paid / a.retool_weeks.max(Fixed::ONE)
+                } else {
+                    Fixed::ONE
+                };
+                b.advance(&mut progress[i], share);
+            } else {
+                b.months_left = b.months_left.saturating_sub(1);
+            }
             if b.months_left == 0 {
                 done.push(*b);
+            } else if !progress.is_empty() {
+                progress[kept] = progress[i];
+                kept += 1;
             }
+        }
+        progress.truncate(kept);
+        for a in &mut budgets.countries {
+            a.retool_paid = Fixed::ZERO;
+            a.retool_weeks = Fixed::ZERO;
         }
         st.batches.retain(|b| b.months_left > 0);
         for b in done {
@@ -523,8 +558,14 @@ impl System<GameWorld> for WarEconomy {
             if let Some(c) = st.calm.get_mut(ci) {
                 *c = plan.calm;
             }
-            // A treasury in the red starts no retooling.
-            let can = world.econ.markets[ci].treasury.is_positive();
+            // At peace a new batch must fit its entire weekly pace before we
+            // idle the source plant. War orders are committed, like upkeep.
+            let mut room = match world.budget_classes.countries.get(ci) {
+                Some(_) if super::budget::at_war(world, ci) => None,
+                Some(a) => Some(a.unused_starts),
+                None if world.econ.markets[ci].treasury.is_positive() => None,
+                None => Some(Fixed::ZERO),
+            };
             let tfp = world.econ.markets[ci].tfp;
             let cost = |to: u16, levels: i64| {
                 crate::econ::monthly::level_capital(cat, to as usize, 0, tfp)
@@ -532,10 +573,21 @@ impl System<GameWorld> for WarEconomy {
                     * levels
                     / (i64::from(r.months) * 52 / 12).max(1)
             };
-            for (ri, from, to, levels) in plan.forward.into_iter().filter(|_| can) {
+            let mut admit = |to, levels| {
+                let Some(left) = &mut room else {
+                    return true;
+                };
+                let weekly = cost(to, levels);
+                if !left.is_positive() || weekly > *left {
+                    return false;
+                }
+                *left -= weekly;
+                true
+            };
+            for (ri, from, to, levels) in plan.forward {
                 let p = world.econ.regions[ri as usize].plant_mut(from);
                 let levels = levels.min(p.levels);
-                if levels <= 0 {
+                if levels <= 0 || !admit(to, levels) {
                     continue;
                 }
                 p.levels -= levels;
@@ -549,10 +601,10 @@ impl System<GameWorld> for WarEconomy {
                     weekly_cost: cost(to, levels),
                 });
             }
-            for (ri, from, to, levels) in plan.back.into_iter().filter(|_| can) {
+            for (ri, from, to, levels) in plan.back {
                 let p = world.econ.regions[ri as usize].plant_mut(to);
                 let levels = levels.min(p.levels);
-                if levels <= 0 {
+                if levels <= 0 || !admit(to, levels) {
                     continue;
                 }
                 p.levels -= levels;
@@ -615,5 +667,30 @@ mod tests {
         st.add_converted(3, 10, 20, -7);
         assert!(st.converted.is_empty());
         assert!(st.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod funding_tests {
+    use super::*;
+    #[test]
+    fn an_unpaid_month_does_not_count_and_half_funding_takes_twice_as_long() {
+        let mut b = Batch {
+            region: 0,
+            from: 0,
+            to: 1,
+            levels: 1,
+            months_left: 6,
+            back: false,
+            weekly_cost: Fixed::from_int(100),
+        };
+        let mut remainder = Fixed::ZERO;
+        b.advance(&mut remainder, Fixed::ZERO);
+        assert_eq!(b.months_left, 6);
+        for month in 1..=12 {
+            b.advance(&mut remainder, Fixed::ONE / 2);
+            assert_eq!(b.months_left, 6 - month / 2);
+        }
+        assert_eq!(remainder, Fixed::ZERO);
     }
 }
