@@ -9,13 +9,13 @@ env:
   RUSTUP_TOOLCHAIN: 1.100.0
 jobs:
   colonies:
-    name: who stops buying
+    name: the purse of a country born
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
     - uses: actions/checkout@v5
       with:
-        ref: bb36bf49a470b969efd6bad6f90d4296a7923b0a
+        ref: d8a2514e15927b729cd8261bbe22a8f057f0cb3b
         persist-credentials: false
     - uses: dtolnay/rust-toolchain@1.100.0
     - uses: Swatinem/rust-cache@v2
@@ -28,7 +28,7 @@ jobs:
 
         mkdir out
 
-        cargo test --release --locked -p bf-sim --test demand_probe --no-run 2>&1 | tee built.txt
+        cargo test --release --locked -p bf-sim --test purse_probe --no-run 2>&1 | tee built.txt
 
         export EXE=$(sed -n ''s/.*Executable.*(\(.*\))$/\1/p'' built.txt); test -x "$EXE"
 
@@ -36,7 +36,7 @@ jobs:
 
         export -f go
 
-        { echo ''go B 0 0 holding_costs_troops off''; echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade on''; echo ''go B 0 1 holding_costs_troops,own_market_keeps_trade none''; } > jobs.txt
+        { echo ''go B 0 0 holding_costs_troops off''; echo ''go B 0 0 holding_costs_troops,own_market_keeps_trade on''; } > jobs.txt
 
         tr ''\n'' ''\0'' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
 
